@@ -64,7 +64,7 @@
     "clsx": "^2.1.1",
     "eac3-web-player": "file:vendor/eac3-web-player-1.0.0.tgz",
     "hls.js": "^1.7.4",
-    "hono": "^4.13.23",
+    "hono": "^5.0.1",
     "i18next": "^27.2.11",
     "jassub": "^2.5.38",
     "libpgs": "^0.9.0",
