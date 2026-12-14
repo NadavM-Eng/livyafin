@@ -9,15 +9,6 @@ interface LiveTvConfig {
   ListingProviders?: { Id: string; ChannelMappings?: { Name: string; Value: string }[] }[]
 }
 
-/** Opens /admin/livetv while the subject is still unshipped: the browser gets subjects.ts with Live TV shipped. */
-async function shipLiveTv(page: Page) {
-  await page.route('**/src/features/admin/shell/subjects.ts**', async (route) => {
-    const res = await route.fetch()
-    await route.fulfill({ response: res, body: (await res.text()).replace(/(id:\s*["']livetv["'][^}]*shipped:\s*)false/, '$1true') })
-  })
-}
-
-const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
 
 /** Records every Live TV write and timer/recording call; writes are answered here, so the server never changes. */
 async function answerWrites(page: Page) {
@@ -30,7 +21,7 @@ async function answerWrites(page: Page) {
   await page.route(/\/LiveTv\/(TunerHosts|ListingProviders)(\?|$)/, async (route) => {
     record(route)
     if (route.request().method() === 'DELETE') return route.fulfill({ status: 204, body: '' })
-    return json(route, { ...(JSON.parse(route.request().postData() ?? '{}') as object), Id: 'wholphin-e2e-new' })
+    return route.fulfill({ json: { ...(JSON.parse(route.request().postData() ?? '{}') as object), Id: 'wholphin-e2e-new' } })
   })
   await page.route(/\/System\/Configuration\/livetv$/, (route) => {
     if (route.request().method() === 'GET') return route.fallback()
@@ -46,7 +37,6 @@ async function answerWrites(page: Page) {
 
 test.describe('Live TV', () => {
   test.beforeEach(async ({ page }) => {
-    await shipLiveTv(page)
     // anything that records must never be sent
     await page.route(/\/LiveTv\/(Timers|SeriesTimers|Recordings)/, (route) => (route.request().method() === 'GET' ? route.fallback() : route.abort()))
   })
@@ -121,10 +111,10 @@ test.describe('Live TV', () => {
   test('an HDHomeRun found on the network is added with its address and id', { tag: [TAG.admin] }, async ({ app, page }) => {
     const calls = await answerWrites(page)
     await page.route(/\/LiveTv\/Tuners\/Discover/, (route) =>
-      json(route, [
+      route.fulfill({ json: [
         { Type: 'hdhomerun', Url: 'http://192.0.2.31', FriendlyName: 'HDHomeRun FLEX 4K', DeviceId: 'E2E00001', TunerCount: 4 },
         { Type: 'hdhomerun', Url: 'http://192.0.2.32', FriendlyName: 'HDHomeRun CONNECT', DeviceId: 'E2E00002', TunerCount: 2 },
-      ]),
+      ] }),
     )
     await app.goto('/admin/livetv')
     await app.pageRoot.locator('[data-admin-livetv-add-tuner]').first().click()
@@ -207,8 +197,8 @@ test.describe('Live TV', () => {
 
   test('Schedules Direct: sign in, choose a lineup; leaving after the sign-in takes the half-made provider away', { tag: [TAG.admin] }, async ({ app, page }) => {
     const calls = await answerWrites(page)
-    await page.route(/\/LiveTv\/ListingProviders\/SchedulesDirect\/Countries/, (route) => json(route, { Europe: [{ fullName: 'United Kingdom', shortName: 'GBR', postalCodeExample: 'SW1A 1AA' }], ZZZ: [{ fullName: 'Hidden', shortName: 'ZZZ' }] }))
-    await page.route(/\/LiveTv\/ListingProviders\/Lineups/, (route) => json(route, [{ Name: 'Freeview · London', Id: 'GBR-E2E-DEFAULT' }]))
+    await page.route(/\/LiveTv\/ListingProviders\/SchedulesDirect\/Countries/, (route) => route.fulfill({ json: { Europe: [{ fullName: 'United Kingdom', shortName: 'GBR', postalCodeExample: 'SW1A 1AA' }], ZZZ: [{ fullName: 'Hidden', shortName: 'ZZZ' }] } }))
+    await page.route(/\/LiveTv\/ListingProviders\/Lineups/, (route) => route.fulfill({ json: [{ Name: 'Freeview · London', Id: 'GBR-E2E-DEFAULT' }] }))
     await app.goto('/admin/livetv')
     const open = async () => {
       await app.pageRoot.locator('[data-admin-livetv-add-provider]').first().click()
@@ -243,7 +233,7 @@ test.describe('Live TV', () => {
   })
 
   test('not set up: what to do first, and a guide waits for a tuner', { tag: [TAG.admin] }, async ({ app, page }) => {
-    await page.route(/\/System\/Configuration\/livetv$/, (route) => (route.request().method() === 'GET' ? json(route, { TunerHosts: [], ListingProviders: [], PrePaddingSeconds: 0, PostPaddingSeconds: 0 }) : route.abort()))
+    await page.route(/\/System\/Configuration\/livetv$/, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { TunerHosts: [], ListingProviders: [], PrePaddingSeconds: 0, PostPaddingSeconds: 0 } }) : route.abort()))
     await app.goto('/admin/livetv')
     const root = app.pageRoot
     await expect(root.locator('[data-admin-livetv-not-set-up]')).toContainText('Live TV is not set up.')

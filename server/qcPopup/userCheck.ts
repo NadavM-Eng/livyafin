@@ -1,17 +1,16 @@
-// Who is asking: the token from the app's Jellyfin Authorization header, asked of Jellyfin's /Users/Me (id, name, administrator, disabled, has a password); answers for working tokens are cached 60 s unless a fresh check is asked for.
-import { createHash } from 'node:crypto'
-import { tokenFromAuthorization } from '../adminCheck.ts'
+// Who is asking: the token from the app's Jellyfin Authorization header, asked of Jellyfin's /Users/Me (id, name, administrator, disabled, shared account); answers for working tokens are cached 60 s unless a fresh check is asked for.
+import { createTokenCache, readJellyfinUser, refusalReason, tokenFromAuthorization } from '../adminCheck.ts'
 
-export type UserCheckResult =
-  | {
-      ok: true
-      userId: string
-      name: string
-      isAdmin: boolean
-      /** Jellyfin's HasPassword: false for an account anyone can sign in to (a guest), which may not act in Seerr (security review 9, M4). */
-      hasPassword: boolean
-    }
-  | { ok: false; reason: 'unauthorized' | 'forbidden' | 'unavailable' }
+type UserCheckOk = {
+  ok: true
+  userId: string
+  name: string
+  isAdmin: boolean
+  /** A shared account (isSharedAccount): it never acts in Seerr and cannot ask for access (security review 9 M4, review 14 J1). */
+  shared: boolean
+}
+
+export type UserCheckResult = UserCheckOk | { ok: false; reason: 'unauthorized' | 'forbidden' | 'unavailable' }
 
 export interface UserCheckOptions {
   /** Where this server reaches Jellyfin, no trailing slash. */
@@ -21,61 +20,49 @@ export interface UserCheckOptions {
   timeoutMs?: number
 }
 
-const CACHE_MS = 60_000
 const CACHE_MAX = 500
+
+/** The parts of a Jellyfin UserDto that say whether an account is shared. */
+export interface SharedAccountFields {
+  HasPassword?: unknown
+  Policy?: { EnableUserPreferenceAccess?: unknown } | null
+}
+
+/**
+ * Security review 14 (J1), replacing review 9's "no password, no Seerr" (M4): an account is shared when it has no
+ * password, or when an administrator switched off "Can change their own name and password"
+ * (Policy.EnableUserPreferenceAccess, which only an administrator can change). Jellyfin 12 answers HasPassword true for
+ * every account (UserDto.cs, v12.4), so there the switch alone decides; on 10.11 either one does. Only a plain `true`
+ * counts for a personal account: anything missing or odd is shared.
+ */
+export function isSharedAccount(u: SharedAccountFields | null | undefined): boolean {
+  return u?.HasPassword !== true || u.Policy?.EnableUserPreferenceAccess !== true
+}
 
 /**
  * Security review 4, Q7: a check of its own, not a loosened admin check (the admin routes keep theirs). Only working
  * tokens are cached, under a SHA-256 of the token, never the token itself; the cache is bounded.
  */
 export function createUserCheck(opts: UserCheckOptions) {
-  const doFetch = opts.fetchImpl ?? fetch
-  const now = opts.now ?? Date.now
   const base = opts.jellyfinUrl.replace(/\/+$/, '')
-  const cache = new Map<string, { userId: string; name: string; isAdmin: boolean; hasPassword: boolean; until: number }>()
+  const cache = createTokenCache<UserCheckOk>(CACHE_MAX, opts.now ?? Date.now)
 
   /** `fresh`: ask Jellyfin now, past the cache (writes, security review 9, S4); a working answer is cached again. */
   return async function checkUser(authorization: string | undefined | null, o: { fresh?: boolean } = {}): Promise<UserCheckResult> {
     const token = tokenFromAuthorization(authorization)
     if (!token) return { ok: false, reason: 'unauthorized' }
-    const key = createHash('sha256').update(token).digest('hex')
-    const t = now()
-    const hit = cache.get(key)
-    if (hit && hit.until > t && !o.fresh) return { ok: true, userId: hit.userId, name: hit.name, isAdmin: hit.isAdmin, hasPassword: hit.hasPassword }
-    if (hit) cache.delete(key)
-
-    let res: Response
-    try {
-      res = await doFetch(`${base}/Users/Me`, {
-        headers: { Authorization: `MediaBrowser Token="${token}"`, Accept: 'application/json' },
-        signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
-        redirect: 'error',
-      })
-    } catch {
-      return { ok: false, reason: 'unavailable' }
-    }
-    if (res.status === 401) return { ok: false, reason: 'unauthorized' }
-    if (!res.ok) return { ok: false, reason: res.status === 403 ? 'forbidden' : 'unavailable' }
-    let me: { Id?: unknown; Name?: unknown; HasPassword?: unknown; Policy?: { IsAdministrator?: unknown; IsDisabled?: unknown } }
-    try {
-      me = (await res.json()) as typeof me
-    } catch {
-      return { ok: false, reason: 'unavailable' }
-    }
-    const userId = typeof me.Id === 'string' ? me.Id.replace(/-/g, '').toLowerCase() : ''
-    if (!/^[0-9a-f]{32}$/.test(userId) || typeof me.Name !== 'string' || !me.Name) return { ok: false, reason: 'unavailable' }
-    if (me.Policy?.IsDisabled === true) return { ok: false, reason: 'forbidden' }
+    const hit = cache.get(token, o.fresh)
+    if (hit) return { ...hit }
+    const r = await readJellyfinUser(base, token, 'Me', opts)
+    if (!r.ok) return { ok: false, reason: refusalReason(r.status) }
+    const name = r.user.Name
+    if (!r.id || typeof name !== 'string' || !name) return { ok: false, reason: 'unavailable' }
+    if (r.user.Policy?.IsDisabled === true) return { ok: false, reason: 'forbidden' }
     // anything but a plain true is "not an administrator" for the admin routes; here the safe side is the other one:
     // no policy at all means no pop-up (Q2)
-    const isAdmin = me.Policy?.IsAdministrator !== false
-    // only a plain true counts as having a password
-    const hasPassword = me.HasPassword === true
-    if (cache.size >= CACHE_MAX) {
-      for (const [k, v] of cache) if (v.until <= t) cache.delete(k)
-      if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string)
-    }
-    cache.set(key, { userId, name: me.Name, isAdmin, hasPassword, until: t + CACHE_MS })
-    return { ok: true, userId, name: me.Name, isAdmin, hasPassword }
+    const answer: UserCheckOk = { ok: true, userId: r.id, name, isAdmin: r.user.Policy?.IsAdministrator !== false, shared: isSharedAccount(r.user) }
+    cache.set(token, answer)
+    return { ...answer }
   }
 }
 

@@ -1,9 +1,10 @@
 // One row of the Request content list: poster, the title as a link to our own page for it, "Film · 2025", (the request's date), one status and at most one button; on narrow screens the status goes under the title.
 import clsx from 'clsx'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { Link } from 'react-router'
-import cal from '../calendar/calendar.module.css'
-import req from './requests.module.css'
+import { pictureAt } from '../../api/seerr'
+import cal from '../../ui/webLook/webLook.module.css'
+import req from '../common/requests/requests.module.css'
 import styles from './TitleRow.module.css'
 
 export type TitleRowProps = {
@@ -19,13 +20,14 @@ export type TitleRowProps = {
   action: ReactNode
   /** Marker: data-request-row (type:tmdbId). */
   rowKey: string
+  ref?: Ref<HTMLDivElement>
 }
 
-export function TitleRow({ variant, posterUrl, title, href, sub, date, status, action, rowKey }: TitleRowProps) {
+export function TitleRow({ variant, posterUrl, title, href, sub, date, status, action, rowKey, ref }: TitleRowProps) {
   return (
-    <div className={clsx(styles.row, variant === 'request' && styles.request)} data-request-row={rowKey}>
+    <div ref={ref} className={clsx(styles.row, variant === 'request' && styles.request)} data-request-row={rowKey}>
       <span className={clsx(req.poster, styles.poster)} aria-hidden>
-        {posterUrl && <img src={posterUrl} alt="" loading="lazy" decoding="async" />}
+        {posterUrl && <img src={pictureAt(posterUrl, variant === 'request' ? 40 : 48) ?? undefined} alt="" loading="lazy" decoding="async" />}
       </span>
       <span className={styles.text}>
         {href ? (

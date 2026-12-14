@@ -6,10 +6,8 @@
 }
 
 .tile {
-  display: flex;
-  flex-direction: column;
+  composes: w-stack-6 from global;
   align-items: flex-start;
-  gap: 6px;
 }
 
 .frame {
@@ -50,7 +48,7 @@
 }
 
 .label {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
 }
 
 .action {
@@ -58,7 +56,7 @@
 }
 
 .note {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   color: var(--c-on-surface-variant);
 }

@@ -1,6 +1,7 @@
 // Screenshot scenes of the admin Server page (/admin/server); API keys are always fake ones answered in the browser, so no real key reaches a picture.
 import type { Page } from '@playwright/test'
 import type { Scene } from '../types.ts'
+import { adminScene } from './adminScene.ts'
 
 // TESTSRV_INSTANCE=admin npx tsx tools/shots/cli.ts --as admin --scene 'admin-server*' --theme PURPLE --viewport wide,desktop,narrow --channel msedge
 // Scenes never click Save, Restart, Shut down or Revoke.
@@ -65,15 +66,6 @@ async function hebrewName(page: Page) {
   await page.locator('[data-admin-disk]').first().waitFor()
 }
 
-const scene = (name: string, prepare: (page: Page) => Promise<void>, fullPage = true): Scene => ({
-  name,
-  group: 'admin',
-  path: '/admin/server',
-  adminOnly: true,
-  servers: ['test'],
-  waitFor: 'h1',
-  prepare,
-  fullPage,
-})
+const scene = (name: string, prepare: (page: Page) => Promise<void>) => adminScene(name, '/admin/server', prepare)
 
 export const adminServerScenes: Scene[] = [scene('admin-server', fakeKeysAndRestart), scene('admin-server-dirty', dirty), scene('admin-server-hebrew', hebrewName)]

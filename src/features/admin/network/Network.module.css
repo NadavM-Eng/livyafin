@@ -1,6 +1,6 @@
 /* Network (N-Network, N-Review): the warm warning over the page, ↻ beside settings that need a restart, what a wrong value breaks in the warning colour, and the review's list of changes, problems and the tick. */
 .banner {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   gap: 14px;
   padding: 14px 18px;
@@ -42,18 +42,16 @@
 }
 
 .changes {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  composes: adm-plain-list from global;
 }
 
 .change {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   justify-content: space-between;
   gap: 16px;
   padding-block: 8px;
-  border-block-end: 1PX solid var(--admin-pop-line);
+  border-block-end: 1PX solid var(--web-pop-line);
 }
 
 .values {
@@ -67,7 +65,7 @@
 }
 
 .problem {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   gap: 10px;
   margin: 0;

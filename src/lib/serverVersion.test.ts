@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
-import { classifyServerVersion, parseServerVersion, serverSupportedMessage, settingsServerNotice } from './serverVersion'
+import { classifyServerVersion, parseServerVersion, serverHidesPasswordState, serverSupportedMessage, settingsServerNotice } from './serverVersion'
 
 // Echo translator: "key" or "key(p1)".
 const t = ((key: string, opts?: { p1?: string }) => (opts?.p1 != null ? `${key}(${opts.p1})` : key)) as unknown as TFunction
@@ -45,5 +45,19 @@ describe('server version', () => {
     expect(settingsServerNotice(t, '10.9.11')).toBe(tooOld)
     expect(settingsServerNotice(t, null)).toBe(unknown)
     expect(settingsServerNotice(t, 'nightly')).toBe(unknown)
+  })
+})
+
+describe('serverHidesPasswordState', () => {
+  it('is true from Jellyfin 12 on, where HasPassword is always true', () => {
+    expect(serverHidesPasswordState('12.4.0')).toBe(true)
+    expect(serverHidesPasswordState('12.0.0')).toBe(true)
+    expect(serverHidesPasswordState('13.1.2.0')).toBe(true)
+  })
+  it('is false for 10.x and for a version the server did not say', () => {
+    expect(serverHidesPasswordState('10.11.11')).toBe(false)
+    expect(serverHidesPasswordState('10.12.0')).toBe(false)
+    expect(serverHidesPasswordState(null)).toBe(false)
+    expect(serverHidesPasswordState('twelve')).toBe(false)
   })
 })

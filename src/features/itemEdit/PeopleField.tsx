@@ -1,9 +1,11 @@
 // The cast and crew list of the editor: one row per person (name, kind, role) with Add and Remove.
 import { useTranslation } from 'react-i18next'
-import { Button, MaterialIcon, TextField } from '../../ui'
+import { MaterialIcon } from '../../ui'
 import styles from './ItemEdit.module.css'
 import { PERSON_KINDS, type PersonDraft } from './metadataModel'
 import { SelectField } from './SelectField'
+import { WebButton } from '../../ui/web/WebButton'
+import { TextInput } from '../../ui/web/TextInput'
 
 export function PeopleField({ people, onChange }: { people: PersonDraft[]; onChange: (people: PersonDraft[]) => void }) {
   const { t } = useTranslation()
@@ -14,16 +16,16 @@ export function PeopleField({ people, onChange }: { people: PersonDraft[]; onCha
       <span className={styles.label}>{t('web_item_edit_people')}</span>
       {people.map((p, i) => (
         <div key={i} className={styles.person}>
-          <TextField variant="box" label={t('web_item_edit_person_name')} value={p.name} onChange={(name) => set(i, { name })} />
+          <TextInput label={t('web_item_edit_person_name')} value={p.name} onChange={(name) => set(i, { name })} width="full" />
           <SelectField hideLabel label={t('web_item_edit_person_kind')} value={p.type} options={kinds} onChange={(v) => set(i, { type: v as PersonDraft['type'] })} />
-          <TextField variant="box" label={t('web_item_edit_person_role')} value={p.role} onChange={(role) => set(i, { role })} />
-          <Button variant="icon" label={t('web_item_edit_remove', { p1: p.name })} onClick={() => onChange(people.filter((_, n) => n !== i))}>
+          <TextInput label={t('web_item_edit_person_role')} value={p.role} onChange={(role) => set(i, { role })} width="full" />
+          <WebButton kind="text" label={t('web_item_edit_remove', { p1: p.name })} onClick={() => onChange(people.filter((_, n) => n !== i))} icon>
             <MaterialIcon name="close" size={20} />
-          </Button>
+          </WebButton>
         </div>
       ))}
       <div>
-        <Button onClick={() => onChange([...people, { name: '', type: 'Actor', role: '' }])}>{t('web_item_edit_add_person')}</Button>
+        <WebButton kind="default" onClick={() => onChange([...people, { name: '', type: 'Actor', role: '' }])}>{t('web_item_edit_add_person')}</WebButton>
       </div>
     </div>
   )

@@ -11,6 +11,7 @@
   type ReactNode,
   type Ref,
 } from 'react'
+import { noHover, scrollBehavior } from '../../lib/media'
 import { flushSync } from 'react-dom'
 import { isFocusReturn, isHoverPointer, useHoverIntent } from '../common/hoverIntent'
 import { useTranslate } from '../common/useTranslate'
@@ -24,7 +25,6 @@ import {
   channelColumnDp,
   GUIDE_DIMENSIONS as D,
   guideHours,
-  hoursBetween,
   programAtHour,
   programSubtitle,
   timelineLabel,
@@ -34,6 +34,7 @@ import {
   type TvChannel,
   type TvProgram,
 } from './guideModel'
+import { NowLine } from './NowLine'
 import { ProgramCell } from './ProgramCell'
 
 /** Focused cell: a program of row `row`, or the row's channel cell (`programId` null). */
@@ -83,7 +84,6 @@ const OVERSCAN_ROWS = 3
 const OVERSCAN_HOURS = 1
 /** Pointer travel before a mouse press becomes a drag-scroll instead of a click. */
 const DRAG_SLOP_PX = 6
-const NOW_TICK_MS = 15_000
 
 type Saved = { left: number; top: number; focus: GuidePosition | null }
 const savedViews = new Map<string, Saved>()
@@ -130,7 +130,6 @@ export function GuideGrid({
 
   const box = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState<GuidePosition | null>(() => savedViews.get(restoreKey)?.focus ?? null)
-  const [now, setNow] = useState(() => Date.now())
 
   const guideStart = guideTimes[0] ?? 0
   const hours = guideHours(guideTimes)
@@ -138,11 +137,6 @@ export function GuideGrid({
   const contentH = tlH + channels.length * rowH
 
   useEffect(() => onChannelWidth?.(chDp), [chDp, onChannelWidth])
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), NOW_TICK_MS)
-    return () => clearInterval(id)
-  }, [])
 
   // Mouse hover takes the header only after the shared intent delay; keyboard focus is immediate.
   const hover = useHoverIntent<string>()
@@ -207,7 +201,6 @@ export function GuideGrid({
   const scrollToCell = (row: number, p: TvProgram | null) => {
     const el = box.current
     if (!el) return
-    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
     // ProgramGuideState.animateToProgram / animateToChannel with centre alignment inside the area that is not
     // covered by the sticky channel column / timeline row
     const top = tlH + row * rowH + rowH / 2 - tlH - (el.clientHeight - tlH) / 2
@@ -219,7 +212,7 @@ export function GuideGrid({
     el.scrollTo({
       left: Math.max(0, Math.min(left, el.scrollWidth - el.clientWidth)),
       top: Math.max(0, Math.min(top, el.scrollHeight - el.clientHeight)),
-      behavior: smooth ? 'smooth' : 'auto',
+      behavior: scrollBehavior(),
     })
   }
 
@@ -239,7 +232,7 @@ export function GuideGrid({
       if (isKeyboardModality() && first) {
         focusCell({ row: 0, programId: first.id })
       } else {
-        box.current?.scrollTo({ left: 0, top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+        box.current?.scrollTo({ left: 0, top: 0, behavior: scrollBehavior() })
       }
     },
     focusFirstRow() {
@@ -266,7 +259,7 @@ export function GuideGrid({
   useEffect(() => {
     if (entryFocused.current || firstProgramId == null) return
     entryFocused.current = true
-    if (savedViews.get(restoreKey)?.focus || matchMedia('(hover: none)').matches) return
+    if (savedViews.get(restoreKey)?.focus || noHover()) return
     const atEntry = mayTakeInitialFocus() || document.activeElement?.closest('[role="tablist"]') != null
     if (!atEntry) return
     box.current?.querySelector<HTMLElement>(`[data-focus-key="lt-program:${CSS.escape(firstProgramId)}"]`)?.focus({ preventScroll: true })
@@ -460,8 +453,6 @@ export function GuideGrid({
     )
   }
 
-  const nowX = chW + hoursBetween(guideStart, now) * hourW
-
   return (
     <div className={styles.wrap}>
       <div
@@ -488,13 +479,7 @@ export function GuideGrid({
             <div className={styles.corner} style={{ width: chW, height: tlH }} />
           </div>
           <div className={styles.layer}>{programCells}</div>
-          {nowX >= chW && (
-            <div
-              className={styles.now}
-              aria-hidden
-              style={{ left: nowX, width: lineW, height: contentH }}
-            />
-          )}
+          <NowLine guideStart={guideStart} start={chW} hourWidth={hourW} width={lineW} height={contentH} />
           <div className={styles.channels} style={{ width: chW, height: contentH - tlH }}>
             {channelCells}
           </div>

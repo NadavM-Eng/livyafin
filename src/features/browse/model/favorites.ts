@@ -1,6 +1,6 @@
 // Favorites page model (W/ui/detail/FavoritesViewModel.kt).
 import type { BaseItemKind, CollectionType } from '@jellyfin/sdk/lib/generated-client/models'
-import { FAVORITES_ID } from './displayInfo'
+import { FAVORITES_ID } from '../../../lib/library/displayInfo'
 
 /** `favoriteOptions`: the supported favorite types, also their tab order. */
 export const FAVORITE_OPTIONS: readonly BaseItemKind[] = [

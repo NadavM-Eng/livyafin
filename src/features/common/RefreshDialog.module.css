@@ -1,0 +1,41 @@
+/* The shared Refresh metadata dialog: a column (16dp padding, 440dp wide) with a dot-marked list of
+   the three modes, the picture switch rows and the buttons at the end. */
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 16px 16px;
+  width: 440px;
+  max-width: 100%;
+}
+
+.title {
+  composes: t-titleLarge from global;
+  composes: t-trim from global;
+  color: var(--c-on-surface);
+  padding-inline: 8px;
+}
+
+.name {
+  composes: t-bodyMedium from global;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--c-on-surface-variant);
+  padding-inline: 8px;
+  margin-block-start: 6px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+}

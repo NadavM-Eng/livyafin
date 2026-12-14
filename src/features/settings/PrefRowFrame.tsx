@@ -6,7 +6,6 @@ import {
   isPortable,
   layersOf,
   PREFERENCE_DEFAULTS,
-  PREFERENCE_META,
   readPrefsCache,
   resetPref,
   setDeviceOnly,
@@ -16,12 +15,13 @@ import {
   usePrefsStore,
   type PreferenceKey,
 } from '../../stores/preferences'
+import { PREFERENCE_META } from '../../stores/preferencesMeta.gen'
 import { ContextMenu, MaterialIcon, Switch, type DialogEntry } from '../../ui'
 import type { MenuPoint } from '../../ui/lib/contextMenu'
-import { optionIndex, sliderSpec, sliderSummary, type Translate } from './prefModel'
+import { valueWords } from '../common/prefModel'
 import { PrefMark } from './PrefMark'
 import styles from './PrefRowFrame.module.css'
-import { PrefRowContext, type PrefRowExtras } from './PrefRowContext'
+import { PrefRowContext, type PrefRowExtras } from '../../ui/prefs/PrefRowContext'
 
 export type PrefRowFrameProps = {
   prefKey: PreferenceKey | null
@@ -29,15 +29,6 @@ export type PrefRowFrameProps = {
   children: ReactNode
 }
 
-/** A value in the words its row shows (choices, switches, sliders); null where the row has its own words (languages). */
-function valueWords(key: PreferenceKey, value: unknown, t: Translate): string | null {
-  const meta = PREFERENCE_META.find((m) => m.key === key)
-  if (!meta) return null
-  if (meta.widget === 'slider' && typeof value === 'number') return sliderSummary(meta, sliderSpec(meta).toUi(value), value, t)
-  if (meta.options && !Array.isArray(value)) return t(meta.options[optionIndex(meta.options, value)].labelKey)
-  if (typeof value === 'boolean') return t(value ? 'enabled' : 'disabled')
-  return null
-}
 
 /** The value a reset leads to: for a setting that follows the person, what the administrator or a default gives, else built-in. */
 function resetTarget(key: PreferenceKey, user: string | null): unknown {
@@ -90,7 +81,8 @@ export function PrefRowFrame({ prefKey, title, children }: PrefRowFrameProps) {
   )
   const target = menu ? resetTarget(prefKey, user) : undefined
   const isDefault = JSON.stringify(target) === JSON.stringify(value) && !deviceOnly && src?.source !== 'mine'
-  const targetWords = menu ? valueWords(prefKey, target, t) : null
+  const meta = menu ? PREFERENCE_META.find((m) => m.key === prefKey) : undefined
+  const targetWords = meta ? valueWords(meta, target, t) : null
 
   const items: DialogEntry[] = []
   if (portable) {

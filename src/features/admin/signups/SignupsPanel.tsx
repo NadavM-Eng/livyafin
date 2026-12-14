@@ -3,12 +3,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../../../api/session'
 import type { SignupRow } from '../../../api/signup'
-import { AdminSwitch } from '../ui/AdminSwitch'
-import { BlockError } from '../overview/BlockStates'
-import { useNow } from '../overview/useNow'
 import { notice } from '../ui/notices'
+import { useAdminAction } from '../ui/useAdminAction'
 import { nav } from '../../../app/nav'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { Panel } from '../ui/Panel'
 import { PanelLink } from '../ui/PanelLink'
 import { isReset, renewLink } from './approval'
@@ -22,13 +20,18 @@ import { describeSignupFailure, useApprovalDeps, useRefreshAfterDecision, useSet
 import { RenewResetDialog } from './RenewResetDialog'
 import type { AccessRow } from '../../../api/seerrAccess/types'
 import { AccessLine, type AccessAction } from '../seerrAccess/AccessLine'
-import { autoApproveKey, errorKey, groupAsks } from '../seerrAccess/accessModel'
+import { autoApproveKey, errorKey, waitingAsks } from '../seerrAccess/accessModel'
 import { accessAdminApi, useAccessLive, useAccessRows, useRefreshAccess } from '../seerrAccess/accessQueries'
 import { DecidedAccess } from '../seerrAccess/DecidedAccess'
+import { NoPasswordList } from '../seerrAccess/NoPasswordList'
 import { DeclineAccessDialog } from '../seerrAccess/DeclineAccessDialog'
 import { isolate } from '../../../lib/bidi'
 import { badgeCount, groupRows, kindOf } from './signupsModel'
 import styles from './Signups.module.css'
+import listCss from '../ui/WaitingList.module.css'
+import { useNow } from '../../../lib/useNow'
+import { BlockError } from '../ui/BlockStates'
+import { Switch } from '../../../ui/inputs/Switch'
 
 export function SignupsPanel() {
   const { t, i18n } = useTranslation()
@@ -38,55 +41,42 @@ export function SignupsPanel() {
   const settings = useSignupSettings(available)
   const setOpen = useSetSignupsOpen()
   const me = useSession()?.userDto.Id ?? null
-  const now = useNow()
+  const now = useNow(30_000)
   const [dialog, setDialog] = useState<{
     action: SignupAction
     row: SignupRow
   } | null>(null)
   const deps = useApprovalDeps()
   const refresh = useRefreshAfterDecision()
-  const [renewing, setRenewing] = useState<string | null>(null)
+  const renewing = useAdminAction<SignupRow>((e) => t('web_admin_signups_renew_failed', { p1: describeSignupFailure(e) }), refresh)
   useAccessLive()
   const access = useAccessRows()
   const refreshAccess = useRefreshAccess()
   const [declining, setDeclining] = useState<AccessRow | null>(null)
-  const [approving, setApproving] = useState<string | null>(null)
+  const approving = useAdminAction<AccessRow>((e, row) => t('web_admin_access_approve_failed', { p1: isolate(row.name), p2: t(errorKey(e)) }), refreshAccess)
 
   /** "Approve" on an access ask: one click; our server adds the person to Seerr, or gives request permission. */
   const approveAccess = async (row: AccessRow) => {
     const api = accessAdminApi()
     if (!api) return
-    setApproving(row.id)
-    try {
+    await approving.run(async () => {
       const done = await api.approve(row.id)
       notice(t(row.reason === 'no_account' ? 'web_admin_access_approved_new' : 'web_admin_access_approved_permission', { p1: isolate(row.name) }))
       const warn = autoApproveKey(done.granted)
       if (warn) notice(t(warn, { p1: isolate(row.name) }), { kind: 'warn' })
-    } catch (e) {
-      notice(t('web_admin_access_approve_failed', { p1: isolate(row.name), p2: t(errorKey(e)) }), { kind: 'error' })
-    } finally {
-      setApproving(null)
-      void refreshAccess()
-    }
+    }, row)
   }
   const actAccess = (action: AccessAction, row: AccessRow) => (action === 'decline' ? setDeclining(row) : void approveAccess(row))
 
   /** "Send new link" on a sign-up: one click, the device that asked finishes by itself. */
-  const renew = async (row: SignupRow) => {
-    setRenewing(row.id)
-    try {
+  const renew = (row: SignupRow) =>
+    renewing.run(async () => {
       await renewLink(deps, row)
       notice(t('web_admin_signups_renewed', { p1: isolate(row.username) }))
-    } catch (e) {
-      notice(t('web_admin_signups_renew_failed', { p1: describeSignupFailure(e) }), { kind: 'error' })
-    } finally {
-      setRenewing(null)
-      void refresh()
-    }
-  }
+    }, row)
 
   const accessAvailable = Array.isArray(access.data)
-  const asks = groupAsks(access.data ?? []).waiting
+  const asks = waitingAsks(access.data ?? [])
   // Nothing at all while it is unknown or absent: most servers have neither sign-up nor Seerr access.
   if (!available && !accessAvailable && !(rows.isError && rows.data === undefined)) return null
   if (!available && !accessAvailable) {
@@ -108,7 +98,7 @@ export function SignupsPanel() {
   const resetOnly = (r: SignupRow | null) => (r && isReset(r) ? r : null)
 
   const head = (
-    <li className={styles.headRow} aria-hidden="true">
+    <li className={listCss.headRow} aria-hidden="true">
       <span>{t('web_admin_signups_column_name')}</span>
       <span>{t('web_admin_signups_column_language')}</span>
       <span>{t('web_admin_signups_column_note')}</span>
@@ -116,8 +106,8 @@ export function SignupsPanel() {
       <span />
     </li>
   )
-  const line = (r: SignupRow) => <SignupLine key={r.id} row={r} kind={kindOf(r, me, now)} now={now} renewing={renewing === r.id} onAction={act} />
-  const askLine = (r: AccessRow) => <AccessLine key={`access-${r.id}`} row={r} now={now} busy={approving === r.id} onAction={actAccess} />
+  const line = (r: SignupRow) => <SignupLine key={r.id} row={r} kind={kindOf(r, me, now)} now={now} renewing={renewing.busyKey?.id === r.id} onAction={act} />
+  const askLine = (r: AccessRow) => <AccessLine key={`access-${r.id}`} row={r} now={now} busy={approving.busyKey?.id === r.id} onAction={actAccess} />
   const waitingAny = decide.length > 0 || asks.length > 0
 
   return (
@@ -136,7 +126,7 @@ export function SignupsPanel() {
           {available && settings.data && (
             <label className={styles.openSwitch} data-admin-signups-open={open}>
               <span>{t(open ? 'web_admin_signups_open' : 'web_admin_signups_closed_label')}</span>
-              <AdminSwitch
+              <Switch
                 checked={open}
                 disabled={setOpen.isPending}
                 label={t('web_admin_signups_open')}
@@ -159,9 +149,9 @@ export function SignupsPanel() {
           <span>{t(open || !settings.data ? 'web_admin_signups_empty' : 'web_admin_signups_empty_closed')}</span>
         </p>
       ) : (
-        <div className={styles.tableBox}>
+        <div className={listCss.tableBox}>
           {waitingAny && (
-            <ul className={styles.list} aria-label={t('web_admin_signups_title')}>
+            <ul className={listCss.list} aria-label={t('web_admin_signups_title')}>
               {head}
               {asks.map(askLine)}
               {decide.map(line)}
@@ -169,8 +159,8 @@ export function SignupsPanel() {
           )}
           {later.length > 0 && (
             <>
-              <h3 className={styles.subTitle}>{t('web_admin_signups_later')}</h3>
-              <ul className={styles.list} aria-label={t('web_admin_signups_later')}>
+              <h3 className={listCss.subTitle}>{t('web_admin_signups_later')}</h3>
+              <ul className={listCss.list} aria-label={t('web_admin_signups_later')}>
                 {!waitingAny && head}
                 {later.map(line)}
               </ul>
@@ -179,6 +169,7 @@ export function SignupsPanel() {
         </div>
       )}
       {accessAvailable && <DecidedAccess now={now} />}
+      {accessAvailable && <NoPasswordList now={now} />}
       <ApproveDialog row={signupOnly(shown('approve') ?? shown('finish'))} now={now} onClose={close} />
       <ResetDialog row={resetOnly(shown('approve') ?? shown('finish'))} now={now} onClose={close} onLink={(approved) => setDialog({ action: 'link', row: approved })} />
       <RejectDialog row={shown('reject')} onClose={close} />

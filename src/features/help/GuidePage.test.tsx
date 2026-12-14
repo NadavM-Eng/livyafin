@@ -1,4 +1,5 @@
-// The guide viewer and the Help page: Next and Back move one step (no Back on the first card), the last card's Done returns to the list, arrows follow the reading direction, extra cards show only when they apply, and a guide without its pictures is "coming soon".
+// The guide viewer and the Help page: Next and Back move one step (no Back on the first card), the last card's Done returns to the list, leaving a guide leaves no entry for it behind, arrows follow the reading direction, extra cards show only when they apply, and a guide without its pictures is "coming soon".
+// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -20,13 +21,15 @@ afterEach(async () => {
   await setLanguage('en')
 })
 
-function show(path: string) {
+/** The routes at the history entries given, the last one showing. */
+function show(...entries: string[]) {
   const router = createMemoryRouter(
     [
+      { path: '/', element: <p>Home</p> },
       { path: '/help', element: <HelpPage /> },
       { path: '/help/:guideId', element: <GuidePage /> },
     ],
-    { initialEntries: [path] },
+    { initialEntries: entries, initialIndex: entries.length - 1 },
   )
   render(<RouterProvider router={router} />)
   return router
@@ -56,6 +59,39 @@ describe('the guide viewer', () => {
     await act(async () => fireEvent.click(next()))
     expect(router.state.location.pathname).toBe('/help')
     await screen.findByText('What do you need help with?')
+  })
+
+  it('leaves a guide by Close, Done or Escape back to the list it was opened from, so Back from the list goes on to Home', async () => {
+    const close = () => act(async () => fireEvent.click(document.querySelector('[data-help-close]')!))
+    const escape = () => act(async () => fireEvent.keyDown(window, { key: 'Escape' }))
+    const done = async () => {
+      for (let i = 0; i < 20 && !next().textContent?.includes('Done'); i++) await act(async () => fireEvent.click(next()))
+      await act(async () => fireEvent.click(next()))
+    }
+    for (const leave of [close, done, escape]) {
+      cleanup()
+      const router = show('/', '/help')
+      const tile = await screen.findByRole('link', { name: /Watching and subtitles/ })
+      await act(async () => fireEvent.click(tile))
+      await screen.findByText('Watching and subtitles', { selector: 'h1' })
+      await act(async () => fireEvent.click(next()))
+      expect(router.state.location.search).toBe('?step=2')
+      await leave()
+      expect(router.state.location.pathname).toBe('/help')
+      // the list's own entry, not a new one above the guide
+      expect(router.state.historyAction).toBe('POP')
+      await act(async () => router.navigate(-1))
+      expect(router.state.location.pathname).toBe('/')
+    }
+    // a guide opened by its address: its entry becomes the list
+    cleanup()
+    const router = show('/', '/help/watch?step=3')
+    await screen.findByText('Watching and subtitles', { selector: 'h1' })
+    await close()
+    expect(router.state.location.pathname).toBe('/help')
+    expect(router.state.historyAction).toBe('REPLACE')
+    await act(async () => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/')
   })
 
   it('turns pages with the arrow of the reading direction (right-to-left in Hebrew)', async () => {

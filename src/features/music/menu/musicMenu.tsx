@@ -4,7 +4,7 @@ import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { itemDestination, nav } from '../../../app/nav'
 import type { Translate } from '../../../lib/format'
 import type { AudioItem } from '../../../stores/musicQueue'
-import { FaIcon, MaterialIcon, type DialogItem } from '../../../ui'
+import { FaIcon, MaterialIcon, type DialogEntry, type DialogItem } from '../../../ui'
 
 /** Upstream `Color.Red` (favorite heart) and `Color.Red.copy(alpha = .8f)` (delete). */
 const RED = 'var(--fx-favorite-active)'
@@ -15,8 +15,6 @@ export type MusicMenuOptions = {
   index: number
   /** "Go to" (album/artist/similar rows; never for songs). Default false. */
   showGoTo?: boolean
-  /** Now Playing: "Remove from queue" instead of "Add to queue". */
-  canRemoveFromQueue?: boolean
   /** Editable playlist: "Remove from playlist". */
   showRemoveFromPlaylist?: boolean
   canDelete: boolean
@@ -27,15 +25,14 @@ export type MusicMenuActions = {
   play: (index: number, item: BaseItemDto) => void
   playNext: (index: number, item: BaseItemDto) => void
   addToQueue: (item: BaseItemDto) => void
-  removeFromQueue: (index: number, item: BaseItemDto) => void
   removeFromPlaylist: (index: number, item: BaseItemDto) => void
   addToPlaylist: (item: BaseItemDto) => void
   requestDelete: (item: BaseItemDto) => void
   setFavorite: (item: BaseItemDto, favorite: boolean) => void
 }
 
-export function buildMusicMenu(item: BaseItemDto, o: MusicMenuOptions, t: Translate, a: MusicMenuActions): DialogItem[] {
-  const out: DialogItem[] = []
+export function buildMusicMenu(item: BaseItemDto, o: MusicMenuOptions, t: Translate, a: MusicMenuActions): DialogEntry[] {
+  const out: DialogEntry[] = []
   const favorite = item.UserData?.IsFavorite ?? false
   // Songs should not show Go to
   if (o.showGoTo && item.Type !== 'Audio') {
@@ -43,11 +40,7 @@ export function buildMusicMenu(item: BaseItemDto, o: MusicMenuOptions, t: Transl
   }
   out.push({ key: 'play', headline: t('play'), leading: <MaterialIcon name="play_arrow" />, onSelect: () => a.play(o.index, item) })
   out.push({ key: 'playNext', headline: t('play_next'), leading: <MaterialIcon name="play_arrow" />, onSelect: () => a.playNext(o.index, item) })
-  if (o.canRemoveFromQueue) {
-    out.push({ key: 'removeFromQueue', headline: t('remove_from_queue'), leading: <MaterialIcon name="delete" />, onSelect: () => a.removeFromQueue(o.index, item) })
-  } else {
-    out.push({ key: 'addToQueue', headline: t('add_to_queue'), leading: <MaterialIcon name="add" />, onSelect: () => a.addToQueue(item) })
-  }
+  out.push({ key: 'addToQueue', headline: t('add_to_queue'), leading: <MaterialIcon name="add" />, onSelect: () => a.addToQueue(item) })
   if (o.showRemoveFromPlaylist) {
     out.push({
       key: 'removeFromPlaylist',
@@ -57,9 +50,6 @@ export function buildMusicMenu(item: BaseItemDto, o: MusicMenuOptions, t: Transl
     })
   }
   out.push({ key: 'addToPlaylist', headline: t('add_to_playlist'), leading: <FaIcon name="list_ul" />, onSelect: () => a.addToPlaylist(item) })
-  if (o.canDelete) {
-    out.push({ key: 'delete', headline: t('delete'), leading: <MaterialIcon name="delete" />, leadingColor: DELETE_RED, onSelect: () => a.requestDelete(item) })
-  }
   out.push({
     key: 'favorite',
     headline: t(favorite ? 'remove_favorite' : 'add_favorite'),
@@ -74,6 +64,11 @@ export function buildMusicMenu(item: BaseItemDto, o: MusicMenuOptions, t: Transl
   const artistId = item.ArtistItems?.[0]?.Id
   if ((item.Type === 'Audio' || item.Type === 'MusicAlbum') && artistId) {
     out.push({ key: 'goToArtist', headline: t('go_to_artist'), leading: <FaIcon name="user" />, onSelect: () => a.navigate(nav.item(artistId)) })
+  }
+  // Web (owner, d20): Delete last, under a line, as in a title's menu; upstream lists it after Add to playlist
+  if (o.canDelete) {
+    out.push({ kind: 'divider', key: 'adminLine' })
+    out.push({ key: 'delete', headline: t('delete'), leading: <MaterialIcon name="delete" />, leadingColor: DELETE_RED, onSelect: () => a.requestDelete(item) })
   }
   return out
 }

@@ -4,15 +4,16 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { clearBackdrop } from '../../app/backdrop'
 import { itemDestination, nav } from '../../app/nav'
-import { Button, ErrorMessage, LoadingPage, MaterialIcon, TabRow } from '../../ui'
+import { ErrorMessage, LoadingPage, MaterialIcon, TabRow } from '../../ui'
 import { IdentifyTab } from './IdentifyTab'
 import { ImagesTab } from './ImagesTab'
 import styles from './ItemEdit.module.css'
 import { itemTitleOf } from './itemTitle'
 import { ManageTab } from './ManageTab'
 import { MetadataTab } from './MetadataTab'
-import { isEditableType } from './metadataModel'
+import { isEditableType } from '../common/itemKinds'
 import { useEditItem, useEditorInfo, useIsAdmin } from './useItemEdit'
+import { WebButton } from '../../ui/web/WebButton'
 
 const TABS = ['details', 'images', 'identify', 'manage'] as const
 type Tab = (typeof TABS)[number]
@@ -32,7 +33,7 @@ export default function ItemEditPage() {
 
   if (!isAdmin) return <ErrorMessage title={t('web_item_edit_admins_only')} message={t('web_item_edit_admins_only_help')} />
   if (item.isPending) return <LoadingPage />
-  if (item.isError || !item.data) return <ErrorMessage title={t('web_item_edit_load_failed')} action={<Button onClick={() => void item.refetch()}>{t('web_item_edit_retry')}</Button>} />
+  if (item.isError || !item.data) return <ErrorMessage title={t('web_item_edit_load_failed')} action={<WebButton kind="default" onClick={() => void item.refetch()}>{t('web_item_edit_retry')}</WebButton>} />
   const data = item.data
   if (!isEditableType(data.Type)) return <ErrorMessage title={t('web_item_edit_not_editable')} />
 
@@ -40,9 +41,9 @@ export default function ItemEditPage() {
   return (
     <div className={styles.page}>
       <div className={styles.head}>
-        <Button variant="icon" label={t('web_item_edit_back')} onClick={back}>
+        <WebButton kind="text" label={t('web_item_edit_back')} onClick={back} icon>
           <MaterialIcon name="arrow_back" size={24} />
-        </Button>
+        </WebButton>
         <h1 className={styles.headTitle} dir="auto">
           {t('web_item_edit_title', { p1: itemTitleOf(data) })}
         </h1>

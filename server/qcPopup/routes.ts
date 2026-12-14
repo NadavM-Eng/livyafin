@@ -1,7 +1,6 @@
 // The /wh-api/qc routes ("Someone wants to sign in as you"): a new device announces a Quick Connect for a person, that person's open pages ask what waits for them and say how it ended, and the owner sees Not me answers and dropped announcements. Memory only.
 import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
 import {
   QC_REQUEST_TTL_MS,
   QC_SETTLE_HOWS,
@@ -12,15 +11,26 @@ import {
   type QcSettleHow,
 } from '../../src/api/qcPopup/types.ts'
 import type { AdminCheck } from '../adminCheck.ts'
+import { adminGate, jsonApi, refuseSignedIn } from '../apiKit.ts'
 import type { ServerConfig } from '../config.ts'
 import { clientAddress } from '../requestInfo.ts'
-import { sameOriginJson } from '../sameOriginJson.ts'
+import { readJsonObject } from '../jsonBody.ts'
+import { signedIn } from '../signedIn.ts'
+import { hasControlChars } from '../text.ts'
 import { createRateLimiter, limitKey } from '../signup/rateLimit.ts'
 import { deviceFromUserAgent, isPrivateAddress, qcNameKey, sameHome } from './match.ts'
 import type { UserCheck } from './userCheck.ts'
 
 /** Design: docs/spec/auth/quick-connect-popup-plan.md, with security review 4 (Q1 to Q10). */
 export const QC_MOUNT = '/wh-api/qc'
+
+/** What a page hears when the sign-in check refuses it (here and in qrRoutes.ts). */
+export const QC_REFUSALS = {
+  rate_limited: 'Too many requests: try again later',
+  unauthorized: 'Sign in first',
+  forbidden: 'Not for this account',
+  unavailable: 'The server could not check who you are',
+} as const
 const BODY_MAX = 1024
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -56,7 +66,7 @@ function targetOf(b: Record<string, unknown> | null): Target | null {
   const name = b.name
   if (typeof name !== 'string' || !name || [...name].length > 64) return null
   // control characters never make a Jellyfin name
-  if ([...name].some((ch) => (ch.codePointAt(0) ?? 0) < 0x20 || ch === '\u007f')) return null
+  if (hasControlChars(name)) return null
   return { name, key: `name:${qcNameKey(name)}` }
 }
 
@@ -100,43 +110,13 @@ export function createQcPopupRoutes(deps: QcPopupRouteDeps): Hono {
   }
 
   const app = new Hono()
-  app.onError((err, c) => {
-    console.error('qc: request failed:', err instanceof Error ? err.message : err)
-    return c.json({ code: 'internal', message: 'Something went wrong' }, 500)
-  })
-  app.use(async (c, next) => {
-    c.header('cache-control', 'no-store')
-    await next()
-  })
-  // Q6: no other website can make its visitors' browsers announce (fresh addresses past the per-address limit)
-  app.use(sameOriginJson(deps.cfg))
-  app.use(bodyLimit({ maxSize: BODY_MAX, onError: (c) => c.json({ code: 'too_large', message: 'Request too large' }, 413) }))
-
-  async function body(c: Context): Promise<Record<string, unknown> | null> {
-    try {
-      const v: unknown = await c.req.json()
-      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
-    } catch {
-      return null
-    }
-  }
+  // Q6 (same origin): no other website can make its visitors' browsers announce (fresh addresses past the per-address limit)
+  const { refuse } = jsonApi(app, { cfg: deps.cfg, bodyMax: BODY_MAX, tooLarge: { code: 'too_large', message: 'Request too large' }, cache: 'no-store', errors: { log: 'qc' } })
 
   /** The person behind the page's own Jellyfin token (Q7). */
-  async function who(c: Context): Promise<{ me: Person & { isAdmin: boolean } } | { refuse: Response }> {
-    const addressKey = limitKey(clientAddress(c, deps.cfg))
-    const block = authFails.blocked(addressKey)
-    if (!block.ok) {
-      c.header('retry-after', String(block.retryAfterS))
-      return { refuse: c.json({ code: 'rate_limited', message: 'Too many requests: try again later' }, 429) }
-    }
-    const r = await deps.checkUser(c.req.header('authorization'))
-    if (r.ok) return { me: r }
-    if (r.reason === 'unauthorized') {
-      authFails.hit(addressKey)
-      return { refuse: c.json({ code: 'unauthorized', message: 'Sign in first' }, 401) }
-    }
-    if (r.reason === 'forbidden') return { refuse: c.json({ code: 'forbidden', message: 'Not for this account' }, 403) }
-    return { refuse: c.json({ code: 'unavailable', message: 'The server could not check who you are' }, 503) }
+  async function who(c: Context): Promise<{ me: Person & { isAdmin: boolean; shared: boolean } } | { refuse: Response }> {
+    const w = await signedIn(c, { cfg: deps.cfg, checkUser: deps.checkUser, authFails })
+    return w.ok ? { me: w.person } : { refuse: refuseSignedIn(c, w, refuse, QC_REFUSALS) }
   }
 
   /**
@@ -145,7 +125,7 @@ export function createQcPopupRoutes(deps: QcPopupRouteDeps): Hono {
    * answer nor its timing tells whether a name exists or anyone saw it.
    */
   app.post('/announce', async (c) => {
-    const target = targetOf(await body(c))
+    const target = targetOf(await readJsonObject(c))
     if (!target) return c.json({ code: 'invalid', message: 'Send a userId or a name' }, 400)
     const accepted = () => c.json({}, 202)
     const address = clientAddress(c, deps.cfg)
@@ -179,11 +159,16 @@ export function createQcPopupRoutes(deps: QcPopupRouteDeps): Hono {
     return accepted()
   })
 
-  /** A signed-in page asks what waits for its person. Administrators never get any (Q2). */
+  /**
+   * A signed-in page asks what waits for its person. Administrators never get any (Q2), nor do shared accounts
+   * (security review 15, J7): the pop-up is safe because the person who sees it knows they did not ask, and on a
+   * shared account nobody can know that.
+   */
   app.get('/pending', async (c) => {
     const w = await who(c)
     if ('refuse' in w) return w.refuse
     if (w.me.isAdmin) return c.json({ requests: [], settled: [], pausedUntil: null, off: 'admin' } satisfies QcPendingAnswer)
+    if (w.me.shared) return c.json({ requests: [], settled: [], pausedUntil: null, off: 'shared' } satisfies QcPendingAnswer)
     const t = now()
     sweep(t)
     const keys = personKeys(w.me)
@@ -207,8 +192,8 @@ export function createQcPopupRoutes(deps: QcPopupRouteDeps): Hono {
   app.post('/pending/:id', async (c) => {
     const w = await who(c)
     if ('refuse' in w) return w.refuse
-    if (w.me.isAdmin) return c.json({ code: 'forbidden', message: 'Not for this account' }, 403)
-    const how = (await body(c))?.how
+    if (w.me.isAdmin || w.me.shared) return c.json({ code: 'forbidden', message: 'Not for this account' }, 403)
+    const how = (await readJsonObject(c))?.how
     if (!(QC_SETTLE_HOWS as readonly unknown[]).includes(how)) return c.json({ code: 'invalid', message: 'Send how: approved or notme' }, 400)
     const t = now()
     sweep(t)
@@ -234,14 +219,8 @@ export function createQcPopupRoutes(deps: QcPopupRouteDeps): Hono {
   })
 
   /** The owner's list: Not me answers and announcements dropped in silence, newest first (behind the admin check). */
-  app.get('/activity', async (c) => {
-    const r = await deps.checkAdmin(c.req.header('authorization'))
-    if (!r.ok) {
-      const status = r.reason === 'unauthorized' ? 401 : r.reason === 'forbidden' ? 403 : 503
-      return c.json({ code: r.reason, message: 'Administrators only' }, status)
-    }
-    return c.json({ entries: [...notMeList, ...droppedList].sort((a, b) => b.at - a.at || (order.get(b) ?? 0) - (order.get(a) ?? 0)) })
-  })
+  const admins = adminGate({ checkAdmin: deps.checkAdmin, refuse, unavailable: { code: 'unavailable', message: 'Administrators only' }, denied: 'Administrators only' })
+  app.get('/activity', admins, (c) => c.json({ entries: [...notMeList, ...droppedList].sort((a, b) => b.at - a.at || (order.get(b) ?? 0) - (order.get(a) ?? 0)) }))
 
   return app
 }

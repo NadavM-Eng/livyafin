@@ -1,20 +1,23 @@
 // The Add / Edit guide provider dialog (sheet S-LiveTv): XMLTV (a file or an address, optional categories) or Schedules Direct (sign in, then country, postcode and lineup), for all tuners or chosen ones.
+import form from '../../../ui/web/DialogForm.module.css'
+import { FieldError } from '../../../ui/web/FieldError'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
 import type { ListingsProviderInfo, TunerHostInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AdminSwitch } from '../ui/AdminSwitch'
 import { useDefaultProvider, useFileFetchers, useRemoveProvider, useSaveProvider, useSdCountries, useSdLineups } from '../api/livetv'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
-import { CheckList } from '../ui/CheckList'
-import { LineIcon } from '../ui/LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { CheckList } from '../../../ui/web/CheckList'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
-import { Select } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
-import dialog from '../users/UserDialogs.module.css'
-import { FilePicker } from './FilePicker'
+import { Select } from '../../../ui/web/Select'
+import { TextInput } from '../../../ui/web/TextInput'
+import frame from '../../../ui/web/WebDialog.module.css'
+import { FolderBrowser } from '../ui/FolderBrowser'
 import styles from './LiveTv.module.css'
 import { joinCategories, PROVIDER_SD, PROVIDER_XMLTV, sameType, sdCountries, splitCategories } from './liveTvModel'
+import { Switch } from '../../../ui/inputs/Switch'
 
 /** The provider being edited, or `'new'`; null when closed. */
 export type ProviderDialogTarget = ListingsProviderInfo | 'new' | null
@@ -23,9 +26,9 @@ export function ProviderDialog({ target, tuners, onClose }: { target: ProviderDi
   const { t } = useTranslation()
   const save = useSaveProvider()
   return (
-    <AdminDialog open={target != null} onClose={onClose} label={t(target === 'new' ? 'web_admin_livetv_add_provider_title' : 'web_admin_livetv_edit_provider_title')} size="form" busy={save.isPending} marker="admin-livetv-provider">
+    <WebDialog open={target != null} onClose={onClose} label={t(target === 'new' ? 'web_admin_livetv_add_provider_title' : 'web_admin_livetv_edit_provider_title')} size="form" busy={save.isPending} marker="admin-livetv-provider">
       {target != null && <ProviderForm target={target} tuners={tuners} save={save} onClose={onClose} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -136,12 +139,14 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
 
   if (browsing) {
     return (
-      <div className={dialog.dialog} data-admin-livetv-browse>
-        <h2 className={dialog.title}>{t('web_admin_livetv_choose_file')}</h2>
-        <FilePicker
-          fetchEntries={files.fetchEntries}
+      <div className={form.form} data-admin-livetv-browse>
+        <h2 className={frame.title}>{t('web_admin_livetv_choose_file')}</h2>
+        <FolderBrowser
+          files
+          fetchDirectory={files.fetchEntries}
           fetchDrives={files.fetchDrives}
           initialPath={path}
+          actionLabel={t('web_admin_livetv_choose')}
           onCancel={() => setBrowsing(false)}
           onPick={(p) => {
             setPath(p)
@@ -153,34 +158,29 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
     )
   }
 
-  const errorLine = error && (
-    <span className={dialog.error} role="alert" data-admin-field-error>
-      <LineIcon name="error" size={18} />
-      {error}
-    </span>
-  )
+  const errorLine = error && <FieldError data-admin-field-error>{error}</FieldError>
   const countryList = sdCountries(countries.data)
   const signedIn = providerId != null && signedWith === JSON.stringify([user.trim(), password])
   const canAdd = sd ? signedIn && lineup !== '' : path.trim() !== ''
   const cat = (k: keyof Cats, labelKey: string) => (
-    <label className={dialog.field}>
-      <span className={dialog.label}>{t(labelKey)}</span>
+    <label className={form.field}>
+      <span className={form.label}>{t(labelKey)}</span>
       <TextInput value={cats[k]} onChange={(v) => setCats({ ...cats, [k]: v })} label={t(labelKey)} width="full" name={`cat-${k}`} />
     </label>
   )
 
   return (
     <form
-      className={dialog.dialog}
+      className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
       data-admin-livetv-provider-form
     >
-      <h2 className={dialog.title}>{t(editing ? 'web_admin_livetv_edit_provider_title' : 'web_admin_livetv_add_provider_title')}</h2>
-      <div className={dialog.field}>
-        <span className={dialog.label}>{t('web_admin_livetv_provider')}</span>
+      <h2 className={frame.title}>{t(editing ? 'web_admin_livetv_edit_provider_title' : 'web_admin_livetv_add_provider_title')}</h2>
+      <div className={form.field}>
+        <span className={form.label}>{t('web_admin_livetv_provider')}</span>
         <Select
           value={sd ? PROVIDER_SD : PROVIDER_XMLTV}
           onChange={(v) => {
@@ -201,12 +201,12 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
       {sd ? (
         <>
           <div className={styles.pair}>
-            <label className={dialog.field}>
-              <span className={dialog.label}>{t('web_admin_livetv_sd_user')}</span>
+            <label className={form.field}>
+              <span className={form.label}>{t('web_admin_livetv_sd_user')}</span>
               <TextInput value={user} onChange={setUser} label={t('web_admin_livetv_sd_user')} width="full" autoComplete="username" name="sd-user" />
             </label>
-            <label className={dialog.field}>
-              <span className={dialog.label}>{t('web_admin_livetv_sd_password')}</span>
+            <label className={form.field}>
+              <span className={form.label}>{t('web_admin_livetv_sd_password')}</span>
               <TextInput value={password} onChange={setPassword} label={t('web_admin_livetv_sd_password')} width="full" type="password" autoComplete="current-password" placeholder={editing && base.Password ? '••••••••' : undefined} name="sd-password" />
             </label>
           </div>
@@ -217,17 +217,17 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
             </span>
           ) : (
             <span>
-              <AdminButton kind="outline" onClick={signIn} disabled={user.trim() === '' || (password === '' && !base.Password)} loading={save.isPending} data-admin-livetv-sign-in>
+              <WebButton kind="outline" onClick={signIn} disabled={user.trim() === '' || (password === '' && !base.Password)} loading={save.isPending} data-admin-livetv-sign-in>
                 {t('web_admin_livetv_sign_in')}
-              </AdminButton>
+              </WebButton>
             </span>
           )}
           {!signedIn && errorLine}
           {signedIn && (
             <>
               <div className={styles.pair}>
-                <div className={dialog.field}>
-                  <span className={dialog.label}>{t('web_admin_livetv_country')}</span>
+                <div className={form.field}>
+                  <span className={form.label}>{t('web_admin_livetv_country')}</span>
                   <Select
                     value={country}
                     onChange={(v) => {
@@ -240,8 +240,8 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
                     name="sd-country"
                   />
                 </div>
-                <label className={dialog.field}>
-                  <span className={dialog.label}>{t('web_admin_livetv_postcode')}</span>
+                <label className={form.field}>
+                  <span className={form.label}>{t('web_admin_livetv_postcode')}</span>
                   <TextInput
                     value={postcode}
                     onChange={(v) => {
@@ -255,8 +255,8 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
                   />
                 </label>
               </div>
-              <div className={dialog.field}>
-                <span className={dialog.label}>{t('web_admin_livetv_lineup')}</span>
+              <div className={form.field}>
+                <span className={form.label}>{t('web_admin_livetv_lineup')}</span>
                 <Select
                   value={lineup}
                   onChange={setLineup}
@@ -267,11 +267,11 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
                   name="sd-lineup"
                 />
                 {lineups.isFetching ? (
-                  <span className={dialog.help}>{t('web_admin_livetv_lineups_loading')}</span>
+                  <span className={form.help}>{t('web_admin_livetv_lineups_loading')}</span>
                 ) : lineups.isError ? (
-                  <span className={dialog.error}>{t('web_admin_livetv_lineups_failed')}</span>
+                  <FieldError>{t('web_admin_livetv_lineups_failed')}</FieldError>
                 ) : lineups.data && lineups.data.length === 0 ? (
-                  <span className={dialog.help}>{t('web_admin_livetv_lineups_none')}</span>
+                  <span className={form.help}>{t('web_admin_livetv_lineups_none')}</span>
                 ) : null}
               </div>
               {errorLine}
@@ -280,8 +280,8 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
         </>
       ) : (
         <>
-          <div className={dialog.field}>
-            <span className={dialog.label}>{t('web_admin_livetv_file_or_address')}</span>
+          <div className={form.field}>
+            <span className={form.label}>{t('web_admin_livetv_file_or_address')}</span>
             <span className={styles.withButton}>
               <TextInput
                 value={path}
@@ -296,15 +296,15 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
                 className={styles.grow}
                 name="xmltv-path"
               />
-              <AdminButton kind="outline" onClick={() => setBrowsing(true)} data-admin-livetv-browse-file>
+              <WebButton kind="outline" onClick={() => setBrowsing(true)} data-admin-livetv-browse-file>
                 {t('web_admin_livetv_browse')}
-              </AdminButton>
+              </WebButton>
             </span>
             {errorLine}
           </div>
           <details className={styles.details} open={editing ? Object.values(cats).some(Boolean) : true}>
             <summary className={styles.summary}>{t('web_admin_livetv_categories')}</summary>
-            <p className={dialog.help}>{t('web_admin_livetv_categories_help')}</p>
+            <p className={form.help}>{t('web_admin_livetv_categories_help')}</p>
             <div className={styles.catGrid}>
               {cat('movies', 'web_admin_livetv_cat_movies')}
               {cat('kids', 'web_admin_livetv_cat_kids')}
@@ -317,25 +317,25 @@ function ProviderForm({ target, tuners, save, onClose }: { target: ListingsProvi
 
       {(!sd || signedIn) && (
         <>
-          <div className={dialog.switchRow}>
+          <div className={form.switchRow}>
             <span>{t('web_admin_livetv_for_all_tuners')}</span>
-            <AdminSwitch checked={allTuners} onChange={setAllTuners} label={t('web_admin_livetv_for_all_tuners')} />
+            <Switch checked={allTuners} onChange={setAllTuners} label={t('web_admin_livetv_for_all_tuners')} />
           </div>
           {!allTuners && (
             <CheckList items={tuners.filter((x) => x.Id).map((x) => ({ value: x.Id as string, label: x.FriendlyName || x.Url || (x.Id as string) }))} value={chosen} onChange={setChosen} label={t('web_admin_livetv_tuners')} column />
           )}
         </>
       )}
-      {sd && <p className={dialog.help}>{t('web_admin_livetv_sd_account')}</p>}
+      {sd && <p className={form.help}>{t('web_admin_livetv_sd_account')}</p>}
 
-      <div className={dialog.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose} disabled={save.isPending}>
-          {t('web_admin_livetv_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" type="submit" disabled={!canAdd || (!sd && !!error)} loading={save.isPending && (!sd || signedIn)} data-admin-livetv-provider-save>
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose} disabled={save.isPending}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" type="submit" disabled={!canAdd || (!sd && !!error)} loading={save.isPending && (!sd || signedIn)} data-admin-livetv-provider-save>
           {t(editing ? 'web_admin_livetv_save' : 'web_admin_livetv_add_provider_button')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </form>
   )
 }

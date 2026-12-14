@@ -1,0 +1,197 @@
+/* The web button (admin components sheet K-Controls, the one web look): 40px (32 / 48 by size), 4px corners (round only when icon-only), filled kinds and quiet text kinds in six states; hover lights the fill, keyboard focus adds a 2px ring 2px outside, pressed darkens, disabled fades, loading spins. */
+.button {
+  composes: w-label from global;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--c-secondary-container);
+  color: var(--c-on-secondary-container);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.button > svg {
+  flex: none;
+}
+
+.primary {
+  padding-inline: 20px;
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+}
+
+.danger {
+  padding-inline: 20px;
+  background: var(--c-error-container);
+  color: var(--c-on-error-container);
+}
+
+.outline {
+  padding-inline: 16px;
+  background: transparent;
+  border-color: var(--c-surface-variant);
+  color: var(--c-on-surface);
+}
+
+.text,
+.textMuted,
+.textDanger {
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: 0.1px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--c-primary);
+  /* the quiet kinds sit in panel headings: the text gives the button its baseline (an icon in front would give its
+     bottom edge instead), centred by the padding: 1 + 8 + 22 + 8 + 1 = 40 */
+  align-items: baseline;
+  padding-block: 8px;
+}
+
+.text > svg,
+.textMuted > svg,
+.textDanger > svg {
+  align-self: center;
+}
+
+.textMuted {
+  color: var(--c-on-surface-variant);
+}
+
+.textDanger {
+  color: var(--c-error);
+}
+
+/* 32 high in notices and pop-up heads, 48 in phone sheets (the quiet kinds keep their text centred by the padding) */
+.h32 {
+  min-height: 32px;
+  padding-block: 0;
+}
+
+.h32.text,
+.h32.textMuted,
+.h32.textDanger {
+  padding-block: 4px;
+}
+
+.h32.icon {
+  min-width: 32px;
+}
+
+.h48 {
+  min-height: 48px;
+}
+
+.h48.text,
+.h48.textMuted,
+.h48.textDanger {
+  padding-block: 12px;
+}
+
+.h48.icon {
+  min-width: 48px;
+}
+
+.full {
+  width: 100%;
+}
+
+/* icon-only: a 40px circle in the text colour */
+.icon {
+  padding: 0;
+  min-width: 40px;
+  border-radius: 50%;
+}
+
+.icon.text,
+.icon.textMuted {
+  color: var(--c-on-surface);
+}
+
+/* ---------- hover (and keyboard focus, which adds the ring; a button whose pop-up is open keeps the look) ---------- */
+.button:is(:hover, :focus-visible, [data-open]):not([aria-disabled='true'], [aria-busy='true']) {
+  background: color-mix(in srgb, var(--c-on-secondary-container) 10%, var(--c-secondary-container));
+}
+
+.primary:is(:hover, :focus-visible, [data-open]):not([aria-disabled='true'], [aria-busy='true']) {
+  /* PURPLE: about #E3D3FF */
+  background: color-mix(in srgb, var(--c-primary) 65%, var(--fx-white));
+}
+
+.danger:is(:hover, :focus-visible, [data-open]):not([aria-disabled='true'], [aria-busy='true']) {
+  background: color-mix(in srgb, var(--c-error-container) 85%, var(--c-error));
+}
+
+.outline:is(:hover, :focus-visible, [data-open]):not([aria-disabled='true'], [aria-busy='true']),
+.text:is(:hover, :focus-visible, [data-open]):not([aria-disabled='true'], [aria-busy='true']),
+.textMuted:is(:hover, :focus-visible, [data-open]):not([aria-disabled='true'], [aria-busy='true']),
+.textDanger:is(:hover, :focus-visible, [data-open]):not([aria-disabled='true'], [aria-busy='true']) {
+  background: var(--web-pop);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--web-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- pressed ---------- */
+.button:active:not([aria-disabled='true'], [aria-busy='true']) {
+  background: color-mix(in srgb, var(--fx-black) 12%, var(--c-secondary-container));
+}
+
+.primary:active:not([aria-disabled='true'], [aria-busy='true']) {
+  /* PURPLE: about #BFA2FA */
+  background: color-mix(in srgb, var(--c-primary) 65%, var(--web-ring));
+}
+
+.danger:active:not([aria-disabled='true'], [aria-busy='true']) {
+  background: color-mix(in srgb, var(--c-error-container) 83%, var(--fx-black));
+}
+
+.outline:active:not([aria-disabled='true'], [aria-busy='true']),
+.text:active:not([aria-disabled='true'], [aria-busy='true']),
+.textMuted:active:not([aria-disabled='true'], [aria-busy='true']),
+.textDanger:active:not([aria-disabled='true'], [aria-busy='true']) {
+  background: var(--web-pop-line);
+}
+
+/* ---------- disabled and loading ---------- */
+.button[aria-disabled='true'] {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.button[aria-busy='true'] {
+  cursor: progress;
+}
+
+.spinner {
+  flex: none;
+  align-self: center;
+  inline-size: 18px;
+  block-size: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  animation: spin 0.9s linear infinite;
+}
+
+.spinner circle {
+  stroke-opacity: 0.25;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

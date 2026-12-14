@@ -7,10 +7,9 @@ import { useNav } from '../../app/nav'
 import { useSeerrSession } from '../../api/seerr'
 import { useCalendarEvents, useEnhancedConfig, useMyRequestKeys } from './api'
 import { AgendaView } from './AgendaView'
-import { CalButton } from './CalButton'
-import { CalIcon } from './CalIcon'
-import cal from './calendar.module.css'
-import { addMonths, dayKey, fetchRange, fromDayKey, monthGridRange, resolveWeekStart, stepAnchor, viewRange } from './calendarDates'
+import { WebButton } from '../../ui/web/WebButton'
+import cal from '../../ui/webLook/webLook.module.css'
+import { fetchRange, fromDayKey, monthGridRange, resolveWeekStart, stepAnchor, viewRange } from './calendarDates'
 import { buildEntries, countReleases, groupByDay } from './calendarEntries'
 import { formatMonthName, formatPeriodTitle } from './calendarFormat'
 import { CalendarHeader } from './CalendarHeader'
@@ -28,9 +27,11 @@ import { StateMessage } from './StateMessage'
 import type { CalendarView, EnhancedPublicConfig } from './types'
 import { useCalendarLayout } from './useCalendarLayout'
 import { useCalendarState } from './useCalendarState'
-import { useNow } from './useNow'
-import { useToday } from './useToday'
+import { useToday } from '../../lib/useToday'
 import { WeekView } from './WeekView'
+import { useNow } from '../../lib/useNow'
+import { addMonths, dayKey } from '../../lib/localDay'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export default function CalendarPage() {
   // a remembered "no add-on" is asked again here before the page says so (the drawer keeps using it)
@@ -57,7 +58,7 @@ function CalendarBody({ config, configState, retryConfig }: BodyProps) {
   const layout = useCalendarLayout()
   const phone = layout === 'phone'
   const today = useToday()
-  const now = useNow()
+  const now = useNow(60_000)
   const state = useCalendarState(today)
   const { view, anchor, filters, collapse } = state
   const weekStart = resolveWeekStart(config?.CalendarFirstDayOfWeek, locale)
@@ -124,34 +125,37 @@ function CalendarBody({ config, configState, retryConfig }: BodyProps) {
     content =
       configState === 'missing' ? (
         <StateMessage state="missing" icon="plug" title={t('web_calendar_missing_title')} body={t('web_calendar_missing_body')}>
-          <CalButton icon={<CalIcon name="home" size={16} />} onClick={() => go.home()}>
+          <WebButton kind="outline" onClick={() => go.home()}>
+            <LineIcon name="home" size={16} />
             {t('web_calendar_go_home')}
-          </CalButton>
+          </WebButton>
         </StateMessage>
       ) : (
-        <StateMessage state="error" tone="error" icon="warning" title={t('web_calendar_error_title')}>
-          <CalButton variant="filled" icon={<CalIcon name="refresh" size={16} />} onClick={retryConfig}>
+        <StateMessage state="error" tone="error" icon="warn" title={t('web_calendar_error_title')}>
+          <WebButton kind="primary" onClick={retryConfig}>
+            <LineIcon name="refresh" size={16} />
             {t('web_calendar_try_again')}
-          </CalButton>
+          </WebButton>
         </StateMessage>
       )
   } else if (configState === 'loading' || (events.isPending && !events.data)) {
     content = <LoadingGrid />
   } else if (events.isError && !events.data) {
     content = (
-      <StateMessage state="error" tone="error" icon="warning" title={t('web_calendar_error_title')}>
-        <CalButton variant="filled" icon={<CalIcon name="refresh" size={16} />} onClick={() => void events.refetch()}>
+      <StateMessage state="error" tone="error" icon="warn" title={t('web_calendar_error_title')}>
+        <WebButton kind="primary" onClick={() => void events.refetch()}>
+          <LineIcon name="refresh" size={16} />
           {t('web_calendar_try_again')}
-        </CalButton>
+        </WebButton>
       </StateMessage>
     )
   } else if (counts.shown === 0 && inPeriod > 0) {
     content = (
       <StateMessage state="empty-filtered" icon="filter" title={t('web_calendar_nomatch_title')}>
-        <CalButton variant="filled" onClick={state.clearFilters}>
+        <WebButton kind="primary" onClick={state.clearFilters}>
           {t('web_calendar_clear_filters')}
-        </CalButton>
-        <CalButton onClick={() => setFilterOpen(true)}>{t('web_calendar_edit_filters')}</CalButton>
+        </WebButton>
+        <WebButton kind="outline" onClick={() => setFilterOpen(true)}>{t('web_calendar_edit_filters')}</WebButton>
       </StateMessage>
     )
   } else if (inPeriod === 0 && entries.length === 0) {
@@ -163,8 +167,8 @@ function CalendarBody({ config, configState, retryConfig }: BodyProps) {
         icon="calendar"
         title={month ? t('web_calendar_empty_title', { month: formatMonthName(anchor, locale) }) : t('web_calendar_empty_title_period')}
       >
-        <CalButton onClick={() => state.setAnchor(month ? addMonths(anchor, 1) : stepAnchor(view, anchor, 1))}>{t(nextKey)}</CalButton>
-        <CalButton onClick={toToday}>{t('web_calendar_back_today')}</CalButton>
+        <WebButton kind="outline" onClick={() => state.setAnchor(month ? addMonths(anchor, 1) : stepAnchor(view, anchor, 1))}>{t(nextKey)}</WebButton>
+        <WebButton kind="outline" onClick={toToday}>{t('web_calendar_back_today')}</WebButton>
       </StateMessage>
     )
   } else if (phone) {

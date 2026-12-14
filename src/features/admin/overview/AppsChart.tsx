@@ -2,12 +2,14 @@
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDp } from '../../../theme/scale'
-import { ChartTipBox } from './ChartTipBox'
+import { ChartTipBox } from '../ui/ChartTipBox'
+import chart from '../ui/Chart.module.css'
 import styles from './Dash.module.css'
 import { ringSegment } from './dashModel'
-import { OTHER_APPS, shortNumber, type Share } from './statsModel'
-import { useElementWidth } from './useElementWidth'
-import { useListTip } from './useListTip'
+import { OTHER_APPS, type Share } from '../api/statsModel'
+import { useElementWidth } from '../ui/useElementWidth'
+import { useListTip } from '../ui/useListTip'
+import { shortNumber } from '../ui/shortNumber'
 
 export function AppsChart({ apps, total }: { apps: readonly Share[]; total: number }) {
   const { t, i18n } = useTranslation()
@@ -48,7 +50,7 @@ export function AppsChart({ apps, total }: { apps: readonly Share[]; total: numb
   return (
     <div
       ref={boxRef}
-      className={`${styles.donutBox} ${styles.tipArea}`}
+      className={`${styles.donutBox} ${chart.tipArea}`}
       tabIndex={0}
       role="group"
       aria-label={`${t('web_admin_overview_by_app')}. ${t('web_admin_overview_chart_keys')}`}
@@ -62,7 +64,7 @@ export function AppsChart({ apps, total }: { apps: readonly Share[]; total: numb
         <text x={r} y={r} dy="-0.1em" textAnchor="middle" className={styles.donutNumber}>
           {shortNumber(total, i18n.language)}
         </text>
-        <text x={r} y={r} dy="1.25em" textAnchor="middle" className={styles.axisText}>
+        <text x={r} y={r} dy="1.25em" textAnchor="middle" className={chart.axisText}>
           {t('web_admin_overview_plays_word', { count: total })}
         </text>
       </svg>
@@ -89,7 +91,7 @@ export function AppsChart({ apps, total }: { apps: readonly Share[]; total: numb
       </ul>
       {list.tip && apps[list.tip.key] && (
         <ChartTipBox x={list.tip.x} y={list.tip.y} width={width}>
-          <span className={styles.tipStrong} dir="auto">
+          <span className={chart.tipStrong} dir="auto">
             {name(apps[list.tip.key]!)}
           </span>
           {' · '}

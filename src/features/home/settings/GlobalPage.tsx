@@ -1,11 +1,11 @@
 import type { Translate } from '../../../lib/format'
 import { setPref, usePrefs } from '../../../stores/preferences'
 import { FaIcon, MaterialIcon } from '../../../ui'
-import { ChoicePreference } from './ChoicePreference'
+import { ChoicePreference } from '../../../ui/prefs/ChoicePreference'
+import { SliderPreference } from '../../../ui/prefs/SliderPreference'
+import { SwitchPreference } from '../../../ui/prefs/SwitchPreference'
 import styles from './HomeSettings.module.css'
 import { SettingsListItem } from './SettingsListItem'
-import { SliderPreference } from './SliderPreference'
-import { SwitchPreference } from './SwitchPreference'
 
 /** `AppPreference.MaxDaysNextUpOptions`; slider index 7 = "No limit" (stored -1). */
 const MAX_DAYS = [7, 14, 30, 60, 90, 180, 365]
@@ -24,12 +24,14 @@ export function GlobalPage({ t, onResize, onViewRemoved }: Props) {
   const found = MAX_DAYS.indexOf(maxDays)
   const dayIndex = found >= 0 ? found : MAX_DAYS.length
   const days = MAX_DAYS[dayIndex] ?? -1
+  const clickLabels = [t('continue_watching_click_summary_off'), t('continue_watching_click_summary_on')]
   return (
     <>
       <h2 className={styles.titleCentered}>{t('settings')}</h2>
       <hr className={styles.divider} />
       <div className={styles.listInset}>
         <SliderPreference
+          id="homePageItems"
           title={t('max_homepage_items')}
           value={items}
           min={5}
@@ -39,12 +41,14 @@ export function GlobalPage({ t, onResize, onViewRemoved }: Props) {
           onChange={(v) => setPref('homePageItems', v)}
         />
         <SwitchPreference
+          id="rewatchNextUp"
           title={t('rewatch_next_up')}
           value={rewatch}
           summary={t(rewatch ? 'enabled' : 'disabled')}
-          onChange={(v) => setPref('rewatchNextUp', v)}
+          onToggle={() => setPref('rewatchNextUp', !rewatch)}
         />
         <SliderPreference
+          id="maxDaysNextUp"
           title={t('max_days_next_up')}
           value={dayIndex}
           min={0}
@@ -54,10 +58,12 @@ export function GlobalPage({ t, onResize, onViewRemoved }: Props) {
           onChange={(i) => setPref('maxDaysNextUp', MAX_DAYS[i] ?? -1)}
         />
         <ChoicePreference
+          id="homeClickToPlay"
           title={t('continue_watching_click_behavior')}
-          labels={[t('continue_watching_click_summary_off'), t('continue_watching_click_summary_on')]}
+          summary={clickLabels[clickToPlay ? 1 : 0]}
+          options={clickLabels.map((label) => ({ label }))}
           selectedIndex={clickToPlay ? 1 : 0}
-          onChange={(i) => setPref('homeClickToPlay', i === 1)}
+          onSelect={(i) => setPref('homeClickToPlay', i === 1)}
         />
         <hr className={styles.divider} />
         <SettingsListItem headline={t('increase_all_cards_size')} leading={<MaterialIcon name="keyboard_arrow_up" />} onClick={() => onResize(1)} />

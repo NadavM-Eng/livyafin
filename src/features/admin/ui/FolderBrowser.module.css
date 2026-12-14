@@ -1,6 +1,6 @@
 /* The folder browser (boards P-AddLibrary, K-Controls "folder picker", S-Server-Libraries): the path field on top, the folder list on the raised surface (the current folder and a quiet "Up one level" over a line, 36px rows, the chosen one lit), the optional network path, then Cancel and the main action. */
 .browser {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -8,7 +8,7 @@
 
 /* the folder list on the raised surface (S-Server-Libraries) */
 .listBox {
-  composes: surface from './Pop.module.css';
+  composes: w-pop from global;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -23,7 +23,7 @@
   gap: 12px;
   min-height: 40px;
   padding: 0 4px 6px;
-  border-block-end: 1px solid var(--admin-pop-line);
+  border-block-end: 1px solid var(--web-pop-line);
 }
 
 .current {
@@ -33,17 +33,14 @@
 }
 
 .up {
-  composes: label from './AdminType.module.css';
+  composes: w-label w-bare-button from global;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 40px;
   padding: 0 10px;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
   color: var(--c-primary);
-  cursor: pointer;
   outline: none;
   white-space: nowrap;
 }
@@ -61,17 +58,15 @@
 
 .up:hover,
 .up:focus-visible {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .list {
+  composes: adm-plain-list from global;
   display: flex;
   flex-direction: column;
   max-block-size: 220px;
   overflow-y: auto;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .list > li {
@@ -85,6 +80,7 @@
 }
 
 .folder {
+  composes: w-bare-button from global;
   display: flex;
   flex: 1;
   align-items: center;
@@ -92,90 +88,68 @@
   min-width: 0;
   min-height: 36px;
   padding: 0 8px;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
   color: var(--c-on-surface);
   font: inherit;
   font-family: 'Roboto Mono', ui-monospace, monospace;
   text-align: start;
-  cursor: pointer;
   outline: none;
 }
 
 .folder:hover,
 .folder:focus-visible {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .folder[data-selected] {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
   color: var(--c-primary);
 }
 
 /* inside the list's scroll box an outer ring would be cut: these rings sit just inside */
 .folder:focus-visible,
 .into:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: -2px;
 }
 
 .up:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
 }
 
 .into {
+  composes: w-bare-button from global;
   inline-size: 32px;
   block-size: 32px;
-  border: 0;
   border-radius: 50%;
-  background: transparent;
   color: var(--c-on-surface-variant);
   font-size: 20px;
-  cursor: pointer;
   outline: none;
 }
 
 .into:hover,
 .into:focus-visible {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
   color: var(--c-on-surface);
 }
 
 /* the chevron is the text character ›, which right-to-left text already shows mirrored: no flip here */
 
-.fields {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding-top: 6px;
-}
-
-.field {
-  flex: 1 1 160px;
-}
-
 .help {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   color: var(--c-on-surface-variant);
 }
 
 .network {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  composes: w-stack-6 from global;
 }
 
 .networkLabel {
-  composes: label from './AdminType.module.css';
+  composes: w-label from global;
 }
 
 .foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+  composes: adm-buttons-end from global;
 }

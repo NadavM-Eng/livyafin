@@ -6,7 +6,7 @@
 }
 
 .line {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -48,10 +48,8 @@ a.line:focus-visible {
 }
 
 .text {
-  display: flex;
-  flex-direction: column;
+  composes: w-column from global;
   flex: 1;
-  min-width: 0;
 }
 
 .title,

@@ -11,7 +11,7 @@ import { RAISED_SHIFT } from './subtitles/style'
  * `hidden` keeps the renderer and only stops showing its canvas (a seek is in flight): a new renderer would start a
  * worker, load libass and the fonts and parse the script again after every skip.
  */
-export function AssSubtitles({ content, fonts, delayMs, lifted = false, hidden = false }: { content: string; fonts: Uint8Array[]; delayMs: number; lifted?: boolean; hidden?: boolean }) {
+export function AssSubtitles({ content, fonts, lifted = false, hidden = false }: { content: string; fonts: Uint8Array[]; lifted?: boolean; hidden?: boolean }) {
   const holder = useRef<HTMLDivElement>(null)
   const instance = useRef<JASSUB | null>(null)
   // a paused video draws once per seek: until that draw is done the canvas still holds the old line
@@ -38,20 +38,6 @@ export function AssSubtitles({ content, fonts, delayMs, lifted = false, hidden =
       canvas.remove()
     }
   }, [content, fonts])
-
-  useEffect(() => {
-    // libass draws at mediaTime + timeOffset; a positive delay shows subtitles later
-    const inst = instance.current
-    if (!inst) return
-    inst.timeOffset = -delayMs / 1000
-    // JASSUB redraws only from requestVideoFrameCallback, which does not fire while paused
-    const video = getPlaybackEngine().video
-    if (video.paused && video.videoWidth > 0) {
-      void inst
-        .manualRender({ mediaTime: video.currentTime, width: video.videoWidth, height: video.videoHeight, expectedDisplayTime: performance.now() }, true)
-        .catch(() => undefined)
-    }
-  }, [delayMs])
 
   // a paused video gets no frame callbacks: draw the new position once a seek has landed
   useEffect(() => {

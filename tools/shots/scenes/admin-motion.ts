@@ -1,15 +1,15 @@
 // Frame recordings of the admin panel at normal speed (animations on): a quick mouse sweep across the charts and quick ticking in the people filter, saved as numbered JPEG frames (CDP screencast) to judge flicker; compare-only, run on request.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import type { Scene } from '../types.ts'
+import { adminScene } from './adminScene.ts'
 import { activityQuiet } from './admin-devices.ts'
 import { fillQuiet } from './admin-overview.ts'
 
 // TESTSRV_INSTANCE=admin npx tsx tools/shots/cli.ts --as admin --scene 'admin-motion*' --theme PURPLE --viewport admin-1536x864 --channel msedge
 // MOTION_OUT=<folder under shots/out> picks where the frames go (default shots/out/motion).
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Records the page while `act` runs: every compositor frame as a JPEG with its time, into shots/out/<MOTION_OUT>/<label>/. */
 async function record(page: Page, label: string, act: () => Promise<void>) {
@@ -25,9 +25,9 @@ async function record(page: Page, label: string, act: () => Promise<void>) {
     void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {})
   })
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1 })
-  await wait(150)
+  await sleep(150)
   await act()
-  await wait(400)
+  await sleep(400)
   await cdp.send('Page.stopScreencast')
   await cdp.detach()
   writeFileSync(path.join(dir, 'times.json'), JSON.stringify(times))
@@ -37,7 +37,7 @@ async function record(page: Page, label: string, act: () => Promise<void>) {
 async function sweep(page: Page, x0: number, x1: number, y: number, steps: number, every: number) {
   for (let i = 0; i <= steps; i++) {
     await page.mouse.move(x0 + ((x1 - x0) * i) / steps, y)
-    await wait(every)
+    await sleep(every)
   }
 }
 
@@ -49,10 +49,10 @@ async function charts(page: Page) {
   // the evening row of the hour grid: the busiest dots, right half
   const y = hours.y + hours.height * 0.62
   await page.mouse.move(hours.x + hours.width * 0.55, y)
-  await wait(400)
+  await sleep(400)
   await record(page, 'hours', () => sweep(page, hours.x + hours.width * 0.55, hours.x + hours.width * 0.98, y, 30, 12))
   await page.mouse.move(days.x + days.width * 0.15, days.y + days.height * 0.5)
-  await wait(400)
+  await sleep(400)
   await record(page, 'per-day', () => sweep(page, days.x + days.width * 0.15, days.x + days.width * 0.95, days.y + days.height * 0.5, 40, 12))
 }
 
@@ -64,11 +64,11 @@ async function people(page: Page) {
   await record(page, 'people', async () => {
     for (let i = 0; i < 6; i++) {
       await boxes.nth(i).click()
-      await wait(45)
+      await sleep(45)
     }
     for (let i = 0; i < 6; i++) {
       await boxes.nth(i).click()
-      await wait(45)
+      await sleep(45)
     }
   })
 }
@@ -86,7 +86,7 @@ async function nowPlaying(page: Page) {
     const end = Date.now() + Number(process.env.MOTION_SECONDS ?? 60) * 1000
     while (Date.now() < end) {
       orders.push((await page.evaluate("[...document.querySelectorAll('[data-admin-session]')].map((e) => e.getAttribute('data-admin-session'))")) as string[])
-      await wait(250)
+      await sleep(250)
     }
   })
   let flips = 0
@@ -95,17 +95,7 @@ async function nowPlaying(page: Page) {
   console.log(`[motion] now playing: ${orders.length} samples, the order changed ${flips} times`)
 }
 
-const scene = (name: string, p: string, prepare: (page: Page) => Promise<void>): Scene => ({
-  name,
-  group: 'admin',
-  path: p,
-  adminOnly: true,
-  servers: ['test'],
-  waitFor: 'h1',
-  prepare,
-  animations: true,
-  compareOnly: true,
-})
+const scene = (name: string, p: string, prepare: (page: Page) => Promise<void>) => adminScene(name, p, prepare, false, { animations: true, compareOnly: true })
 
 export const adminMotionScenes: Scene[] = [
   scene('admin-motion-charts', '/admin', charts),

@@ -1,16 +1,16 @@
 // Under one person's activity (board P-Activity-person): their plays per day, the devices they use (to the device list) and how often they signed in (to their user page).
-import { BlockEmpty } from '../overview/BlockStates'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { nav } from '../../../app/nav'
 import { deviceName } from '../api/activity'
 import { useSessions } from '../api/queries'
 import { useUserDevices } from '../api/users'
-import { relativeTime } from '../overview/overviewModel'
-import { normaliseId } from '../overview/statsModel'
 import { Panel } from '../ui/Panel'
 import { playsPerDay, type ActivityEvent } from './activityModel'
 import styles from './Devices.module.css'
+import { normaliseId } from '../api/ids'
+import { BlockEmpty } from '../ui/BlockStates'
+import { adminWhen } from '../ui/adminWhen'
 
 /** Days the bars cover at most (a 90-day period shows its last 30). */
 const MAX_BARS = 30
@@ -72,7 +72,7 @@ export function PersonPanels({ userId, name, events, days, now }: { userId: stri
                   </span>
                   {d.AppName && <span className={styles.muted}> · {d.AppName}</span>}
                 </Link>
-                <span className={activeDevices.has(d.Id) ? styles.active : styles.muted}>{activeDevices.has(d.Id) ? t('web_admin_devices_active_now') : (relativeTime(d.DateLastActivity, now, lang) ?? '–')}</span>
+                <span className={activeDevices.has(d.Id) ? styles.active : styles.muted}>{activeDevices.has(d.Id) ? t('web_admin_devices_active_now') : adminWhen(Date.parse(d.DateLastActivity ?? ''), now, lang)}</span>
               </li>
             ))}
           </ul>

@@ -1,28 +1,27 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNav } from '../../app/nav'
+import { nav, useNav } from '../../app/nav'
 import { toast } from '../../app/toast'
 import { getPrefs, setPref, usePrefs, type PreferenceKey, type PreferenceMeta, type Preferences } from '../../stores/preferences'
-import { SeerrSettingsEntry } from '../discover/SeerrSettingsEntry'
-import { ChoicePreference } from './ChoicePreference'
-import styles from './Preference.module.css'
+import { SeerrSettingsEntry } from './SeerrSettingsEntry'
+import { ChoicePreference } from '../../ui/prefs/ChoicePreference'
+import styles from '../../ui/prefs/Preference.module.css'
 import { ClearImageCachePreference } from './ClearImageCachePreference'
-import { ClickPreference } from './ClickPreference'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
 import { ExperimentalEnablePreference } from './ExperimentalEnablePreference'
 import { InstalledVersionPreference } from './InstalledVersionPreference'
 import { LanguagePreference } from './LanguagePreference'
 import { MultiChoicePreference } from './MultiChoicePreference'
 import { NavDrawerPinsPreference } from './NavDrawerPinsPreference'
-import { destinationPath, keyFor, optionIndex, relaysOutPage, rowSummary, sliderSpec, sliderSummary, titleKeyOf, validate } from './prefModel'
+import { destinationPath, keyFor, optionIndex, relaysOutPage, rowSummary, sliderSpec, sliderSummary, titleKeyOf, validate } from '../common/prefModel'
 import { ProfileProtectionPreference } from './ProfileProtectionPreference'
 import { PrefRowFrame } from './PrefRowFrame'
-import { QuickConnectPreference } from './QuickConnectPreference'
-import { ScreensaverStartPreference } from './ScreensaverStartPreference'
 import { SendAppLogsPreference } from './SendAppLogsPreference'
-import { SliderPreference } from './SliderPreference'
+import { SliderPreference } from '../../ui/prefs/SliderPreference'
 import { StringInputDialog } from './StringInputDialog'
 import { resetSubtitleStyle } from './subtitleStyle'
-import { SwitchPreference } from './SwitchPreference'
+import { start as startScreensaver } from '../common/screensaverService'
+import { SwitchPreference } from '../../ui/prefs/SwitchPreference'
 import { ThemePreference } from './ThemePreference'
 
 export type PreferenceRowProps = {
@@ -79,7 +78,8 @@ function PreferenceRowBody({ meta, hdrPage = false }: PreferenceRowProps) {
     case 'InstalledVersion':
       return <InstalledVersionPreference id={id} title={title} />
     case 'QuickConnect':
-      return <QuickConnectPreference id={id} title={title} summary={summaryKey} />
+      // QuickConnectDialog.kt; web: the Quick Connect page, the one place codes are typed (owner, d02)
+      return <ClickPreference id={id} title={title} summary={summaryKey} onClick={() => go.to(nav.quickConnect())} />
     case 'SendAppLogs':
       return <SendAppLogsPreference id={id} title={title} summary={summaryKey} />
     case 'ClearImageCache':
@@ -89,7 +89,9 @@ function PreferenceRowBody({ meta, hdrPage = false }: PreferenceRowProps) {
     case 'ThemeColors':
       return <ThemePreference id={id} title={title} />
     case 'ScreensaverStart':
-      return <ScreensaverStartPreference id={id} title={title} summary={summaryKey} />
+      // ScreensaverService.start(): shows it now, even when it is off. Settings is signed in only, so the
+      // screensaver host (AppScreensaver) is always there to show it.
+      return <ClickPreference id={id} title={title} summary={summaryKey} onClick={startScreensaver} />
     case 'SeerrIntegration':
       return (
         <div className={`${styles.row} ${styles.seerr}`} data-pref-id={id}>

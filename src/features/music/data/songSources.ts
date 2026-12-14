@@ -4,7 +4,7 @@
 import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto, ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
-import { DETAIL_ITEM_FIELDS } from '../../common/itemFields'
+import { DETAIL_ITEM_FIELDS } from '../../../api/itemFields'
 
 export type SongSource =
   | { kind: 'album'; id: string }
@@ -26,7 +26,9 @@ export function songRequest(source: SongSource, userId: string) {
       // upstream comment: "TODO better sort"
       return { ...base, artistIds: [source.id], recursive: true, sortBy: TRACK_SORT }
     case 'playlist':
-      return { ...base, parentId: source.id, recursive: true, sortBy: ['Default' as ItemSortBy] }
+      // Upstream (Utils.kt getPagerForPlaylist) asks recursive=true; Jellyfin 12 then answers Default in another order
+      // than the playlist's. Non-recursive keeps the playlist's own order on 10.11 and 12, as the playlist page does.
+      return { ...base, parentId: source.id, recursive: false, sortBy: ['Default' as ItemSortBy] }
     case 'library':
       return { ...base, parentId: source.id, recursive: true }
     case 'genre':

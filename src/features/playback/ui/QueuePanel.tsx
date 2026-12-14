@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next'
-import { formatRuntime } from '../../../lib/format'
+import { formatRuntime, plainT } from '../../../lib/format'
 import { ListItem, MaterialIcon } from '../../../ui'
 import { getPlaybackEngine, usePlaybackStore } from '../engine'
 import { PlayerPanel } from './PlayerPanel'
 import styles from './PlayerPanel.module.css'
-import { episodeLine, itemTitle, plainT } from './text'
+import { itemTitle } from '../../common/itemText'
+import { episodeLine } from './text'
 
 /**
  * The play queue, one row per entry: position, title ("S1 E2 - Name" with the series under it for an episode,

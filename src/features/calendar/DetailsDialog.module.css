@@ -1,10 +1,9 @@
-/* Details (spec "Details dialog"): padding 24, a 2:3 poster at 150x225 and a 24 gap; close at the top end. */
+/* Details (spec "Details dialog"): a 2:3 poster at 150x225 and a 24 gap; the frame (the web kit's dialog) brings the
+   padding and the close button at the top end. */
 .details {
-  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 24px;
-  padding: 24px;
 }
 
 .poster {
@@ -109,18 +108,11 @@
   margin-top: 8px;
 }
 
-.close {
-  position: absolute;
-  top: 12px;
-  inset-inline-end: 12px;
-}
-
 /* Phone sheet: an 88x132 poster beside the title, episode line and type, then full-width 48-high buttons. */
 .phone {
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
-  padding: 8px 16px 16px;
 }
 
 .top {

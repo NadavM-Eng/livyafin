@@ -6,7 +6,7 @@ import { getSystemApi } from '@jellyfin/sdk/lib/utils/api/system-api'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useApi } from '../../../api/session'
 import { adminKey, adminKeys } from './keys'
-import { rawRequest } from './raw'
+import { rawRequest } from '../../../api/raw'
 import { POLL_MS, SLOW_POLL_MS, useAdminLiveStore } from './liveStore'
 import { useAdminMutation } from './useAdminMutation'
 
@@ -84,3 +84,4 @@ export function useLogText(name: string, enabled: boolean): UseQueryResult<strin
     staleTime: 30_000,
   })
 }
+

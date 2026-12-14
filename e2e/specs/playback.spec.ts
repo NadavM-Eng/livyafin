@@ -2,12 +2,11 @@
 // codecs), pause, seek, exit, and the stop position the player reported to the server. Playing reports progress,
 // which is server state, so the tests run in the writes project and the fixture restores the item's user data.
 import { TAG, expect, test } from '../fixtures'
+import { videoState, waitForPicture } from '../fixtures/player'
 import type { Item } from '../fixtures/api'
 
 // Chromium builds without proprietary codecs cannot decode H.264; headless Edge can (still headless and muted).
 test.use({ channel: 'msedge' })
-
-const video = 'video'
 
 // both tests use the same item: one at a time
 test.describe.configure({ mode: 'serial' })
@@ -20,19 +19,16 @@ test('play a few seconds, pause, seek, exit; the stop position is reported to th
   const started = Date.now()
   await app.goto(`/play/${item.Id}`)
   // decoding and advancing
-  await page.waitForFunction((sel) => {
-    const v = document.querySelector<HTMLVideoElement>(sel)
-    return !!v && v.readyState >= 2 && v.currentTime > 2
-  }, video, { timeout: 30_000 })
+  await waitForPicture(page, 2)
 
   // pause (k = play / pause, as the shortcut list says)
   await page.keyboard.press('k')
-  await expect.poll(() => page.locator(video).evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  await expect.poll(() => videoState(page).then((v) => v.paused)).toBe(true)
 
   // seek: 5 = jump to 50 % (the file is 90 s long)
   await page.keyboard.press('5')
-  await expect.poll(() => page.locator(video).evaluate((v: HTMLVideoElement) => Math.round(v.currentTime))).toBeGreaterThan(35)
-  const at = await page.locator(video).evaluate((v: HTMLVideoElement) => v.currentTime)
+  await expect.poll(() => videoState(page).then((v) => Math.round(v.currentTime))).toBeGreaterThan(35)
+  const at = await videoState(page).then((v) => v.currentTime)
 
   const stopped = page.waitForRequest((r) => /\/Sessions\/Playing\/Stopped/.test(r.url()), { timeout: 15_000 })
   // exit with Back (Escape hides the controls first, then leaves)
@@ -57,10 +53,7 @@ test('the detail page Play button opens the player at the resume point', { tag: 
   await app.goto(`/item/${item.Id}`)
   await app.detailButtons.getByRole('button', { name: /^resume/i }).first().click()
   await expect(page).toHaveURL((u) => u.pathname === `/play/${item.Id}` && Number(u.searchParams.get('t')) === 30_000)
-  await page.waitForFunction((sel) => {
-    const v = document.querySelector<HTMLVideoElement>(sel)
-    return !!v && v.readyState >= 2 && v.currentTime >= 29
-  }, video, { timeout: 30_000 })
+  await waitForPicture(page, 29)
   await page.keyboard.press('k')
   await page.keyboard.press('Escape')
   if (new URL(page.url()).pathname.startsWith('/play/')) await page.keyboard.press('Escape')
@@ -103,11 +96,7 @@ test.describe('moving between episodes', () => {
       else if (/\/Shows\/[^/]+\/Episodes$/i.test(p)) log.push('episodes')
       else if (/\/Intros$/i.test(p)) log.push('intros')
     })
-    const decoding = () =>
-      page.waitForFunction(() => {
-        const v = document.querySelector('video')
-        return !!v && v.readyState >= 2 && !v.seeking && v.currentTime > 0.3
-      }, null, { timeout: 30_000 })
+    const decoding = () => waitForPicture(page, 0.3, { settled: true })
 
     /** Marks the player root, the strip and the video, then checks them on every frame until the returned function runs. */
     const watch = async () => {
@@ -153,7 +142,7 @@ test.describe('moving between episodes', () => {
       await expect.poll(async () => norm((await store()).item), { timeout: 20_000 }).toBe(norm(ep.Id))
       await decoding()
       // from its start, not from where the previous one was
-      expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(5)
+      expect(await videoState(page).then((v) => v.currentTime)).toBeLessThan(5)
       await expect(page.locator('[data-player-titles]')).toContainText(ep.Name ?? '')
     }
     const showControls = async () => {

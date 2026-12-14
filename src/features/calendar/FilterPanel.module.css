@@ -9,9 +9,14 @@
   padding: 16px 20px;
 }
 
+/* Phone: in the web kit's sheet, which brings the padding; the head leaves room for its close button. */
 .sheet {
   width: 100%;
-  padding-top: 4px;
+  padding: 0;
+}
+
+.sheet .head {
+  padding-inline-end: 40px;
 }
 
 .head {
@@ -44,23 +49,11 @@
   gap: 16px;
 }
 
-.segment {
+/* a type's mark before its name */
+.marked {
   display: inline-flex;
-}
-
-.seg + .seg {
-  margin-inline-start: -1px;
-}
-
-.segOn.segOn {
-  border-color: var(--c-secondary-container);
-  background: var(--c-secondary-container);
-  color: var(--c-on-secondary-container);
-}
-
-.sentence {
-  composes: t-bodySmall from global;
-  margin: 8px 0 0;
+  align-items: center;
+  gap: 8px;
 }
 
 .playMark {

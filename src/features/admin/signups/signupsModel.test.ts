@@ -1,13 +1,13 @@
 // The waiting panel's helpers: kinds and groups of requests, the badge count, durations, language names and the name clash check.
 import { describe, expect, it } from 'vitest'
-import { createMockSignupApi } from '../../../api/signup/mock'
+import { plainSignupApi } from '../../../api/signup/plainApi'
 import type { SignupRow } from '../../../api/signup'
-import { badgeCount, daysLeft, deviceSeen, durationText, findAccount, isLockedOut, groupRows, kindOf, languageName, nameTaken } from './signupsModel'
+import { badgeCount, daysLeft, deviceSeen, durationText, findAccount, isLockedOut, groupRows, kindOf, languageName } from './signupsModel'
 
 const NOW = Date.parse('2026-12-08T12:00:00Z')
 
 async function rows(): Promise<SignupRow[]> {
-  const api = createMockSignupApi({ now: () => NOW })
+  const api = plainSignupApi({ now: () => NOW, fixtures: true })
   return api.admin.list(['pending', 'approving', 'unfinished', 'approved'])
 }
 
@@ -43,12 +43,6 @@ describe('signupsModel', () => {
     expect(languageName('he')).toBe('עברית')
     expect(languageName('en')).toBe('English')
   })
-
-  it('finds a name clash ignoring case', () => {
-    expect(nameTaken(' dana ', ['Dana', 'Avi'])).toBe(true)
-    expect(nameTaken('Dana K', ['Dana'])).toBe(false)
-    expect(nameTaken('', ['Dana'])).toBe(false)
-  })
 })
 
 describe('reset helpers', () => {
@@ -68,10 +62,24 @@ describe('reset helpers', () => {
       { Id: 'AAAA-BBBB', Name: 'Dana', LastLoginDate: '2026-12-01T10:00:00Z', Policy: { IsDisabled: true, InvalidLoginAttemptCount: 3, LoginAttemptsBeforeLockout: 3 } },
       { Id: 'cc', Name: 'Boss', Policy: { IsAdministrator: true } },
     ]
-    expect(findAccount('dana', users, true)).toEqual({ id: 'aaaabbbb', name: 'Dana', admin: false, disabled: true, lockedOut: true, lastLogin: '2026-12-01T10:00:00Z' })
-    expect(findAccount('dana', users, false)?.lockedOut).toBe(false)
-    expect(findAccount('BOSS', users, true)?.admin).toBe(true)
-    expect(findAccount('Nobody', users, true)).toBeNull()
+    const one = (r: ReturnType<typeof findAccount>) => (r.kind === 'one' ? r.account : null)
+    expect(findAccount('dana', users, true)).toEqual({ kind: 'one', account: { id: 'aaaabbbb', name: 'Dana', admin: false, disabled: true, lockedOut: true, lastLogin: '2026-12-01T10:00:00Z' } })
+    expect(one(findAccount('dana', users, false))?.lockedOut).toBe(false)
+    expect(one(findAccount('BOSS', users, true))?.admin).toBe(true)
+    expect(findAccount('Nobody', users, true)).toEqual({ kind: 'none' })
+  })
+
+  it('approves nothing when more than one account has the name (security review 12, N3)', () => {
+    // Jellyfin keeps these apart (ordinal compare after ToUpperInvariant); here both are "José"
+    const users = [
+      { Id: 'aa', Name: 'José', Policy: {} },
+      { Id: 'bb', Name: 'José', Policy: {} },
+      { Id: 'cc', Name: 'Dana', Policy: {} },
+    ]
+    expect(findAccount('José', users, true)).toEqual({ kind: 'many', count: 2 })
+    expect(findAccount('josé', users, true)).toEqual({ kind: 'many', count: 2 })
+    // a match without an id is not an account
+    expect(findAccount('Dana', [...users, { Id: null, Name: 'DANA' }], true)).toMatchObject({ kind: 'one', account: { id: 'cc' } })
   })
 
   it('says whether the asking device is signed in to this account', () => {

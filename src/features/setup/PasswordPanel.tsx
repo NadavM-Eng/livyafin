@@ -1,17 +1,21 @@
 // The password panel that opens under a person's row on "Who's watching?" (or under "Another account", with a name field too): password with show/hide, Stay signed in, Sign in and Back.
+import { scrollBehavior } from '../../lib/media'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { loginWithPassword, SessionError, type SavedServer } from '../../api/session'
+import { patchUser } from '../../stores/session'
 import { nav } from '../../app/nav'
 import { toast } from '../../app/toast'
 import { CircularProgress } from '../../ui'
-import { CalButton } from '../calendar/CalButton'
-import { CalCheckbox } from '../calendar/CalCheckbox'
+import { WebButton } from '../../ui/web/WebButton'
+import { CheckBox } from '../../ui/web/CheckBox'
+import { Field } from '../../ui/web/Field'
+import { PasswordField } from '../../ui/inputs/PasswordField'
 import styles from './PasswordPanel.module.css'
 import { errorDetail, fieldNeedsCentering } from './setupHelpers'
-import { SignInIcon } from './SignInIcon'
 import { useSignupInfo } from './useSignupQueries'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type PasswordPanelProps = {
   server: SavedServer
@@ -42,7 +46,6 @@ export function PasswordPanel({ server, name, personId = null, initialUsername =
   const another = name == null
   const [username, setUsername] = useState(another ? initialUsername : name)
   const [password, setPassword] = useState('')
-  const [shown, setShown] = useState(false)
   const [stay, setStay] = useState(!requireLogin)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<PanelError | null>(null)
@@ -70,8 +73,7 @@ export function PasswordPanel({ server, name, personId = null, initialUsername =
     if (!anchor) return
     const r = anchor.getBoundingClientRect()
     if (!fieldNeedsCentering(r.top, r.height, window.innerHeight)) return
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-    anchor.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+    anchor.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
   }, [])
 
   const submit = async () => {
@@ -80,7 +82,9 @@ export function PasswordPanel({ server, name, personId = null, initialUsername =
     setError(null)
     try {
       // unticked: the token is never written to storage, only kept by this session (security review F6)
-      await loginWithPassword(server, username, password, { remember: stay })
+      const s = await loginWithPassword(server, username, password, { remember: stay })
+      // remembered in this browser only: on Jellyfin 12 the next press signs in at once (security review 14, J5)
+      patchUser(s.server.id, s.user.id, { emptyPassword: password === '' })
       onSuccess()
     } catch (err) {
       const invalid = err instanceof SessionError && err.kind === 'invalid-credentials'
@@ -117,14 +121,11 @@ export function PasswordPanel({ server, name, personId = null, initialUsername =
       }}
     >
       {another ? (
-        <>
-          <label className={styles.label} htmlFor={`${ids}-name`}>
-            {t('username')}
-          </label>
-          <span className={styles.field}>
+        <Field id={`${ids}-name`} label={t('username')} error={null}>
+          {(wiring) => (
             <input
+              {...wiring}
               ref={nameRef}
-              id={`${ids}-name`}
               name="username"
               autoComplete="username"
               autoCapitalize="none"
@@ -132,7 +133,6 @@ export function PasswordPanel({ server, name, personId = null, initialUsername =
               enterKeyHint="next"
               dir="auto"
               value={username}
-              data-focusable
               onChange={(e) => {
                 setUsername(e.target.value)
                 setError(null)
@@ -144,86 +144,60 @@ export function PasswordPanel({ server, name, personId = null, initialUsername =
                 }
               }}
             />
-          </span>
-        </>
+          )}
+        </Field>
       ) : (
         // for password managers: the account the password belongs to
         <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
       )}
-      <label className={styles.label} htmlFor={`${ids}-password`}>
-        {another ? t('password') : t('web_login_password_for', { name })}
-      </label>
-      <span className={styles.field} data-invalid={error ? '' : undefined}>
-        <input
+      {/* room for the field and one error line: a wrong password does not move the buttons (flow test F07); a locked
+          account's notice takes the line's place */}
+      <div className={error?.locked ? undefined : styles.password}>
+        <PasswordField
           ref={passwordRef}
-          id={`${ids}-password`}
-          type={shown ? 'text' : 'password'}
+          label={another ? t('password') : t('web_login_password_for', { name })}
           name="password"
           autoComplete="current-password"
-          autoCapitalize="none"
-          spellCheck={false}
-          enterKeyHint="go"
-          dir="ltr"
           value={password}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${ids}-error` : undefined}
-          data-focusable
-          onChange={(e) => {
-            setPassword(e.target.value)
+          // what went wrong, then the server's detail on its own line
+          error={error && !error.locked ? [error.message, error.detail].filter(Boolean).join('\n') : null}
+          describedBy={error?.locked ? `${ids}-locked` : undefined}
+          onChange={(value) => {
+            setPassword(value)
             setError(null)
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              void submit()
-            }
-          }}
+          onEnter={() => void submit()}
         />
-        <CalButton
-          variant="bare"
-          label={shown ? t('web_login_hide_password') : t('web_login_show_password')}
-          aria-pressed={shown}
-          className={styles.reveal}
-          icon={<SignInIcon name={shown ? 'eyeOff' : 'eye'} size={18} />}
-          onClick={() => {
-            setShown((s) => !s)
-            passwordRef.current?.focus({ preventScroll: true })
-          }}
-        />
-      </span>
-      {error?.locked ? (
-        <div className={styles.locked} id={`${ids}-error`} role="alert" data-testid="login-error" data-account-locked>
-          <SignInIcon name="lock" size={20} strokeWidth={1.8} className={styles.lockedIcon} />
+      </div>
+      {error?.locked && (
+        <div className={styles.locked} id={`${ids}-locked`} role="alert" data-testid="login-error" data-account-locked>
+          <LineIcon name="lock" size={20} strokeWidth={1.8} className={styles.lockedIcon} />
           <span className={styles.lockedText}>
             <b className={styles.lockedTitle}>{error.message}</b>
           </span>
         </div>
-      ) : (
-        // always there, one line high when empty: a wrong password does not move the buttons (flow test F07)
-        <p className={styles.error} id={`${ids}-error`} role={error ? 'alert' : undefined} data-testid={error ? 'login-error' : undefined}>
-          {error && <span>{error.message}</span>}
-          {error?.detail && <span>{error.detail}</span>}
-        </p>
       )}
-      <CalCheckbox label={t('web_login_stay')} checked={stay} onChange={setStay} />
+      <CheckBox checked={stay} onChange={setStay}>
+        {t('web_login_stay')}
+      </CheckBox>
       <div className={styles.actions}>
-        <CalButton variant="filled" fullWidth disabled={busy || !username.trim()} onClick={() => void submit()} data-sign-in>
+        <WebButton kind="primary" fullWidth disabled={busy || !username.trim()} onClick={() => void submit()} data-sign-in>
           {busy ? <CircularProgress size={20} label={t('loading')} /> : t('web_login_sign_in')}
-        </CalButton>
-        <CalButton onClick={onBack} data-sign-in-back>
+        </WebButton>
+        <WebButton kind="outline" onClick={onBack} data-sign-in-back>
           {t('web_login_back')}
-        </CalButton>
+        </WebButton>
       </div>
       {/* board FP-Entry: under the password box; the phone first, then a request to whoever runs the server */}
-      <CalButton variant="link" className={styles.forgot} onClick={() => void navigate(nav.reset(username.trim(), another ? null : personId))} data-forgot-password>
+      <WebButton kind="text" className={styles.forgot} onClick={() => void navigate(nav.reset(username.trim(), another ? null : personId))} data-forgot-password>
         {t('web_reset_forgot')}
-      </CalButton>
+      </WebButton>
       {attempts > 2 && (
         <div className={styles.trouble}>
           <span>{t('web_trouble_logging_in')}</span>
-          <CalButton variant="link" onClick={() => void navigate(nav.debug())}>
+          <WebButton kind="text" onClick={() => void navigate(nav.debug())}>
             {t('show_debug_info')}
-          </CalButton>
+          </WebButton>
         </div>
       )}
     </form>

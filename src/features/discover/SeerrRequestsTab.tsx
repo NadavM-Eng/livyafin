@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { mayTakeInitialFocus } from '../../app/shell'
 import { useLocation } from 'react-router'
 import { useRequests } from '../../api/seerr'
-import { CardGrid, ErrorMessage, LoadingPage } from '../../ui'
-import { DiscoverCard } from './DiscoverCard'
-import { clearDiscoverBackdrop } from './backdropStore'
+import { ErrorMessage, LoadingPage } from '../../ui'
+import { DiscoverCardGrid } from './DiscoverCardGrid'
+import { clearBackdrop } from '../../app/backdrop'
 import styles from './DiscoverGrid.module.css'
-import { discoveredItemHref } from './links'
+import { discoveredItemHref } from '../common/requests/links'
 
 /**
  * Tab 2 "Request" (`SeerrRequestsPage`): GET /request (first page, API order; managers see everyone's),
@@ -17,7 +17,7 @@ export function SeerrRequestsTab() {
   const { t } = useTranslation()
   const location = useLocation()
   const requests = useRequests()
-  useEffect(() => clearDiscoverBackdrop(), [])
+  useEffect(() => clearBackdrop(), [])
   // SE-10: with no requests, focus goes to the tab strip (upstream `focusRequesterOnEmpty`), unless something
   // already holds it (a click on the tab keeps focus on the tab).
   const empty = requests.isSuccess && requests.data.length === 0
@@ -29,16 +29,15 @@ export function SeerrRequestsTab() {
   if (requests.isPending) return <LoadingPage delayMs={300} label={t('loading')} />
   if (requests.isError) return <ErrorMessage title={t('web_seerr_error_occurred')} detail={requests.error.message} />
   const list = requests.data
+  const items = list.map((r) => r.item)
   return (
     <div className={styles.root}>
-      <CardGrid
-        count={list.length}
-        columns={{ kind: 'auto', minCardWidth: 140 }}
-        gap={16}
+      <DiscoverCardGrid
+        items={items}
+        hrefOf={discoveredItemHref}
         restoreKey={`discover-requests-${location.key}`}
-        getItemKey={(i) => list[i].request.id}
+        itemKey={(i) => list[i].request.id}
         empty={<p className={styles.empty}>{t('no_results')}</p>}
-        renderItem={(i) => <DiscoverCard item={list[i].item} href={discoveredItemHref(list[i].item)} width="fill" index={i} />}
       />
     </div>
   )

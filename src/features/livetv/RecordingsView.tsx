@@ -1,12 +1,11 @@
-import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
+import { itemQuery } from '../../api/itemQuery'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { itemKey } from '../../api/queryKeys'
 import { useApi, useSession } from '../../api/session'
 import { clearBackdrop } from '../../app/backdrop'
 import { LoadingPage } from '../../ui'
-import { FullHeightPage } from '../browse/components/TabbedPage'
+import { FullHeightPage } from '../common/library/TabbedPage'
 import { LiveTvError } from './LiveTvError'
 import { RecordingFolderGrid } from './RecordingFolderGrid'
 
@@ -23,12 +22,7 @@ export function RecordingsView({ folderId }: { folderId: string }) {
   // DestinationContent.kt:320-321
   useEffect(() => clearBackdrop(), [])
 
-  const folder = useQuery({
-    queryKey: itemKey(folderId),
-    enabled: !!session,
-    staleTime: 5 * 60_000,
-    queryFn: async ({ signal }) => (await getLibraryApi(api).getItem({ itemId: folderId, userId: session?.user.id }, { signal })).data,
-  })
+  const folder = useQuery({ ...itemQuery(api, session?.user.id, folderId), enabled: !!session, staleTime: 5 * 60_000 })
 
   return (
     <FullHeightPage>

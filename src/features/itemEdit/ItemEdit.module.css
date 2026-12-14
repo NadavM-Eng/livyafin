@@ -75,31 +75,6 @@
   color: var(--c-on-surface-variant);
 }
 
-.input {
-  composes: t-bodyLarge from global;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1PX solid color-mix(in srgb, var(--c-on-surface-variant) 40%, transparent);
-  background: var(--c-surface-variant);
-  color: var(--c-on-surface-variant);
-  color-scheme: dark;
-}
-
-.input:hover,
-.input:focus-visible {
-  border-color: var(--c-border);
-  outline: 2px solid var(--c-border);
-  outline-offset: 0;
-}
-
-.input option {
-  background: var(--c-surface-3);
-  color: var(--c-on-surface);
-}
-
 .row {
   display: flex;
   align-items: center;
@@ -110,6 +85,12 @@
 .grow {
   flex: 1 1 160px;
   min-width: 0;
+}
+
+/* a switch row beside a field: as wide as its label and switch, which stay on one line (outranks the row's own wrap) */
+.row > .inlineSwitch {
+  flex: none;
+  flex-wrap: nowrap;
 }
 
 .chips {
@@ -179,22 +160,6 @@
   flex: 1 1 160px;
 }
 
-.checks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-
-.check {
-  composes: t-bodyMedium from global;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  color: var(--c-on-surface);
-  cursor: pointer;
-}
-
 .results {
   display: flex;
   flex-direction: column;
@@ -242,12 +207,6 @@
   flex: none;
 }
 
-.imageType {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .imageGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -286,24 +245,7 @@
   overflow-wrap: anywhere;
 }
 
-.dialogBody {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-
-.dialogTitle {
-  composes: t-titleLarge from global;
-  color: var(--c-on-surface);
-  margin: 0;
-}
-
 .dialogScroll {
   overflow-y: auto;
   max-height: min(60vh, 520px);
-}
-
-.hidden {
-  display: none;
 }

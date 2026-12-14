@@ -1,10 +1,10 @@
-# Wholphin Web
+# Livyafin
 
-Wholphin Web is a web client for the [Jellyfin](https://jellyfin.org) media server: a browser port of [Wholphin](https://github.com/damontecres/Wholphin), the open-source Android TV client, with the same look, colors, structure and features. It runs beside Jellyfin's own web page, at its own address, and changes nothing on the Jellyfin server: users, libraries and watch history stay in Jellyfin and are shared with every other Jellyfin app. It is open source under GPL-2.0-only.
+Livyafin is a web app for the [Jellyfin](https://jellyfin.org) media server: browse your libraries, watch and listen, and request new titles, on a computer or a phone. It runs beside Jellyfin's own web page, at its own address, and changes nothing on the Jellyfin server: users, libraries and watch history stay in Jellyfin and are shared with every other Jellyfin app. It is open source under GPL-2.0-only. The name, said LIV-yuh-fin, comes from Livyatan, the Leviathan, which is also the modern Hebrew word for whale; "-fin" is for the Jellyfin family of apps. Livyafin began as an unofficial port of [Wholphin](https://github.com/damontecres/Wholphin), the open-source Android TV client, and grew from there; much of its look and identity comes from Wholphin.
 
 It is made for desktop browsers first and also works on phones. Safari, iPhone and iPad were never tested (see [Known limits](#supported-browsers-and-known-limits)).
 
-**Unofficial.** This project is not affiliated with, or endorsed by, the author of Wholphin or the Jellyfin project. Please do not report its problems to them. Report them in the [Issues of this repository](https://github.com/NadavM-Eng/wholphin-but-for-web/issues).
+**Unofficial.** This project is not affiliated with, or endorsed by, the author of Wholphin or the Jellyfin project. Please do not report its problems to them. Report them in the [Issues of this repository](https://github.com/NadavM-Eng/livyafin/issues).
 
 ## Screenshots
 
@@ -12,19 +12,19 @@ The pictures show a disposable test server with generated and openly licensed me
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/home.png" alt="Home page with a Continue watching row" width="270"><br>Home</td>
-    <td><img src="docs/screenshots/library.png" alt="Movie library as a grid with sort, filter and view buttons" width="270"><br>Library</td>
-    <td><img src="docs/screenshots/movie.png" alt="Movie page with play button, people and similar titles" width="270"><br>Movie page</td>
+    <td><img src="docs/screenshots/home.webp" alt="Home page with a Continue watching row" width="270"><br>Home</td>
+    <td><img src="docs/screenshots/library.webp" alt="Movie library as a grid with sort, filter and view buttons" width="270"><br>Library</td>
+    <td><img src="docs/screenshots/movie.webp" alt="Movie page with play button, people and similar titles" width="270"><br>Movie page</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/series.png" alt="Series page with seasons and people" width="270"><br>Series page</td>
-    <td><img src="docs/screenshots/player.png" alt="Video player with the controls shown" width="270"><br>Player</td>
-    <td><img src="docs/screenshots/settings.png" alt="Settings page" width="270"><br>Settings</td>
+    <td><img src="docs/screenshots/series.webp" alt="Series page with seasons and people" width="270"><br>Series page</td>
+    <td><img src="docs/screenshots/player.webp" alt="Video player with the controls shown" width="270"><br>Player</td>
+    <td><img src="docs/screenshots/settings.webp" alt="Settings page" width="270"><br>Settings</td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/livetv.png" alt="Live TV guide" width="270"><br>Live TV guide</td>
-    <td><img src="docs/screenshots/music.png" alt="Music album with the mini player at the bottom" width="270"><br>Album and mini player</td>
-    <td align="center"><img src="docs/screenshots/phone-home.png" alt="Home page at phone width" width="110"><br>Home on a phone</td>
+    <td><img src="docs/screenshots/music.webp" alt="Music album with the mini player at the bottom" width="270"><br>Album and mini player</td>
+    <td align="center"><img src="docs/screenshots/phone-home.webp" alt="Home page at phone width" width="110"><br>Home on a phone</td>
   </tr>
 </table>
 
@@ -44,22 +44,22 @@ When the server runs the [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfi
 
 The app is a static web app plus a small server that hands it out, tells it which Jellyfin server to use, and forwards Seerr requests. No ready-made container image is published: you build one from this repository with the first step below.
 
-**You need:** [Docker](https://docs.docker.com/get-docker/), [git](https://git-scm.com/), and a Jellyfin server that already works (developed and tested against Jellyfin 10.11, see [docs/STATUS.md](docs/STATUS.md)). No Jellyfin setting needs changing: a stock Jellyfin already answers a page served from another address.
+**You need:** [Docker](https://docs.docker.com/get-docker/), [git](https://git-scm.com/), and a Jellyfin server that already works (Jellyfin 10.11 or 12: tested on 10.11.11 and 12.4; servers older than 10.10.0 are turned away, and 10.10 itself is untested; see [docs/STATUS.md](docs/STATUS.md)). No Jellyfin setting needs changing: a stock Jellyfin already answers a page served from another address.
 
 1. Get the files and build the image:
 
    ```bash
-   git clone https://github.com/NadavM-Eng/wholphin-but-for-web.git
-   cd wholphin-but-for-web
+   git clone https://github.com/NadavM-Eng/livyafin.git
+   cd livyafin
    docker build -t wholphin-web .
    ```
 
-2. Start it. Replace the address with that of the machine that runs Jellyfin, as you type it into a browser, for example `http://192.168.10.10:8096` (for HTTPS use the HTTPS address):
+2. Start it. Replace the address with that of the machine that runs Jellyfin, as you type it into a browser, for example `http://192.0.2.10:8096` (for HTTPS use the HTTPS address):
 
    ```bash
    docker run -d --name wholphin-web --restart unless-stopped \
      -p 8090:8080 \
-     -e JELLYFIN_URL=http://192.168.10.10:8096 \
+     -e JELLYFIN_URL=http://192.0.2.10:8096 \
      -e TRUST_PROXY=false \
      wholphin-web
    ```
@@ -108,7 +108,7 @@ All are environment variables of the server (`server/config.ts`); none is requir
 | `TRUST_PROXY` | Believe the `X-Forwarded-*` headers of a reverse proxy. Choose `false` for direct use; keep `true` only behind a reverse proxy. | `true` |
 | `HSTS` | Send `Strict-Transport-Security` on HTTPS requests. | `true` |
 | `CSP_EXTRA_ORIGINS` | Extra origins (space or comma separated) the page may connect to, for example a second Jellyfin address. | none |
-| `MAX_BODY_MB`, `SEERR_TIMEOUT_SECONDS` | Size and time limits of the Seerr proxy. | `10`, `30` |
+| `SEERR_TIMEOUT_SECONDS` | Time limit of a call to Seerr. | `30` |
 | `ACCESS_LOG` | Log one line per request (paths only). | `false` |
 | `DIST_DIR` | Folder with the built app. The image sets it. | the `dist` folder next to `server/` |
 
@@ -170,7 +170,7 @@ Every planned feature of the TV app's scope is built. The project is in maintena
 
 ## How it was built
 
-Wholphin Web was written by AI coding agents (Claude, made by Anthropic) under the direction of the repository owner, working from Wholphin's source code. The record, including mistakes and what was never verified, is in [docs/PROJECT-LOG.md](docs/PROJECT-LOG.md).
+Livyafin was written by AI coding agents (Claude, made by Anthropic) under the direction of the repository owner, working from Wholphin's source code. The record, including mistakes and what was never verified, is in [docs/history/PROJECT-LOG.md](docs/history/PROJECT-LOG.md).
 
 ## Documentation
 

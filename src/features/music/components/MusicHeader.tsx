@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { usePrefs } from '../../../stores/preferences'
 import { Dialog, OverviewText, QuickDetails } from '../../../ui'
 import { artistsString, quickDetailsBasic } from '../../common/itemText'
-import { genreText } from '../../detail/common/detailText'
+import { genreText } from '../../common/detailText'
 import { useTranslate } from '../../common/useTranslate'
 import styles from './MusicHeader.module.css'
 

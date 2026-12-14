@@ -1,27 +1,27 @@
 // "Needs attention" as a dialog the attention tile opens (board S-Overview-Users): one line per problem (severity dot, what, the detail under it, where it is fixed with a chevron), each line a link to that place when it is built; Close.
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
 import styles from './AttentionDialog.module.css'
-import { BlockEmpty, BlockLoading } from './BlockStates'
 import { useAttentionLines } from './useAttentionLines'
+import { BlockEmpty, BlockLoading } from '../ui/BlockStates'
 
-export function AttentionDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AttentionDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const { lines, isPending } = useAttentionLines()
   return (
-    <AdminDialog
-      open={open}
+    <WebDialog
+      open
       onClose={onClose}
       title={t('web_admin_overview_attention')}
       icon="attention"
       size="form"
       marker="admin-attention-dialog"
       buttons={
-        <AdminButton kind="primary" onClick={onClose}>
+        <WebButton kind="primary" onClick={onClose}>
           {t('web_admin_overview_attention_close')}
-        </AdminButton>
+        </WebButton>
       }
     >
       {isPending && lines.length === 0 ? (
@@ -45,29 +45,21 @@ export function AttentionDialog({ open, onClose }: { open: boolean; onClose: () 
                   )}
                 </span>
                 <span className={styles.kind}>{line.kind}</span>
-                {line.href && (
-                  <svg className={styles.chevron} viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M10 6l6 6-6 6" />
-                  </svg>
-                )}
+                <svg className={styles.chevron} viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M10 6l6 6-6 6" />
+                </svg>
               </>
             )
             return (
               <li key={line.id} data-admin-row>
-                {line.href ? (
-                  <Link to={line.href} className={styles.line} onClick={onClose} data-focusable data-admin-attention={line.id}>
-                    {content}
-                  </Link>
-                ) : (
-                  <div className={styles.line} data-admin-attention={line.id}>
-                    {content}
-                  </div>
-                )}
+                <Link to={line.href} className={styles.line} onClick={onClose} data-focusable data-admin-attention={line.id}>
+                  {content}
+                </Link>
               </li>
             )
           })}
         </ul>
       )}
-    </AdminDialog>
+    </WebDialog>
   )
 }

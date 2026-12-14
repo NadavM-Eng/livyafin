@@ -1,13 +1,13 @@
 // Server + user setup flow in the app, ending signed in as the test user through Quick Connect.
-import { PKG, adbShell, sleep } from './common.mjs';
+import { PKG, sh, sleep } from './common.mjs';
 import * as ui from './adbui.mjs';
 import { SERVER_URL_IN_EMULATOR } from './ctx.mjs';
 
 export async function wipeAndLaunch(c) {
-  adbShell(`am force-stop ${PKG}`);
-  adbShell(`pm clear ${PKG}`);
-  adbShell(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
-  adbShell(`am start -n ${PKG}/.MainActivity`);
+  sh(`am force-stop ${PKG}`);
+  sh(`pm clear ${PKG}`);
+  sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`, { allowFail: true });
+  sh(`am start -n ${PKG}/.MainActivity`);
   ui.trail.push('(wipe app data + launch)');
   await c.waitFor(/^(Select Server|Add Server)$/, { timeout: 30000 });
 }

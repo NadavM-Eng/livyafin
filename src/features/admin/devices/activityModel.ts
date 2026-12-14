@@ -1,10 +1,13 @@
-// The activity log's pure logic: what kind each server event is, one list of events from the log and Playback Reporting, the filters (person, device, kind) applied to what was loaded, plays per day, and how far a play got.
+// The activity log's pure logic: what kind each server event is, one list of events from the log, Playback Reporting and our server's Quick Connect list, the filters (person, device, kind) applied to what was loaded, plays per day, and how far a play got.
 import type { ActivityLogEntry } from '@jellyfin/sdk/lib/generated-client/models'
-import { normaliseId } from '../overview/statsModel'
 import { includesPerson, type PeopleChoice } from '../ui/peopleChoice'
+import { normaliseId } from '../api/ids'
+import type { QcActivityEntry } from '../../../api/qcPopup/types'
+import { appName } from '../api/playStats'
+import { localDay } from '../ui/calendar'
 
-export type ActivityKind = 'play' | 'signin' | 'failed' | 'change' | 'system'
-export const ACTIVITY_KINDS: readonly ActivityKind[] = ['play', 'signin', 'failed', 'change', 'system']
+export type ActivityKind = 'play' | 'signin' | 'failed' | 'quickconnect' | 'change' | 'system'
+export const ACTIVITY_KINDS: readonly ActivityKind[] = ['play', 'signin', 'failed', 'quickconnect', 'change', 'system']
 
 export interface ActivityEvent {
   /** Unique within one load. */
@@ -26,6 +29,8 @@ export interface ActivityEvent {
   device: string | null
   method: 'direct' | 'transcode' | null
   seconds: number | null
+  /** Quick Connect events from our server: Not me or held back, the device as its browser named it, the name as typed. */
+  qc?: Pick<QcActivityEntry, 'what' | 'why' | 'device' | 'home'> & { name: string | null }
 }
 
 /** Log types that are left out: a session coming online or going away (most of a log, said in the page's note), and a play's stop (the play is one row). */
@@ -69,8 +74,29 @@ export function logToEvents(entries: readonly ActivityLogEntry[], pluginPlays: b
   return out
 }
 
-/** A device as the plugin names it: its name and app (the device list's `Name` and `AppName`). */
-export const deviceKey = (name: string | null | undefined, app: string | null | undefined): string => `${name ?? ''}␟${app ?? ''}`
+/** Our server's Quick Connect list → events of the period (the list keeps no address: security review 4). */
+export function qcToEvents(entries: readonly QcActivityEntry[], fromMs: number): ActivityEvent[] {
+  return entries
+    .filter((e) => e.at >= fromMs)
+    .map((e, i) => ({
+      key: `qc-${i}-${e.at}`,
+      at: e.at,
+      kind: 'quickconnect' as const,
+      userId: normaliseId(e.person.userId),
+      itemId: null,
+      text: null,
+      note: null,
+      severity: e.what === 'notme' ? 'Warning' : 'Information',
+      client: null,
+      device: null,
+      method: null,
+      seconds: null,
+      qc: { what: e.what, why: e.why, device: e.device, home: e.home, name: e.person.userId ? null : (e.person.name ?? null) },
+    }))
+}
+
+/** A device as the plugin names it: its name and app (the device list's `Name` and `AppName`); our old app name counts as the current one, so a device's earlier plays match it. */
+export const deviceKey = (name: string | null | undefined, app: string | null | undefined): string => `${name ?? ''}␟${appName(app) ?? ''}`
 
 export interface ActivityFilters {
   /** Everyone (events without a person too), some people, or everyone except some. */
@@ -89,15 +115,9 @@ export function filterEvents(events: readonly ActivityEvent[], f: ActivityFilter
 
 /** How many events of each kind (for the type filter's counts). */
 export function countKinds(events: readonly ActivityEvent[]): Record<ActivityKind, number> {
-  const out: Record<ActivityKind, number> = { play: 0, signin: 0, failed: 0, change: 0, system: 0 }
+  const out: Record<ActivityKind, number> = { play: 0, signin: 0, failed: 0, quickconnect: 0, change: 0, system: 0 }
   for (const e of events) out[e.kind]++
   return out
-}
-
-/** Local calendar day of `ms` as a number (yyyymmdd), for grouping. */
-export function dayKey(ms: number): number {
-  const d = new Date(ms)
-  return d.getFullYear() * 10_000 + (d.getMonth() + 1) * 100 + d.getDate()
 }
 
 /** The share of an item at which a play counts as finished (the server marks an item played at 90%). */
@@ -123,10 +143,11 @@ export function playsPerDay(events: readonly ActivityEvent[], days: number, nowM
   const today = new Date(nowMs)
   const out: { start: number; count: number }[] = []
   for (let i = days - 1; i >= 0; i--) out.push({ start: new Date(today.getFullYear(), today.getMonth(), today.getDate() - i).getTime(), count: 0 })
-  const index = new Map(out.map((d, i) => [dayKey(d.start), i]))
+  // each start is a local midnight
+  const index = new Map(out.map((d, i) => [d.start, i]))
   for (const e of events) {
     if (e.kind !== 'play') continue
-    const i = index.get(dayKey(e.at))
+    const i = index.get(localDay(e.at))
     if (i != null) out[i]!.count++
   }
   return out

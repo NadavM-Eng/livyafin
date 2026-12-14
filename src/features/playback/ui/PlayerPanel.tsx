@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MaterialIcon } from '../../../ui'
-import { PlaybackButton } from './PlaybackButton'
+import { PlaybackButton } from '../../../ui/buttons/PlaybackButton'
 import styles from './PlayerPanel.module.css'
 import { PlayerSheet } from './PlayerSheet'
-import { plainT } from './text'
+import { plainT } from '../../../lib/format'
 
 export interface PlayerPanelProps {
   /** `data-player-panel`: 'chapters' or 'queue' */

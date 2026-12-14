@@ -1,9 +1,9 @@
 // The legend under the grid: the four type marks named, and the play mark for "In your library".
 import { useTranslation } from 'react-i18next'
-import { CalIcon } from './CalIcon'
 import styles from './CalendarLegend.module.css'
 import { TypeMark } from './TypeMark'
 import type { EntryKind } from './types'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 const KINDS: [EntryKind, string][] = [
   ['episode', 'web_calendar_type_episode'],
@@ -24,7 +24,7 @@ export function CalendarLegend() {
       ))}
       <li className={styles.item}>
         <span className={styles.play}>
-          <CalIcon name="play" size={12} />
+          <LineIcon name="playFilled" size={12} />
         </span>
         {t('web_calendar_in_library')}
       </li>

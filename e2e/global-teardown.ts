@@ -1,5 +1,5 @@
-// Runs once after the whole run: the sweep removes any `wholphin-e2e-*` object an admin test failed to clean up.
-import { sweepLeftovers } from './fixtures/sweep'
+// Runs once after the whole run: the sweep removes any `wholphin-e2e-*` object an admin test failed to clean up, and the run's browser sessions are signed out.
+import { signOutRunDevices, sweepLeftovers } from './fixtures/sweep'
 
 export default async function globalTeardown() {
   const removed = await sweepLeftovers().catch((e: unknown) => {
@@ -7,4 +7,10 @@ export default async function globalTeardown() {
     return [] as string[]
   })
   if (removed.length) console.warn(`e2e: teardown sweep removed ${removed.length} leftover object(s): ${removed.join(', ')}`)
+  // the browsers' tokens would otherwise stay valid and their devices listed on the server
+  const signedOut = await signOutRunDevices().catch((e: unknown) => {
+    console.warn(`e2e: teardown sign-out skipped: ${e instanceof Error ? e.message : String(e)}`)
+    return [] as string[]
+  })
+  console.log(`e2e: teardown signed out ${signedOut.length} browser session device(s)`)
 }

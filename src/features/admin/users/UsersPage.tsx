@@ -2,38 +2,42 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { setParam } from '../../../lib/url'
 import { nav } from '../../../app/nav'
 import { useLastWatched, type Watched } from '../api/lastWatched'
 import { useSessions } from '../api/queries'
 import { useStatsEvents, useStatsLibraries } from '../api/statsQueries'
 import { useUsersList } from '../api/users'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { SignInsChart } from '../overview/SignInsChart'
-import { buildStats, normaliseId } from '../overview/statsModel'
-import { useNow } from '../overview/useNow'
+import { SignInsChart } from '../ui/SignInsChart'
+import { buildStats } from '../api/statsModel'
 import { isForbiddenError } from '../shell/gate'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { AdminForbidden } from '../ui/AdminForbidden'
 import { Avatar } from '../ui/Avatar'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { BarList } from '../ui/BarList'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelGrid } from '../ui/Panel'
-import { Select } from '../ui/Select'
+import { Select } from '../../../ui/web/Select'
 import { StatTile, StatTiles, TileIcon } from '../ui/StatTile'
-import { TextInput } from '../ui/TextInput'
 import { SignupsPanel } from '../signups/SignupsPanel'
 import { DefaultSettingsLink } from '../settingsDefaults/DefaultSettingsLink'
 import { AddUserDialog } from './AddUserDialog'
 import { WatchedLine } from './WatchedLine'
 import { personActivity } from '../devices/useActivityParams'
-import { activityLink } from '../overview/overviewModel'
-import { shortNumber } from '../overview/statsModel'
 import { ALL_PEOPLE } from '../ui/peopleChoice'
 import { PanelLink } from '../ui/PanelLink'
 import { adminWhen } from '../ui/adminWhen'
 import styles from './Users.module.css'
 import { activeUserIds, countUsers, selectUsers, toUserRow, USER_FILTERS, USER_SORTS, USERS_PAGE, type UserFilter, type UserRow, type UserSort } from './usersModel'
+import { useNow } from '../../../lib/useNow'
+import { normaliseId } from '../api/ids'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { blockState } from '../ui/blockState'
+import { shortNumber } from '../ui/shortNumber'
+import { activityLink } from '../devices/useActivityParams'
+import { SearchField } from '../../../ui/web/SearchField'
+import { useShown } from '../ui/useShown'
 
 /** How many people "Most active" names. */
 const TOP_PEOPLE = 5
@@ -46,24 +50,13 @@ export default function UsersPage() {
   const libraries = useStatsLibraries()
   const events = useStatsEvents(30)
   const watched = useLastWatched()
-  const now = useNow()
+  const now = useNow(30_000)
   const [params, setParams] = useSearchParams()
   const filter = (USER_FILTERS as readonly string[]).includes(params.get('show') ?? '') ? (params.get('show') as UserFilter) : 'all'
   const sort = (USER_SORTS as readonly string[]).includes(params.get('sort') ?? '') ? (params.get('sort') as UserSort) : 'seen'
   const [query, setQuery] = useState('')
-  const [shown, setShown] = useState(USERS_PAGE)
+  const shown = useShown(USERS_PAGE)
   const [adding, setAdding] = useState(params.get('add') === '1')
-
-  const setParam = (key: string, value: string | null) =>
-    setParams(
-      (prev) => {
-        const out = new URLSearchParams(prev)
-        if (value) out.set(key, value)
-        else out.delete(key)
-        return out
-      },
-      { replace: true },
-    )
 
   const active = useMemo(() => activeUserIds(sessions.data), [sessions.data])
   const rows = useMemo(() => (users.data ?? []).map((u) => toUserRow(u, active)), [users.data, active])
@@ -119,8 +112,8 @@ export default function UsersPage() {
   const filterOptions = USER_FILTERS.map((f) => ({ value: f, label: t(`web_admin_users_filter_${f}`) }))
   const sortOptions = USER_SORTS.map((s) => ({ value: s, label: t(`web_admin_users_sort_${s}`) }))
   const pick = (f: UserFilter) => {
-    setParam('show', f === 'all' ? null : f)
-    setShown(USERS_PAGE)
+    setParam(setParams, 'show', f === 'all' ? null : f)
+    shown.reset()
   }
 
   return (
@@ -128,36 +121,32 @@ export default function UsersPage() {
       <PageBar
         title={t('web_admin_users_title')}
         end={
-          <AdminButton kind="text" onClick={() => setAdding(true)} data-admin-action="add-user">
+          <WebButton kind="text" onClick={() => setAdding(true)} data-admin-action="add-user">
             <LineIcon name="plus" />
             {t('web_admin_users_add')}
-          </AdminButton>
+          </WebButton>
         }
       >
-        <span className={styles.search}>
-          <LineIcon name="search" className={styles.searchIcon} />
-          <TextInput
-            value={query}
-            onChange={(v) => {
-              setQuery(v)
-              setShown(USERS_PAGE)
-            }}
-            label={t('web_admin_users_search')}
-            placeholder={rows.length > USERS_PAGE ? t('web_admin_users_search_many', { count: rows.length }) : t('web_admin_users_search')}
-            width={280}
-            className={styles.searchInput}
-            name="search"
-          />
-        </span>
+        <SearchField
+          value={query}
+          onChange={(v) => {
+            setQuery(v)
+            shown.reset()
+          }}
+          label={t('web_admin_users_search')}
+          placeholder={rows.length > USERS_PAGE ? t('web_admin_users_search_many', { count: rows.length }) : t('web_admin_users_search')}
+          width={280}
+          wide
+        />
         <Select value={filter} onChange={(v) => pick(v as UserFilter)} options={filterOptions} label={t('web_admin_users_filter')} width={260} className={styles.select} name="show" />
-        <Select value={sort} onChange={(v) => setParam('sort', v === 'seen' ? null : v)} options={sortOptions} label={t('web_admin_users_sort')} width={260} className={styles.select} name="sort" />
+        <Select value={sort} onChange={(v) => setParam(setParams, 'sort', v === 'seen' ? null : v)} options={sortOptions} label={t('web_admin_users_sort')} width={260} className={styles.select} name="sort" />
       </PageBar>
 
       <StatTiles label={t('web_admin_users_tiles')}>
-        <StatTile name="users" icon={<TileIcon>{ICONS.users}</TileIcon>} value={users.data ? shortNumber(counts.total, i18n.language) : dash} caption={t('web_admin_users_tile_users')} onClick={() => pick('all')} pressed={filter === 'all'} />
-        <StatTile name="active" icon={<TileIcon>{ICONS.play}</TileIcon>} value={users.data ? shortNumber(counts.active, i18n.language) : dash} caption={t('web_admin_users_tile_active')} onClick={() => pick('active')} pressed={filter === 'active'} />
-        <StatTile name="admins" icon={<TileIcon>{ICONS.shield}</TileIcon>} value={users.data ? shortNumber(counts.admins, i18n.language) : dash} caption={t('web_admin_users_tile_admins', { count: counts.admins })} onClick={() => pick('admins')} pressed={filter === 'admins'} />
-        <StatTile name="disabled" problem icon={<TileIcon>{ICONS.blocked}</TileIcon>} value={users.data ? shortNumber(counts.disabled, i18n.language) : dash} caption={t('web_admin_users_tile_disabled')} onClick={() => pick('disabled')} pressed={filter === 'disabled'} />
+        <StatTile name="users" icon={<TileIcon name="people" />} value={users.data ? shortNumber(counts.total, i18n.language) : dash} caption={t('web_admin_users_tile_users')} onClick={() => pick('all')} pressed={filter === 'all'} />
+        <StatTile name="active" icon={<TileIcon name="playCircle" />} value={users.data ? shortNumber(counts.active, i18n.language) : dash} caption={t('web_admin_users_tile_active')} onClick={() => pick('active')} pressed={filter === 'active'} />
+        <StatTile name="admins" icon={<TileIcon name="shield" />} value={users.data ? shortNumber(counts.admins, i18n.language) : dash} caption={t('web_admin_users_tile_admins', { count: counts.admins })} onClick={() => pick('admins')} pressed={filter === 'admins'} />
+        <StatTile name="disabled" problem icon={<TileIcon name="block" />} value={users.data ? shortNumber(counts.disabled, i18n.language) : dash} caption={t('web_admin_users_tile_disabled')} onClick={() => pick('disabled')} pressed={filter === 'disabled'} />
       </StatTiles>
 
       <SignupsPanel />
@@ -174,11 +163,7 @@ export default function UsersPage() {
             </>
           }
         >
-          {users.isError && !users.data ? (
-            <BlockError onRetry={() => void users.refetch()} />
-          ) : !users.data ? (
-            <BlockLoading />
-          ) : list.length === 0 ? (
+          {blockState(users) ?? (list.length === 0 ? (
             <BlockEmpty text={t('web_admin_users_none_match')} icon="search" />
           ) : (
             <div className={styles.table} role="table" aria-label={t('web_admin_users_list')}>
@@ -190,33 +175,25 @@ export default function UsersPage() {
                 <span role="columnheader">{t('web_admin_users_column_watched')}</span>
                 <span role="columnheader">{t('web_admin_users_column_seen')}</span>
               </div>
-              {list.slice(0, shown).map((row) => (
+              {list.slice(0, shown.count).map((row) => (
                 <UserLine key={row.id} row={row} libraryCount={libraryCount} now={now} lang={i18n.language} watched={watched.data ? (watched.data.get(row.id) ?? null) : undefined} />
               ))}
               {list.length > USERS_PAGE && (
                 <div className={styles.footer}>
-                  <span>{t(sort === 'name' ? 'web_admin_users_shown_name' : 'web_admin_users_shown', { p1: Math.min(shown, list.length), p2: list.length })}</span>
-                  {shown < list.length && (
-                    <AdminButton kind="text" onClick={() => setShown((s) => s + USERS_PAGE)} data-admin-more="users">
-                      {t('web_admin_users_more', { count: Math.min(USERS_PAGE, list.length - shown) })}
-                    </AdminButton>
-                  )}
+                  <span>{t(sort === 'name' ? 'web_admin_users_shown_name' : 'web_admin_users_shown', { p1: Math.min(shown.count, list.length), p2: list.length })}</span>
+                  {shown.moreButton(list.length, (count) => t('web_admin_users_more', { count }), { 'data-admin-more': 'users' })}
                 </div>
               )}
             </div>
-          )}
+          ))}
         </Panel>
         <div className={styles.side}>
           <Panel name="most-active" title={t('web_admin_users_most_active')} end={<PanelLink to={activityLink('play', 30, ALL_PEOPLE)}>{t('web_admin_overview_plays_all')}</PanelLink>} sub={events.data ? t(events.data.source === 'plugin' ? 'web_admin_users_most_active_plugin' : 'web_admin_users_most_active_core') : undefined}>
-            {events.isError && !events.data ? (
-              <BlockError onRetry={() => void events.refetch()} />
-            ) : !events.data ? (
-              <BlockLoading />
-            ) : mostActive.length === 0 ? (
+            {blockState(events) ?? (mostActive.length === 0 ? (
               <BlockEmpty text={t('web_admin_users_no_plays')} />
             ) : (
               <BarList items={mostActive} label={t('web_admin_users_most_active')} />
-            )}
+            ))}
           </Panel>
           <Panel name="sign-ins" title={t('web_admin_users_signins')} end={<PanelLink to={activityLink('signin', 30, ALL_PEOPLE)}>{t('web_admin_overview_signins_all')}</PanelLink>}>
             {!stats ? (
@@ -243,7 +220,7 @@ export default function UsersPage() {
         open={adding}
         onClose={() => {
           setAdding(false)
-          if (params.get('add')) setParam('add', null)
+          if (params.get('add')) setParam(setParams, 'add', null)
         }}
         onCreated={(id) => navigate(nav.admin.user(id))}
       />
@@ -314,27 +291,4 @@ function UserLine({ row, libraryCount, now, lang, watched }: { row: UserRow; lib
       </span>
     </div>
   )
-}
-
-const ICONS = {
-  users: (
-    <>
-      <circle cx="9" cy="8" r="3.5" />
-      <path d="M2.5 20c.6-3.6 3.2-6 6.5-6s5.9 2.4 6.5 6" />
-      <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2 .9 3.2 2.9 3.5 5.6" />
-    </>
-  ),
-  play: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M10 8.5l5 3.5-5 3.5z" />
-    </>
-  ),
-  shield: <path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" />,
-  blocked: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M5.6 5.6l12.8 12.8" />
-    </>
-  ),
 }

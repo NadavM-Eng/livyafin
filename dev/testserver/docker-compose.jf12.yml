@@ -1,0 +1,19 @@
+# Third throwaway Jellyfin (Jellyfin 12 compatibility tests): port 8099, own container, own config and cache,
+# the default instance's media mounted read-only. Never share its config with 8097/8098 (12 migrates its database one way).
+# Provision with: node tools/testserver/setup.mjs --instance jf12.
+name: wholphin-web-test-jf12
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:12.4
+    pull_policy: never
+    container_name: wholphin-web-test-jellyfin-12
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8099:8096"
+    environment:
+      - TZ=UTC
+    volumes:
+      - ./data/jf12/config:/config
+      - ./data/jf12/cache:/cache
+      - ./data/media:/media:ro
+    cpus: 3

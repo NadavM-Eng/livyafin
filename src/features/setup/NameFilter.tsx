@@ -2,7 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Ref } from 'react'
 import styles from './NameFilter.module.css'
-import { SignInIcon } from './SignInIcon'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type NameFilterProps = {
   value: string
@@ -14,7 +14,7 @@ export function NameFilter({ value, onChange, ref }: NameFilterProps) {
   const { t } = useTranslation()
   return (
     <label className={styles.field} data-name-filter>
-      <SignInIcon name="search" size={18} className={styles.icon} />
+      <LineIcon name="search" size={18} className={styles.icon} />
       <input
         ref={ref}
         type="search"
@@ -25,7 +25,6 @@ export function NameFilter({ value, onChange, ref }: NameFilterProps) {
         autoCapitalize="none"
         spellCheck={false}
         enterKeyHint="search"
-        dir="auto"
         data-focusable
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

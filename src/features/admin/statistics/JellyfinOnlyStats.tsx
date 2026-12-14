@@ -4,13 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { nav } from '../../../app/nav'
 import { useStatsEvents, useStatsUsers } from '../api/statsQueries'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { normaliseId, shortNumber } from '../overview/statsModel'
 import { Avatar } from '../ui/Avatar'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { Panel } from '../ui/Panel'
 import { StatTile, StatTiles, TileIcon } from '../ui/StatTile'
 import styles from './Statistics.module.css'
+import { normaliseId } from '../api/ids'
+import { BlockEmpty } from '../ui/BlockStates'
+import { blockState } from '../ui/blockState'
+import { shortNumber } from '../ui/shortNumber'
 
 const TOP = 8
 
@@ -45,16 +47,12 @@ export function JellyfinOnlyStats({ days, person }: { days: number; person: stri
         </Link>
       </div>
       <StatTiles label={t('web_admin_stats_tiles')}>
-        <StatTile name="plays" icon={<TileIcon><path d="M8 5.5v13l10-6.5z" /></TileIcon>} value={has ? shortNumber(plays.length, lang) : dash} caption={t('web_admin_stats_plays', { p1: days || '∞' })} />
-        <StatTile name="hours" icon={<TileIcon><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></TileIcon>} value={has && events.data?.source === 'plugin' ? `${shortNumber(hours, lang)} h` : dash} caption={t('web_admin_stats_hours')} />
-        <StatTile name="watchers" icon={<TileIcon><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2" /></TileIcon>} value={has ? shortNumber(top.length, lang) : dash} caption={t('web_admin_stats_watchers')} />
+        <StatTile name="plays" icon={<TileIcon name="play" />} value={has ? shortNumber(plays.length, lang) : dash} caption={t('web_admin_stats_plays', { p1: days || '∞' })} />
+        <StatTile name="hours" icon={<TileIcon name="time" />} value={has && events.data?.source === 'plugin' ? `${shortNumber(hours, lang)} h` : dash} caption={t('web_admin_stats_hours')} />
+        <StatTile name="watchers" icon={<TileIcon name="people" />} value={has ? shortNumber(top.length, lang) : dash} caption={t('web_admin_stats_watchers')} />
       </StatTiles>
       <Panel name="stats-top" title={t('web_admin_stats_top')} sub={t('web_admin_stats_top_note_plays', { p1: days || '∞' })}>
-        {events.isError && !events.data ? (
-          <BlockError onRetry={() => void events.refetch()} />
-        ) : !events.data ? (
-          <BlockLoading />
-        ) : top.length === 0 ? (
+        {blockState(events) ?? (top.length === 0 ? (
           <BlockEmpty text={t('web_admin_stats_nobody')} />
         ) : (
           <ul className={styles.top}>
@@ -71,7 +69,7 @@ export function JellyfinOnlyStats({ days, person }: { days: number; person: stri
               </li>
             ))}
           </ul>
-        )}
+        ))}
       </Panel>
     </>
   )

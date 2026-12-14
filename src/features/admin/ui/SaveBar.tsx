@@ -2,8 +2,8 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Blocker } from 'react-router'
-import { AdminConfirm } from './AdminConfirm'
-import { AdminButton } from './AdminButton'
+import { Confirm } from '../../../ui/web/Confirm'
+import { WebButton } from '../../../ui/web/WebButton'
 import styles from './SaveBar.module.css'
 
 export type SaveBarProps = {
@@ -12,8 +12,6 @@ export type SaveBarProps = {
   changeCount?: number
   /** Short names of what changed ("streaming limit", "Live TV access"), shown after the count. */
   names?: readonly string[]
-  /** Save cannot be pressed now (a value is invalid, or a save runs): both buttons wait, faded. */
-  saving?: boolean
   /** A save is running: the spinner, "Saving N changes…", and Save shows its own spinner (K-Tables "saving"). */
   busy?: boolean
   /** The last save failed: the server's reason (may be empty). The changes stay; Save becomes Try again. */
@@ -28,7 +26,7 @@ export type SaveBarProps = {
   blocker?: Blocker
 }
 
-export function SaveBar({ dirty, changeCount, names, saving = false, busy = false, error, invalidCount = 0, saveLabel, onSave, onDiscard, blocker }: SaveBarProps) {
+export function SaveBar({ dirty, changeCount, names, busy = false, error, invalidCount = 0, saveLabel, onSave, onDiscard, blocker }: SaveBarProps) {
   const { t } = useTranslation()
   const list = [...new Set(names ?? [])]
   const failed = error != null && !busy
@@ -88,17 +86,17 @@ export function SaveBar({ dirty, changeCount, names, saving = false, busy = fals
             )}
           </span>
           <div className={styles.buttons}>
-            <AdminButton kind="text" disabled={saving || busy} onClick={onDiscard} data-admin-discard>
+            <WebButton kind="text" disabled={busy} onClick={onDiscard} data-admin-discard>
               {t('web_admin_kit_discard')}
-            </AdminButton>
-            <AdminButton kind="primary" disabled={(saving || invalid) && !busy} loading={busy} onClick={onSave} data-admin-save>
+            </WebButton>
+            <WebButton kind="primary" disabled={invalid && !busy} loading={busy} onClick={onSave} data-admin-save>
               {busy ? t('web_admin_kit_saving_button') : failed ? t('web_admin_kit_try_again') : (saveLabel ?? t('web_admin_kit_save'))}
-            </AdminButton>
+            </WebButton>
           </div>
         </div>
       )}
       {blocker && (
-        <AdminConfirm
+        <Confirm
           open={blocker.state === 'blocked'}
           tone="danger"
           title={t('web_admin_kit_leave_title')}

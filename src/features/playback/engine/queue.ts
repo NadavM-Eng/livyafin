@@ -13,7 +13,8 @@ import type {
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
 import { getVideoApi } from '@jellyfin/sdk/lib/utils/api/video-api'
-import { applyFilter, type GetItemsFilter } from '../../browse/model/filter'
+import { applyFilter, type GetItemsFilter } from '../../../lib/library/filter'
+import { normalizeId } from '../../../lib/ids'
 
 /** `Playlist.MAX_SIZE` */
 export const QUEUE_MAX_SIZE = 100
@@ -281,12 +282,9 @@ async function fromEpisode(
     limit: QUEUE_MAX_SIZE,
   })
   const entries = await addParts(api, res.data.Items ?? [], userId)
-  const norm = (s: string | null | undefined) => s?.replace(/-/g, '').toLowerCase()
-  const start = episodeId ? Math.max(0, entries.findIndex((e) => norm(e.item.Id) === norm(episodeId))) : 0
+  const start = episodeId ? Math.max(0, entries.findIndex((e) => normalizeId(e.item.Id) === normalizeId(episodeId))) : 0
   return entries.slice(start)
 }
-
-const normId = (s: string | null | undefined) => s?.replace(/-/g, '').toLowerCase() ?? ''
 
 /**
  * The same media as `a`: the same id, or the same episode of the same season (another version of it under its
@@ -294,7 +292,7 @@ const normId = (s: string | null | undefined) => s?.replace(/-/g, '').toLowerCas
  */
 export function isSameMedia(a: BaseItemDto | null | undefined, b: BaseItemDto | null | undefined): boolean {
   if (!a || !b) return false
-  if (a.Id && b.Id && normId(a.Id) === normId(b.Id)) return true
+  if (a.Id && b.Id && normalizeId(a.Id) === normalizeId(b.Id)) return true
   return (
     a.Type === 'Episode' &&
     b.Type === 'Episode' &&
@@ -304,7 +302,7 @@ export function isSameMedia(a: BaseItemDto | null | undefined, b: BaseItemDto | 
     a.ParentIndexNumber != null &&
     a.ParentIndexNumber === b.ParentIndexNumber &&
     !!a.SeriesId &&
-    normId(a.SeriesId) === normId(b.SeriesId)
+    normalizeId(a.SeriesId) === normalizeId(b.SeriesId)
   )
 }
 
@@ -326,7 +324,7 @@ export function queuePosition(index: number, length: number): { hasPrevious: boo
  */
 export function queueForPlayedItem(item: BaseItemDto, contextual: QueueEntry[]): QueueEntry[] {
   const self: QueueEntry = { kind: 'media', item }
-  const at = contextual.findIndex((e) => normId(e.item.Id) === normId(item.Id))
+  const at = contextual.findIndex((e) => normalizeId(e.item.Id) === normalizeId(item.Id))
   if (at >= 0) return contextual.slice(at)
   const twin = contextual.findIndex((e) => isSameMedia(e.item, item))
   if (twin >= 0) return [self, ...contextual.slice(twin + 1)]

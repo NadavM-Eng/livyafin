@@ -1,6 +1,6 @@
 // The sign-up list's live channel: one stream for every page that shows the list, changes folded into one read, a revision already seen reads nothing, and the up flag that turns the minute poll off.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHANGE_COALESCE_MS, joinSignupLive, signupLiveUp } from './signupLive'
+import { CHANGE_COALESCE_MS, createLiveChannel } from './signupLive'
 
 function fakeEvents() {
   const streams: { onChange: (rev: number) => void; onStatus?: (up: boolean) => void; signal: AbortSignal }[] = []
@@ -11,14 +11,15 @@ function fakeEvents() {
   return { events, streams }
 }
 
-describe('joinSignupLive', () => {
+describe('the sign-up live channel', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
   it('opens one stream for several pages and closes it when the last one leaves', () => {
+    const channel = createLiveChannel()
     const { events, streams } = fakeEvents()
-    const a = joinSignupLive(events, () => {})
-    const b = joinSignupLive(events, () => {})
+    const a = channel.join(events, () => {})
+    const b = channel.join(events, () => {})
     expect(events).toHaveBeenCalledTimes(1)
     a()
     expect(streams[0]!.signal.aborted).toBe(false)
@@ -27,9 +28,10 @@ describe('joinSignupLive', () => {
   })
 
   it('reads once for a burst of changes, and not again for a revision it has seen (a reconnect with nothing new)', () => {
+    const channel = createLiveChannel()
     const { events, streams } = fakeEvents()
     const refetch = vi.fn()
-    const leave = joinSignupLive(events, refetch)
+    const leave = channel.join(events, refetch)
     const s = streams[0]!
     s.onChange(5)
     vi.advanceTimersByTime(CHANGE_COALESCE_MS)
@@ -46,15 +48,16 @@ describe('joinSignupLive', () => {
   })
 
   it('reports up and down, and down once it has left', () => {
+    const channel = createLiveChannel()
     const { events, streams } = fakeEvents()
-    const leave = joinSignupLive(events, () => {})
+    const leave = channel.join(events, () => {})
     const status = streams[0]!.onStatus!
     status(true)
-    expect(signupLiveUp()).toBe(true)
+    expect(channel.isUp()).toBe(true)
     status(false)
-    expect(signupLiveUp()).toBe(false)
+    expect(channel.isUp()).toBe(false)
     status(true)
     leave()
-    expect(signupLiveUp()).toBe(false)
+    expect(channel.isUp()).toBe(false)
   })
 })

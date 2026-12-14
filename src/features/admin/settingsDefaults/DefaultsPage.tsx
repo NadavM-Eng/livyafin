@@ -5,28 +5,30 @@ import { useNavigate } from 'react-router'
 import type { Catalog, DefaultValue, Preset } from '../../../api/settingsCatalog/types'
 import { nav } from '../../../app/nav'
 import { useUsersList } from '../api/users'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
 import { adminWhen } from '../ui/adminWhen'
 import { Avatar } from '../ui/Avatar'
 import { EmptyState } from '../ui/EmptyState'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel } from '../ui/Panel'
-import { RadioList } from '../ui/RadioList'
-import { TextInput } from '../ui/TextInput'
+import { RadioList } from '../../../ui/web/RadioList'
+import { TextInput } from '../../../ui/web/TextInput'
 import { PersonSettingRow } from './PersonSettingRow'
 import { PersonSettingRows } from './PersonSettingRows'
 import { PresetParts } from './PresetParts'
 import { PrefValueEditor } from './PrefValueEditor'
 import { catalogAvailable, syncAvailable, useCatalog, usePutDefault, useRemoveDefault } from './settingsQueries'
 import { SyncOffNotice } from './SyncOffNotice'
-import { builtinValue, isolate, portableGroups, presetName, type SettingDesc } from './settingsModel'
+import { builtinValue, portableGroups, presetName, type SettingDesc } from './settingsModel'
 import styles from './SettingsDefaults.module.css'
 import { SourceChip } from './SourceChip'
 import { useValueText } from './useValueText'
+import { isolate } from '../../../lib/bidi'
+import { normalizeId } from '../../../lib/ids'
+import { BlockError, BlockLoading } from '../ui/BlockStates'
 
 export default function DefaultsPage() {
   const { t } = useTranslation()
@@ -102,7 +104,7 @@ function DefaultRow({ desc, current }: { desc: SettingDesc; current: DefaultValu
   const value = current ? current.v : builtin
   const title = t(desc.titleKey)
 
-  const by = current?.by ? users.data?.find((u) => u.Id?.replace(/-/g, '').toLowerCase() === current.by)?.Name : undefined
+  const by = current?.by ? users.data?.find((u) => normalizeId(u.Id) === current.by)?.Name : undefined
   const when = current ? adminWhen(current.at, now, i18n.language) : ''
   const reach = current ? t(current.everyone ? 'web_admin_settings_reach_everyone_when' : 'web_admin_settings_reach_unset_when', { p1: when }) : ''
 
@@ -127,14 +129,14 @@ function DefaultRow({ desc, current }: { desc: SettingDesc; current: DefaultValu
           <span>{title}</span>
           {current && <span className={styles.note}>{t('web_admin_settings_builtin_was', { p1: text(desc, builtin) })}</span>}
           {current && (
-            <AdminButton
+            <WebButton
               kind="text"
               className={styles.inlineAction}
               loading={remove.isPending}
               onClick={() => remove.mutate(desc.key, { onSuccess: () => notice(t('web_admin_settings_default_removed', { p1: title }), { kind: 'ok' }) })}
             >
               {t('web_admin_settings_back_builtin')}
-            </AdminButton>
+            </WebButton>
           )}
         </span>
       }
@@ -170,12 +172,12 @@ function DefaultRow({ desc, current }: { desc: SettingDesc; current: DefaultValu
               ]}
             />
             <div className={styles.whoButtons}>
-              <AdminButton kind="text" onClick={() => setPending(null)}>
+              <WebButton kind="text" onClick={() => setPending(null)}>
                 {t('cancel')}
-              </AdminButton>
-              <AdminButton kind="primary" loading={put.isPending} onClick={save}>
+              </WebButton>
+              <WebButton kind="primary" loading={put.isPending} onClick={save}>
                 {t('web_admin_settings_save_default')}
-              </AdminButton>
+              </WebButton>
             </div>
           </div>
         )
@@ -192,9 +194,9 @@ function PresetCard({ preset }: { preset: Preset }) {
       <span className={styles.presetName}>{presetName(preset, t)}</span>
       <PresetParts preset={preset} />
       <div className={styles.presetButtons}>
-        <AdminButton kind="primary" onClick={() => setPicking(true)}>
+        <WebButton kind="primary" onClick={() => setPicking(true)}>
           {t('web_admin_settings_apply_to')}
-        </AdminButton>
+        </WebButton>
       </div>
       {picking && <PickPersonDialog preset={preset} onClose={() => setPicking(false)} />}
     </div>
@@ -220,7 +222,7 @@ function PickPersonDialog({ preset, onClose }: { preset: Preset; onClose: () => 
   const pick = shown.some((p) => p.id === chosen) ? chosen : (shown[0]?.id ?? '')
   const pickName = people.find((p) => p.id === pick)?.name ?? ''
   return (
-    <AdminDialog
+    <WebDialog
       open
       onClose={onClose}
       title={t('web_admin_settings_apply_title', { p1: isolate(presetName(preset, t)) })}
@@ -228,12 +230,12 @@ function PickPersonDialog({ preset, onClose }: { preset: Preset; onClose: () => 
       marker="settings-pick-person"
       buttons={
         <>
-          <AdminButton kind="text" onClick={onClose}>
+          <WebButton kind="text" onClick={onClose}>
             {t('cancel')}
-          </AdminButton>
-          <AdminButton kind="primary" disabled={!pick} onClick={() => void go(nav.admin.userSettings(pick, { apply: preset.id }))}>
+          </WebButton>
+          <WebButton kind="primary" disabled={!pick} onClick={() => void go(nav.admin.userSettings(pick, { apply: preset.id }))}>
             {t('web_admin_settings_next')}
-          </AdminButton>
+          </WebButton>
         </>
       }
     >
@@ -251,6 +253,6 @@ function PickPersonDialog({ preset, onClose }: { preset: Preset; onClose: () => 
         </div>
         {pickName && <p className={styles.note}>{t('web_admin_settings_apply_next_note', { p1: isolate(pickName) })}</p>}
       </div>
-    </AdminDialog>
+    </WebDialog>
   )
 }

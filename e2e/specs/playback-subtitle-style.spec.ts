@@ -4,34 +4,10 @@
 // the item's user data; the style preferences the test changes are put back.
 import type { Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
-import type { Item } from '../fixtures/api'
+import { leavePlayer, playPaused, videoState } from '../fixtures/player'
 
 // Chromium builds without proprietary codecs cannot decode H.264; headless Edge can (still headless and muted).
 test.use({ channel: 'msedge' })
-
-async function playPaused(page: Page, item: Item, startMs: number) {
-  await page.goto(`/play/${item.Id}?t=${startMs}`)
-  await page.waitForFunction(
-    (from) => {
-      const v = document.querySelector('video')
-      return !!v && v.readyState >= 2 && !v.seeking && v.currentTime > from + 0.3
-    },
-    startMs / 1000,
-    { timeout: 30_000 },
-  )
-  const paused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)
-  await expect(async () => {
-    if (!(await paused())) await page.keyboard.press('k')
-    await expect.poll(paused, { timeout: 2_000 }).toBe(true)
-  }).toPass({ timeout: 15_000 })
-}
-
-/** Leaves the player and waits for the stop report, so the server ends the playback session. */
-async function leave(page: Page) {
-  const stopped = page.waitForRequest((r) => /\/Sessions\/Playing\/Stopped/.test(r.url()), { timeout: 20_000 })
-  for (let i = 0; i < 8 && new URL(page.url()).pathname.startsWith('/play'); i++) await page.keyboard.press('Escape')
-  await (await stopped).response()
-}
 
 const dialogNames = (page: Page) => page.getByRole('dialog').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
 
@@ -92,10 +68,10 @@ test('Settings > Subtitle style in the player: a sample line shows, colour and s
 
   // a slider with the arrow keys changes the size and does not seek the video
   await sheet.locator('[data-pref-id="SubFontSize"]').locator('[role="slider"], input[type="range"]').first().focus()
-  const time = await page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)
+  const time = await videoState(page).then((v) => v.currentTime)
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
   await expect.poll(async () => (await look()).size).toBeGreaterThan(before.size)
-  expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(time)
+  expect(await videoState(page).then((v) => v.currentTime)).toBe(time)
 
   // subtitles the options cannot restyle (here: drawn into the picture by the server, set through the dev hook):
   // the sheet says so, and no sample line pretends otherwise
@@ -118,5 +94,5 @@ test('Settings > Subtitle style in the player: a sample line shows, colour and s
 
   await app.setPreference('subFontColor', 0xffffff)
   await app.setPreference('subFontSize', 24)
-  await leave(page)
+  await leavePlayer(page)
 })

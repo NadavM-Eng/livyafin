@@ -1,0 +1,58 @@
+/* The sign-in, sign-up and reset forms' own parts: the bots' honeypot, the form's problem banner, its notes and its column, rows and buttons (the fields themselves are the web kit's Field, src/ui/web). */
+/* Off screen but in the form, for bots: people never see or reach it (it is also aria-hidden and out of the tab order). */
+.honeypot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* One calm alert for answers that are not about a field (limits, a full list, no connection). */
+.banner {
+  composes: t-bodyMedium from global;
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1PX solid rgb(from var(--c-error) r g b / 0.5);
+  border-radius: 4px;
+  background: rgb(from var(--c-error) r g b / 0.06);
+  color: var(--c-on-surface);
+}
+
+.bannerIcon {
+  flex: none;
+  color: var(--c-error);
+}
+
+.note {
+  composes: t-bodySmall from global;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--c-on-surface-variant);
+}
+
+/* The form's own column: 18 between its parts, as the card. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.center {
+  align-self: center;
+}

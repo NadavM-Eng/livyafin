@@ -5,13 +5,14 @@ import { queryClient } from '../../api/queryClient'
 import { useNav } from '../../app/nav'
 import { toast } from '../../app/toast'
 import { resetPrefs, usePrefsStore } from '../../stores/preferences'
-import { ConfirmDialog, TextButton } from '../../ui'
 import { clearCacheStorage } from './cacheTools'
-import { formatLogLine, getLogLines, getLogVersion, installClientLog, subscribeLog } from './clientLog'
-import { appInfo, codecSupport, deviceInfo, hdrDecodeSupport, measuredPlaybackSupport, sectionsToText, userInfo, type Section } from './debugInfo'
+import { formatLogLine, getLogLines, getLogVersion, installClientLog, subscribeLog } from '../common/clientLog'
+import { appInfo, codecSupport, deviceInfo, hdrDecodeSupport, measuredPlaybackSupport, sectionsToText, userInfo, type Section } from '../../api/debugInfo'
 import styles from './DebugPage.module.css'
 import { FullPage } from './FullPage'
-import { sendAppLogs } from './sendAppLogs'
+import { sendAppLogs } from '../common/sendAppLogs'
+import { WebButton } from '../../ui/web/WebButton'
+import { Confirm } from '../../ui/web/Confirm'
 
 /**
  * Debug page (Destination.Debug, W/ui/detail/DebugPage.kt; reachable without a session): app and device
@@ -65,9 +66,10 @@ export default function DebugPage() {
       title={t('web_debug_title')}
       actions={
         <>
-          <TextButton onClick={() => void copy()}>{t('web_copy_debug_info')}</TextButton>
-          {session && <TextButton onClick={() => void sendAppLogs()}>{t('send_app_logs')}</TextButton>}
-          <TextButton
+          <WebButton kind="text" onClick={() => void copy()}>{t('web_copy_debug_info')}</WebButton>
+          {session && <WebButton kind="text" onClick={() => void sendAppLogs()}>{t('send_app_logs')}</WebButton>}
+          <WebButton
+            kind="text"
             onClick={() =>
               void clearCacheStorage().then(() => {
                 queryClient.clear()
@@ -76,20 +78,21 @@ export default function DebugPage() {
             }
           >
             {t('web_clear_cache')}
-          </TextButton>
-          <TextButton onClick={() => setConfirmReset(true)}>{t('web_reset_preferences')}</TextButton>
+          </WebButton>
+          <WebButton kind="text" onClick={() => setConfirmReset(true)}>{t('web_reset_preferences')}</WebButton>
           {session && (
-            <TextButton
+            <WebButton
+              kind="text"
               onClick={() => {
                 leaveUser()
                 go.users()
               }}
             >
               {t('web_switch_user')}
-            </TextButton>
+            </WebButton>
           )}
           {session && (
-            <TextButton onClick={() => void signOut().then(() => go.users())}>{t('web_sign_out')}</TextButton>
+            <WebButton kind="text" onClick={() => void signOut().then(() => go.users())}>{t('web_sign_out')}</WebButton>
           )}
         </>
       }
@@ -118,7 +121,8 @@ export default function DebugPage() {
           ))}
         </div>
       </section>
-      <ConfirmDialog
+      <Confirm
+        tone="danger"
         open={confirmReset}
         title={t('web_reset_preferences')}
         body={t('web_reset_preferences_body')}

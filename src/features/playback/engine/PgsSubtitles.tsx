@@ -4,15 +4,14 @@ import workerUrl from 'libpgs/dist/libpgs.worker.js?url'
 import { useEffect, useRef } from 'react'
 import { usePrefs } from '../../../stores/preferences'
 import { observeResize } from '../../../ui'
-import { getPlaybackEngine, usePlaybackStore } from './engine'
+import { getPlaybackEngine } from './engine'
+import { usePlaybackStore } from './store'
 import styles from './SubtitleLayer.module.css'
 import { isHdrVideo, RAISED_SHIFT } from './subtitles/style'
 
 export interface PgsSubtitlesProps {
   /** the PGS stream (.sup) of the selected track */
   data: ArrayBuffer
-  /** subtitle delay in ms (positive = later) */
-  delayMs: number
   /** controls are visible: the picture keeps its size and steps up by the height of the control strip (style.ts RAISED_SHIFT) */
   raised: boolean
   /** keep the renderer alive but draw nothing (seek indicator) */
@@ -24,20 +23,15 @@ export interface PgsSubtitlesProps {
  * client. The server only extracts the track; nothing is burned into the video. Loaded lazily by SubtitleLayer.
  *
  * libpgs can follow a <video> by itself, but only on `timeupdate` (about four times a second). The renderer here
- * gets the time of every animation frame instead, which also covers seeks, speed changes and the delay setting;
+ * gets the time of every animation frame instead, which also covers seeks and speed changes;
  * it redraws only when the time crosses into another display set.
  */
-export function PgsSubtitles({ data, delayMs, raised, hidden }: PgsSubtitlesProps) {
+export function PgsSubtitles({ data, raised, hidden }: PgsSubtitlesProps) {
   const holder = useRef<HTMLDivElement>(null)
   // "Image subtitle opacity" (PlaybackPage.kt:516-517, 594-599: the alpha of the subtitle view for image cues), from
   // the style set the video uses: the HDR copy when "different for HDR" is on and the video is HDR
   const hdr = usePlaybackStore((s) => isHdrVideo(s.item?.MediaSources?.find((m) => m.Id === s.source?.Id)?.MediaStreams ?? s.source?.MediaStreams))
   const opacity = usePrefs((p) => (p.subSeparateHdr && hdr ? p.hdrSubImageOpacity : p.subImageOpacity)) / 100
-  const delay = useRef(delayMs)
-  useEffect(() => {
-    delay.current = delayMs
-  }, [delayMs])
-
   useEffect(() => {
     const el = holder.current
     if (!el) return
@@ -78,7 +72,7 @@ export function PgsSubtitles({ data, delayMs, raised, hidden }: PgsSubtitlesProp
         .then(() => renderer?.renderAtTimestamp(-1))
         .catch(() => undefined)
       const tick = () => {
-        renderer?.renderAtTimestamp(video.currentTime - delay.current / 1000)
+        renderer?.renderAtTimestamp(video.currentTime)
         raf = requestAnimationFrame(tick)
       }
       raf = requestAnimationFrame(tick)

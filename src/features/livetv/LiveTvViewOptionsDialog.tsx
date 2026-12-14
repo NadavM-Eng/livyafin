@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { setPref, usePrefs, type PreferenceKey } from '../../stores/preferences'
 import { Dialog } from '../../ui'
 import { handleListArrowKeys } from '../../ui/lib/focus'
-import { SwitchPreference } from '../settings/SwitchPreference'
+import { SwitchPreference } from '../../ui/prefs/SwitchPreference'
 import styles from './LiveTvViewOptionsDialog.module.css'
 
 /** `liveTvPreferences` (W/preferences/AppPreference.kt): order and labels of the four switches. */

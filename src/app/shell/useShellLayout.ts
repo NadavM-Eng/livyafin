@@ -1,25 +1,16 @@
-import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useLocation } from 'react-router'
 import { create } from 'zustand'
+import { prefersReducedMotion, useMediaQuery } from '../../lib/media'
 import { isPanelPath } from './pageSnapshot'
 
 /** Below this width (CSS px) there is no rail: a menu button opens the drawer as an overlay sheet. */
 export const COMPACT_MAX_WIDTH = 599.98
 const COMPACT_QUERY = `(max-width: ${COMPACT_MAX_WIDTH}px)`
 
-function subscribe(cb: () => void) {
-  const mq = window.matchMedia(COMPACT_QUERY)
-  mq.addEventListener('change', cb)
-  return () => mq.removeEventListener('change', cb)
-}
-
 /** True on phone widths (overlay-sheet drawer, top bar). */
 export function useCompactLayout(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(COMPACT_QUERY).matches,
-    () => false,
-  )
+  return useMediaQuery(COMPACT_QUERY)
 }
 
 /**
@@ -101,7 +92,7 @@ export function usePageFade(ref: RefObject<HTMLElement | null>, enabled = true) 
     if (prev === pathname) return
     // Leaving the Settings panel for another page (License information): the panel is gone in one frame, so that page just appears too
     if (prev && isPanelPath(prev)) return
-    if (typeof el.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (typeof el.animate !== 'function' || prefersReducedMotion()) return
     el.animate([{ opacity: FADE_FROM }, { opacity: 1 }], { duration: FADE_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' })
   }, [pathname, ref, enabled])
 }

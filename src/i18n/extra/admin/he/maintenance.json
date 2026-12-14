@@ -136,7 +136,6 @@
   "web_admin_maint_show_all_one": "הצגת הקובץ",
   "web_admin_maint_show_all_two": "הצגת שני הקבצים",
   "web_admin_maint_show_all_other": "הצגת כל ה־{{count}}",
-  "web_admin_maint_show_fewer": "הצגת פחות",
   "web_admin_maint_slow": "תגובות איטיות",
   "web_admin_maint_slow_warn": "אזהרה כשהשרת מגיב לאט",
   "web_admin_maint_slow_than": "סף איטיות",

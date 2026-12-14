@@ -1,17 +1,17 @@
 /* The display menu: the admin drop-down's pop-up look (surface + 3dp, purple hairline, 4px corners), a small heading and checkable rows with a short help line. */
 .menu {
-  composes: menu from '../ui/Select.module.css';
+  composes: menu from '../../../ui/web/Select.module.css';
   min-inline-size: 260px;
 }
 
 .heading {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   padding: 4px 14px 6px;
   color: var(--c-on-surface-variant);
 }
 
 .item {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -52,12 +52,10 @@
 }
 
 .text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  composes: w-column from global;
 }
 
 .help {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   color: var(--c-on-surface-variant);
 }

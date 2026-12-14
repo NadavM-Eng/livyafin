@@ -64,6 +64,14 @@ if (typeof document !== 'undefined') {
  */
 export const isFocusReturn = (e: { target: EventTarget | null; relatedTarget: EventTarget | null }) => e.relatedTarget == null && e.target != null && e.target === leftToNothing?.deref()
 
+/** A wrapper's events for an item that takes the header: keyboard focus at once (not a focus return), mouse hover after the delay. */
+export const hoverIntentProps = <K>(hover: HoverIntent<K>, key: K, fire: (() => void) | undefined) =>
+  fire && {
+    onFocus: (e: { target: EventTarget | null; relatedTarget: EventTarget | null }) => !isFocusReturn(e) && fire(),
+    onPointerEnter: (e: { pointerType: string }) => isHoverPointer(e) && hover.over(key, fire),
+    onPointerLeave: hover.leave,
+  }
+
 /** A hover-intent tracker for one component; pending callbacks are dropped on unmount. */
 export function useHoverIntent<K>(delayMs = HOVER_INTENT_MS): HoverIntent<K> {
   const intent = useMemo(() => createHoverIntent<K>(delayMs), [delayMs])

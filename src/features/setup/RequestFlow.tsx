@@ -7,16 +7,17 @@ import { signupApi } from '../../api/signup'
 import type { SavedServer } from '../../api/session'
 import { nav } from '../../app/nav'
 import { toast } from '../../app/toast'
-import { Button, CircularProgress, ErrorMessage } from '../../ui'
-import { CalButton } from '../calendar/CalButton'
+import { isolate } from '../../lib/bidi'
+import { CircularProgress, ErrorMessage } from '../../ui'
+import { WebButton } from '../../ui/web/WebButton'
 import { ChoosePassword } from './ChoosePassword'
-import f from './formFields.module.css'
+import f from '../../ui/inputs/formFields.module.css'
 import styles from './RequestFlow.module.css'
 import { SetupCard } from './SetupCard'
-import { SignInIcon } from './SignInIcon'
 import { clearStoredRequest, storeRequest, type StoredRequest } from './signupStore'
 import { sentAgo, viewOf } from './signupView'
 import { SIGNUP_STATUS_KEY, useRequestStatus } from './useSignupQueries'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type RequestFlowProps = {
   server: SavedServer
@@ -25,8 +26,6 @@ export type RequestFlowProps = {
   /** The stored request was cleared: the page shows the form (or "closed") again. */
   onCleared: () => void
 }
-
-const isolate = (s: string) => `⁨${s}⁩`
 
 export function RequestFlow({ server, stored, serverName, onCleared }: RequestFlowProps) {
   const { t, i18n } = useTranslation()
@@ -57,9 +56,9 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
     onCleared()
   }
   const back = (
-    <CalButton variant="link" className={f.center} onClick={() => void navigate(nav.users())}>
+    <WebButton kind="text" className={f.center} onClick={() => void navigate(nav.users())}>
       {t('web_signup_back')}
-    </CalButton>
+    </WebButton>
   )
 
   if (status.isPending) {
@@ -74,7 +73,7 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
       return (
         <div className={styles.error}>
           <ErrorMessage title={t('web_error_title')} message={t('web_signup_err_network')} />
-          <Button onClick={refresh}>{t('retry')}</Button>
+          <WebButton kind="default" onClick={refresh}>{t('retry')}</WebButton>
         </div>
       )
     }
@@ -94,13 +93,14 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
           data-signup-view="waiting"
         >
           <div className={styles.waitingRow} role="status">
-            <SignInIcon name={reset ? 'key' : 'bell'} size={18} className={styles.bell} />
+            <LineIcon name={reset ? 'key' : 'bell'} size={18} className={styles.bell} />
             <b className={styles.waitingText}>{reset ? t('web_reset_waiting') : t('web_signup_waiting')}</b>
             {stored.sentAt != null && <span className={styles.ago}>{t('web_signup_sent_ago', { when: sentAgo(stored.sentAt, status.dataUpdatedAt, i18n.language) })}</span>}
           </div>
           <div className={f.row}>
-            <CalButton onClick={() => void navigate(nav.users())}>{t('web_signup_back')}</CalButton>
-            <CalButton
+            <WebButton kind="outline" onClick={() => void navigate(nav.users())}>{t('web_signup_back')}</WebButton>
+            <WebButton
+              kind="outline"
               className={styles.withdraw}
               disabled={busy}
               onClick={() => {
@@ -120,7 +120,7 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
               data-signup-withdraw
             >
               {reset ? t('web_reset_cancel') : t('web_signup_withdraw')}
-            </CalButton>
+            </WebButton>
           </div>
         </SetupCard>
       )
@@ -147,8 +147,8 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
               <span>{t('web_link_expired_sent')}</span>
             </div>
           ) : (
-            <CalButton
-              variant="filled"
+            <WebButton
+              kind="primary"
               size={48}
               fullWidth
               disabled={busy}
@@ -165,7 +165,7 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
               data-signup-ask-link
             >
               {t('web_link_expired_ask')}
-            </CalButton>
+            </WebButton>
           )}
           {back}
         </SetupCard>
@@ -179,7 +179,8 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
           body={reset ? t('web_reset_rejected_body', { server: isolate(serverName) }) : t('web_signup_rejected_body', { server: isolate(serverName) })}
           data-signup-view="rejected"
         >
-          <CalButton
+          <WebButton
+            kind="outline"
             className={styles.start}
             onClick={() => {
               clear()
@@ -188,20 +189,20 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
             data-signup-ok
           >
             {t('web_signup_ok')}
-          </CalButton>
+          </WebButton>
           {/* "Back to sign in" under the main button on every full card (designer, flow test G09), at the start edge
               like the OK it follows; the card stays */}
-          <CalButton variant="link" className={styles.start} onClick={() => void navigate(nav.users())}>
+          <WebButton kind="text" className={styles.start} onClick={() => void navigate(nav.users())}>
             {t('web_signup_back')}
-          </CalButton>
+          </WebButton>
         </SetupCard>
       )
     case 'no-answer':
       return (
         <SetupCard icon="clock" tone="muted" title={t('web_signup_no_answer_title')} body={t('web_signup_no_answer_body')} data-signup-view="no-answer">
           <div className={f.actions}>
-            <CalButton
-              variant="filled"
+            <WebButton
+              kind="primary"
               size={48}
               fullWidth
               onClick={() => {
@@ -212,7 +213,7 @@ export function RequestFlow({ server, stored, serverName, onCleared }: RequestFl
               data-signup-ask-again
             >
               {t('web_signup_ask_again')}
-            </CalButton>
+            </WebButton>
             {back}
           </div>
         </SetupCard>

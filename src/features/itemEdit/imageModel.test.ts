@@ -1,6 +1,6 @@
 // Tests of the picture helpers: kinds offered per title, grouping and moving.
 import { describe, expect, it } from 'vitest'
-import { imageTypesFor, imagesOfType, keepsOrder, movedIndex, sizeLabel } from './imageModel'
+import { imageTypesFor, imagesOfType, keepsOrder, movedIndex } from './imageModel'
 
 describe('image model', () => {
   it('offers a kind per title and adds kinds already present', () => {
@@ -18,10 +18,5 @@ describe('image model', () => {
     expect(movedIndex(0, -1, 3)).toBeNull()
     expect(movedIndex(0, 1, 3)).toBe(1)
     expect(movedIndex(2, 1, 3)).toBeNull()
-  })
-  it('writes sizes', () => {
-    expect(sizeLabel(2048)).toBe('2 KB')
-    expect(sizeLabel(3 * 1024 * 1024)).toBe('3.0 MB')
-    expect(sizeLabel(0)).toBe('')
   })
 })

@@ -1,7 +1,8 @@
 import type { DeviceProfile } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
 import spec from '../../../../docs/spec/preferences.json'
-import { PREFERENCE_DEFAULTS, PREFERENCE_META } from '../../../stores/preferences'
+import { PREFERENCE_DEFAULTS } from '../../../stores/preferences'
+import { PREFERENCE_META } from '../../../stores/preferencesMeta.gen'
 import { buildMediaReport, EXPERIMENTAL_PREFS, PLAYBACK_PREFS } from './mediaReport'
 
 describe('media info report', () => {

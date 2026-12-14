@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -9,7 +8,7 @@ import { serve } from '@hono/node-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from './app.ts'
 import { loadConfig, type ServerConfig } from './config.ts'
-import { buildUpstreamUrl, resolveUpstreamPath, rewriteLocation, rewriteSetCookie } from './seerrProxy.ts'
+import { buildUpstreamUrl, checkedPicturePath, resolveUpstreamPath, rewriteLocation } from './seerrProxy.ts'
 import { PLUGIN_HOST_CSP } from './security.ts'
 
 interface Seen {
@@ -48,7 +47,7 @@ beforeAll(async () => {
     const bodyBytes = await drain(req)
     last = { method: req.method, url: req.url, headers: req.headers, bodyBytes }
     const u = req.url ?? ''
-    if (u.startsWith('/api/v1/auth/local')) {
+    if (u.startsWith('/imageproxy/headers')) {
       res.writeHead(200, {
         'content-type': 'application/json',
         'set-cookie': ['connect.sid=abc123; Path=/; Domain=seerr.internal; HttpOnly; Secure; SameSite=None; Max-Age=60', 'locale=en; Path=/api'],
@@ -59,17 +58,17 @@ beforeAll(async () => {
         'content-security-policy': 'script-src *',
       })
       res.end('{"ok":true}')
-    } else if (u.startsWith('/api/v1/redirect')) {
-      res.writeHead(302, { location: `${upstreamUrl}/api/v1/landed?x=1` })
+    } else if (u.startsWith('/imageproxy/redirect')) {
+      res.writeHead(302, { location: `${upstreamUrl}/imageproxy/landed?x=1` })
       res.end()
-    } else if (u.startsWith('/api/v1/slowbody')) {
+    } else if (u.startsWith('/imageproxy/slowbody')) {
       res.writeHead(200, { 'content-type': 'text/plain' })
       res.write('a')
       setTimeout(() => res.end('b'), 1600)
-    } else if (u.startsWith('/api/v1/hang')) {
+    } else if (u.startsWith('/imageproxy/hang')) {
       const t = setTimeout(() => res.end('late'), 5000)
       hang.add(() => clearTimeout(t))
-    } else if (u.startsWith('/imageproxy/')) {
+    } else if (u.startsWith('/imageproxy/tmdb/')) {
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': '3' })
       res.end(Buffer.from([1, 2, 3]))
     } else {
@@ -101,7 +100,6 @@ beforeAll(async () => {
     DIST_DIR: dist,
     JELLYFIN_URL: 'https://jf.example.com/',
     SEERR_URL: `${upstreamUrl}/`,
-    MAX_BODY_MB: '1',
     SEERR_TIMEOUT_SECONDS: '1',
   })
   app = await startApp(cfg)
@@ -204,91 +202,120 @@ describe('config from dist', () => {
     writeFileSync(join(d, 'config.json'), '{"serverUrl":"http://from-dist.example"}')
     expect(loadConfig({ DIST_DIR: d }).jellyfinUrl).toBe('http://from-dist.example')
   })
+
+  it('refuses a DATA_DIR that is dist or inside it (its files would be served); a folder beside it is fine', () => {
+    const d = mkdtempSync(join(tmpdir(), 'ww-dist3-'))
+    for (const inside of [d, join(d, 'data'), join(d, '..cache'), join(d, 'a', 'b')]) {
+      expect(() => loadConfig({ DIST_DIR: d, DATA_DIR: inside }), inside).toThrow(/outside the dist folder/)
+    }
+    // Windows paths compare without case
+    if (process.platform === 'win32') expect(() => loadConfig({ DIST_DIR: d, DATA_DIR: join(d.toUpperCase(), 'data') })).toThrow(/outside the dist folder/)
+    expect(loadConfig({ DIST_DIR: d, DATA_DIR: `${d}-data` }).dataDir).toBe(`${d}-data`)
+    expect(loadConfig({ DIST_DIR: d, DATA_DIR: join(d, '..', 'data') }).dataDir).toBe(join(d, '..', 'data'))
+  })
+
+  it('names the feature and its file when DATA_DIR is missing, and wants it absolute', () => {
+    const d = mkdtempSync(join(tmpdir(), 'ww-dist4-'))
+    const on = { DIST_DIR: d, JELLYFIN_URL: 'http://jf.example', SETTINGS_DEFAULTS_ENABLED: '1' }
+    expect(() => loadConfig(on)).toThrow('SETTINGS_DEFAULTS_ENABLED needs DATA_DIR (a folder for settings.json, outside dist/)')
+    expect(() => loadConfig({ ...on, DATA_DIR: 'relative-data' })).toThrow('DATA_DIR must be an absolute path')
+  })
 })
 
-describe('seerr proxy', () => {
-  it('forwards only the connect.sid cookie and drops auth headers', async () => {
-    await fetch(`${base}/seerr-proxy/api/v1/x`, {
+describe('seerr proxy: pictures only', () => {
+  it('forwards no cookie and no auth headers', async () => {
+    await fetch(`${base}/seerr-proxy/imageproxy/tmdb/x.jpg`, {
       headers: { cookie: 'a=1; connect.sid=s1; b=2', authorization: 'Bearer z', 'x-emby-token': 't' },
     })
-    expect(last.headers.cookie).toBe('connect.sid=s1')
+    expect(last.headers.cookie).toBeUndefined()
     expect(last.headers.authorization).toBeUndefined()
     expect(last.headers['x-emby-token']).toBeUndefined()
   })
 
   it('does not cut a streaming body off at the header timeout', async () => {
-    const r = await fetch(`${base}/seerr-proxy/api/v1/slowbody`)
+    const r = await fetch(`${base}/seerr-proxy/imageproxy/slowbody`)
     expect(r.status).toBe(200)
     expect(await r.text()).toBe('ab')
   })
 
-  it('rewrites cookies, strips hop-by-hop and upstream CORS/CSP headers', async () => {
-    const r = await fetch(`${base}/seerr-proxy/api/v1/auth/local`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: 'connect.sid=old', origin: base },
-      body: '{"email":"a"}',
-    })
+  it('passes no Set-Cookie, strips hop-by-hop and upstream CORS/CSP headers', async () => {
+    const r = await fetch(`${base}/seerr-proxy/imageproxy/headers`, { headers: { cookie: 'other=1', origin: base } })
     expect(r.status).toBe(200)
-    const cookies = r.headers.getSetCookie()
-    expect(cookies[0]).toBe('connect.sid=abc123; Path=/seerr-proxy; HttpOnly; Max-Age=60; SameSite=Lax')
-    expect(cookies[1]).toBe('locale=en; Path=/seerr-proxy; SameSite=Lax')
+    expect(r.headers.getSetCookie()).toEqual([])
     expect(r.headers.get('x-secret')).toBeNull()
     expect(r.headers.get('access-control-allow-origin')).toBeNull()
     expect(r.headers.get('content-security-policy')).toContain('sandbox')
-    expect(last.headers.cookie).toBe('connect.sid=old')
+    expect(last.headers.cookie).toBeUndefined()
+    expect(last.headers.origin).toBeUndefined()
     expect(last.headers.host).toBe(upstreamUrl.replace('http://', ''))
-    expect(last.headers.origin).toBe(upstreamUrl)
     expect(last.headers['x-forwarded-proto']).toBe('http')
     expect(last.headers['x-forwarded-host']).toBe(base.replace('http://', ''))
     expect(last.headers['x-forwarded-for']).toContain('127.0.0.1')
-    expect(last.bodyBytes).toBe(13)
   })
-  it('adds Secure to cookies when the request came in over https', async () => {
-    const r = await fetch(`${base}/seerr-proxy/api/v1/auth/local`, { method: 'POST', headers: { 'x-forwarded-proto': 'https' } })
-    expect(r.headers.getSetCookie()[0]).toContain('; Secure')
+  it('expires the old Seerr session cookie the first time it comes back, and sends it on to nobody', async () => {
+    const r = await fetch(`${base}/seerr-proxy/imageproxy/headers`, { headers: { cookie: 'a=1; connect.sid=old' } })
+    expect(r.headers.getSetCookie()).toEqual(['connect.sid=; Path=/seerr-proxy; Max-Age=0; HttpOnly; SameSite=Lax'])
+    expect(last.headers.cookie).toBeUndefined()
+    const s = await fetch(`${base}/seerr-proxy/imageproxy/tmdb/x.jpg`, { headers: { cookie: 'connect.sid=old', 'x-forwarded-proto': 'https' } })
+    expect(s.headers.getSetCookie()[0]).toContain('; Secure')
+  })
+  it('expires it on a refusal too: an old tab asks Seerr’s API before any picture (review 21, S1)', async () => {
+    const expired = 'connect.sid=; Path=/seerr-proxy; Max-Age=0; HttpOnly; SameSite=Lax'
+    const api = await fetch(`${base}/seerr-proxy/api/v1/auth/me`, { headers: { cookie: 'connect.sid=old' } })
+    expect(api.status).toBe(404)
+    expect(api.headers.getSetCookie()).toEqual([expired])
+    const post = await fetch(`${base}/seerr-proxy/api/v1/request`, { method: 'POST', headers: { cookie: 'connect.sid=old' }, body: 'x' })
+    expect(post.status).toBe(405)
+    expect(post.headers.getSetCookie()).toEqual([expired])
+    // and only when the browser still has it
+    expect((await fetch(`${base}/seerr-proxy/api/v1/auth/me`)).headers.getSetCookie()).toEqual([])
   })
   it('does not trust forwarded headers from the client for XFF when TRUST_PROXY is off', async () => {
     const s = await startApp(loadConfig({ DIST_DIR: dist, SEERR_URL: upstreamUrl, TRUST_PROXY: 'false' }))
     const b = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
-    await fetch(`${b}/seerr-proxy/api/v1/status`, { headers: { 'x-forwarded-for': '6.6.6.6', 'x-forwarded-proto': 'https' } })
+    await fetch(`${b}/seerr-proxy/avatarproxy/x`, { headers: { 'x-forwarded-for': '6.6.6.6', 'x-forwarded-proto': 'https' } })
     expect(last.headers['x-forwarded-for']).toBe('127.0.0.1')
     expect(last.headers['x-forwarded-proto']).toBe('http')
     s.close()
   })
-  it('passes query strings and binary bodies through', async () => {
-    const r = await fetch(`${base}/seerr-proxy/api/v1/search?query=a%20b&page=2`)
-    expect(((await r.json()) as { path: string }).path).toBe('/api/v1/search?query=a%20b&page=2')
+  it('passes query strings and pictures through', async () => {
+    const r = await fetch(`${base}/seerr-proxy/avatarproxy/7?size=a%20b&page=2`)
+    expect(((await r.json()) as { path: string }).path).toBe('/avatarproxy/7?size=a%20b&page=2')
     const img = await fetch(`${base}/seerr-proxy/imageproxy/tmdb/t/p/w500/x.jpg`)
     expect(new Uint8Array(await img.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
     expect(img.headers.get('content-type')).toBe('image/jpeg')
   })
   it('rewrites redirects so the upstream origin never leaks', async () => {
-    const r = await fetch(`${base}/seerr-proxy/api/v1/redirect`, { redirect: 'manual' })
+    const r = await fetch(`${base}/seerr-proxy/imageproxy/redirect`, { redirect: 'manual' })
     expect(r.status).toBe(302)
-    expect(r.headers.get('location')).toBe('/seerr-proxy/api/v1/landed?x=1')
+    expect(r.headers.get('location')).toBe('/seerr-proxy/imageproxy/landed?x=1')
   })
-  it('only reaches the allowed Seerr paths; traversal attempts never reach upstream', async () => {
+  it('never reaches Seerr’s API (its own sign-in least of all), its web UI, or a traversal', async () => {
     last = { headers: {}, bodyBytes: 0 }
-    for (const p of ['/seerr-proxy/login', '/seerr-proxy/api/v1/../../etc', '/seerr-proxy/api/v1/%2e%2e/secret', '/seerr-proxy/api/v1/..%2fsecret', '/seerr-proxy/api/v1/a%5cb', '/seerr-proxy//evil.example/api/v1/x', '/seerr-proxy/%00']) {
+    for (const p of ['/seerr-proxy/api/v1/auth/jellyfin', '/seerr-proxy/api/v1/auth/me', '/seerr-proxy/api/v1/status', '/seerr-proxy/login', '/seerr-proxy/imageproxy/../api/v1/status', '/seerr-proxy/imageproxy/%2e%2e/secret', '/seerr-proxy/imageproxy/..%2fsecret', '/seerr-proxy/imageproxy/a%5cb', '/seerr-proxy//evil.example/imageproxy/x', '/seerr-proxy/%00']) {
       const r = await fetch(`${base}${p}`)
       expect(r.status, p).not.toBe(200)
       expect(r.headers.get('content-type') ?? '', p).not.toContain('text/html')
     }
     expect(last.url).toBeUndefined()
   })
-  it('limits methods and rejects cross-origin state changes', async () => {
-    expect((await fetch(`${base}/seerr-proxy/api/v1/x`, { method: 'TRACE' as string }).catch(() => ({ status: 405 }))).status).toBe(405)
-    const r = await fetch(`${base}/seerr-proxy/api/v1/auth/local`, { method: 'POST', headers: { origin: 'https://evil.example' }, body: 'x' })
-    expect(r.status).toBe(403)
+  it('answers GET and HEAD only: no body ever goes to Seerr', async () => {
+    last = { headers: {}, bodyBytes: 0 }
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+      const r = await fetch(`${base}/seerr-proxy/imageproxy/tmdb/x.jpg`, { method, body: 'x' })
+      expect(r.status, method).toBe(405)
+    }
+    expect((await fetch(`${base}/seerr-proxy/imageproxy/tmdb/x.jpg`, { method: 'HEAD' })).status).toBe(200)
+    expect(last.method).toBe('HEAD')
   })
   it('times out a hanging upstream with 504', async () => {
-    const r = await fetch(`${base}/seerr-proxy/api/v1/hang`)
+    const r = await fetch(`${base}/seerr-proxy/imageproxy/hang`)
     expect(r.status).toBe(504)
   })
   it('answers 502 when the upstream is down, without naming it', async () => {
     const s = await startApp(loadConfig({ DIST_DIR: dist, SEERR_URL: 'http://127.0.0.1:1' }))
     const b = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
-    const r = await fetch(`${b}/seerr-proxy/api/v1/status`)
+    const r = await fetch(`${b}/seerr-proxy/imageproxy/tmdb/x.jpg`)
     expect(r.status).toBe(502)
     expect(await r.text()).not.toContain('127.0.0.1')
     s.close()
@@ -296,7 +323,7 @@ describe('seerr proxy', () => {
   it('is a 404 JSON (not the SPA) when Seerr is not configured, and config omits the path', async () => {
     const s = await startApp(loadConfig({ DIST_DIR: dist }))
     const b = `http://127.0.0.1:${(s.address() as AddressInfo).port}`
-    const r = await fetch(`${b}/seerr-proxy/api/v1/status`)
+    const r = await fetch(`${b}/seerr-proxy/imageproxy/tmdb/x.jpg`)
     expect(r.status).toBe(404)
     expect(r.headers.get('content-type')).toContain('json')
     expect(((await (await fetch(`${b}/config.json`)).json()) as { seerrProxyPath?: string }).seerrProxyPath).toBeUndefined()
@@ -304,36 +331,29 @@ describe('seerr proxy', () => {
     expect((await fetch(`${b}/`)).headers.get('content-security-policy')).toContain('connect-src \'self\' blob: data: http: https:')
     s.close()
   })
-  // Last: the server closes the connection after answering 413 without reading the body.
-  it('rejects oversized bodies, declared or streamed', async () => {
-    const big = new Uint8Array(2 * 1024 * 1024)
-    const r = await fetch(`${base}/seerr-proxy/api/v1/request`, { method: 'POST', body: big })
-    expect(r.status).toBe(413)
-    const stream = new ReadableStream({
-      start(c) {
-        for (let i = 0; i < 3; i++) c.enqueue(new Uint8Array(700 * 1024))
-        c.close()
-      },
-    })
-    const r2 = await fetch(`${base}/seerr-proxy/api/v1/request`, { method: 'POST', body: stream, duplex: 'half' } as RequestInit)
-    expect(r2.status).toBe(413)
-    const ok = await fetch(`${base}/seerr-proxy/api/v1/request`, { method: 'POST', body: new Uint8Array(900 * 1024) })
-    expect(((await ok.json()) as { bodyBytes: number }).bodyBytes).toBe(900 * 1024)
-  })
 })
 
 describe('proxy helpers', () => {
   it('resolveUpstreamPath', () => {
-    expect(resolveUpstreamPath('/seerr-proxy/api/v1/auth/me')).toBe('/api/v1/auth/me')
+    expect(resolveUpstreamPath('/seerr-proxy/imageproxy/tmdb/a.jpg')).toBe('/imageproxy/tmdb/a.jpg')
+    expect(resolveUpstreamPath('/seerr-proxy/avatarproxy/7')).toBe('/avatarproxy/7')
+    expect(resolveUpstreamPath('/seerr-proxy/api/v1/auth/me')).toBeNull()
     expect(resolveUpstreamPath('/seerr-proxy')).toBeNull()
-    expect(resolveUpstreamPath('/seerr-proxyx/api/v1/a')).toBeNull()
+    expect(resolveUpstreamPath('/seerr-proxyx/imageproxy/a')).toBeNull()
+  })
+  it('checkedPicturePath gives the dev proxy the path production forwards, or null (review 21, S2)', () => {
+    expect(checkedPicturePath('/seerr-proxy/imageproxy/tmdb/a.jpg?w=1')).toBe('/imageproxy/tmdb/a.jpg?w=1')
+    // the normalized path, not the raw one
+    expect(checkedPicturePath('/seerr-proxy/./avatarproxy/7')).toBe('/avatarproxy/7')
+    for (const raw of ['/seerr-proxy/api/v1/auth/me', '/seerr-proxy/imageproxy/../api/v1/status', '/seerr-proxy/imageproxy/%2e%2e/api/v1/status', '//evil.example/imageproxy/x', '/seerr-proxy/login']) {
+      expect(checkedPicturePath(raw), raw).toBeNull()
+    }
   })
   it('buildUpstreamUrl keeps the base path and refuses to leave it', () => {
-    expect(buildUpstreamUrl('http://s:5055/seerr', '/api/v1/a', '?q=1')?.href).toBe('http://s:5055/seerr/api/v1/a?q=1')
+    expect(buildUpstreamUrl('http://s:5055/seerr', '/imageproxy/a', '?q=1')?.href).toBe('http://s:5055/seerr/imageproxy/a?q=1')
     expect(buildUpstreamUrl('http://s:5055', '/@evil.com/x', '')?.origin).toBe('http://s:5055')
   })
-  it('rewriteSetCookie / rewriteLocation', () => {
-    expect(rewriteSetCookie('a=b; Path=/x; Secure; SameSite=Strict; Partitioned', false)).toBe('a=b; Path=/seerr-proxy; SameSite=Lax')
+  it('rewriteLocation', () => {
     const up = new URL('http://s:5055/seerr/api/v1/x')
     expect(rewriteLocation('/seerr/login', up, 'http://s:5055/seerr')).toBe('/seerr-proxy/login')
     expect(rewriteLocation('https://other.example/x', up, 'http://s:5055/seerr')).toBe('https://other.example/x')

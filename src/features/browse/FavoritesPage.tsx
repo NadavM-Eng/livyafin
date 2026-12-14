@@ -6,20 +6,21 @@ import { useApi, useSession } from '../../api/session'
 import { usePrefs } from '../../stores/preferences'
 import { clearBackdrop } from '../../app/backdrop'
 import { ErrorMessage, LoadingPage } from '../../ui'
-import { itemQueryMeta } from '../common/itemCache'
+import { itemQueryMeta } from '../../api/itemCache'
 import { typeNameKey } from '../common/itemKinds'
 import { useLibraries } from '../common/libraries'
 import { useTranslate } from '../common/useTranslate'
-import { LibraryGrid } from './components/LibraryGrid'
-import { FullHeightPage, TabbedPage } from './components/TabbedPage'
+import { LibraryGrid } from '../common/library/LibraryGrid'
+import { FullHeightPage, TabbedPage } from '../common/library/TabbedPage'
+import { useTabsCollapse } from '../common/library/useTabsCollapse'
 import { FAVORITES_PAGE_SIZE, favoritesSource } from './data/favoritesSource'
-import { useTabState } from './data/useTabState'
-import { staleBefore, useVisitStart } from './data/visit'
-import { FAVORITES_ID, loadDisplayInfo, loadRememberedTab } from './model/displayInfo'
+import { useTabState } from '../../api/library/useTabState'
+import { staleBefore, useVisitStart } from '../../api/library/visit'
+import { FAVORITES_ID, loadDisplayInfo, loadRememberedTab } from '../../lib/library/displayInfo'
 import { FAVORITE_OPTIONS, favoritesDisplayId, favoriteTypes, initialFavoriteTab, type FavoriteTabResult } from './model/favorites'
-import { FAVORITES_FILTER_OPTIONS, mergeFilter, type GetItemsFilter } from './model/filter'
-import { DEFAULT_SORT, sortOptionsForKind } from './model/sort'
-import { defaultViewOptionsForKind } from './model/viewOptions'
+import { FAVORITES_FILTER_OPTIONS, mergeFilter, type GetItemsFilter } from '../../lib/library/filter'
+import { DEFAULT_SORT, sortOptionsForKind } from '../../lib/library/sort'
+import { defaultViewOptionsForKind } from '../../lib/library/viewOptions'
 import styles from './FavoritesPage.module.css'
 
 const FAVORITE_FILTER: GetItemsFilter = Object.freeze({ favorite: true })
@@ -73,11 +74,7 @@ export default function FavoritesPage() {
   // Tabs that appeared stay for this visit (a filter with no result or the last un-favorite keeps the tab).
   const [seen, setSeen] = useState<ReadonlySet<BaseItemKind>>(() => new Set())
   const showable = results.filter((r) => r.status === 'items' || r.status === 'error').map((r) => r.kind)
-  useEffect(() => {
-    setSeen((cur) => (showable.every((k) => cur.has(k)) ? cur : new Set([...cur, ...showable])))
-    // showable is derived from the probe results
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showable.join(',')])
+  if (!showable.every((k) => seen.has(k))) setSeen(new Set([...seen, ...showable]))
   const tabKinds = FAVORITE_OPTIONS.filter((k) => seen.has(k) || showable.includes(k))
 
   // Preferred tab: the URL's (Back / reload), else the remembered one (preference), else the first type.
@@ -101,9 +98,7 @@ export default function FavoritesPage() {
     fallback: initial === null ? null : initial !== 'none' ? initial : (tabKinds[0] ?? null),
   })
 
-  const [scrolled, setScrolled] = useState(false)
-  const onScrolled = useCallback((s: boolean) => setScrolled(s), [])
-  useEffect(() => setScrolled(false), [tab])
+  const { showTabs, onScrolled } = useTabsCollapse(tab)
   const source = useMemo(() => (tab ? favoritesSource(api, userId, tab as BaseItemKind) : null), [api, userId, tab])
 
   if (libraries.isError) {
@@ -132,7 +127,7 @@ export default function FavoritesPage() {
 
   const kind = tab as BaseItemKind | null
   return (
-    <TabbedPage tabs={tabKinds.map((k) => ({ key: k, label: t(typeNameKey(k)) }))} selected={tab} onSelect={setTab} showTabs={!scrolled}>
+    <TabbedPage tabs={tabKinds.map((k) => ({ key: k, label: t(typeNameKey(k)) }))} selected={tab} onSelect={setTab} showTabs={showTabs}>
       {kind && source && (
         <LibraryGrid
           key={kind}

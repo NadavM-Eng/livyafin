@@ -32,6 +32,12 @@
   min-width: 0;
 }
 
+/* the search box up to 640 wide (the kit's admin box stops at 220); two classes, so it wins whatever order the sheets load in */
+.searchRow > .search {
+  flex: 0 1 640px;
+  max-width: 100%;
+}
+
 .quota {
   composes: t-bodySmall from global;
   margin: 0;

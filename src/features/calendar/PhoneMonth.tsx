@@ -1,14 +1,15 @@
 // The phone month: a compact grid (number over up to three type marks, a hollow fourth for "more") and the chosen day's releases under it.
 import clsx from 'clsx'
-import cal from './calendar.module.css'
-import { dayKey, fromDayKey, type Weekday } from './calendarDates'
+import cal from '../../ui/webLook/webLook.module.css'
+import { fromDayKey, type Weekday } from './calendarDates'
 import { formatDayNumber, weekdayNames } from './calendarFormat'
 import { useCalendarUi } from './calendarUiContext'
 import { PhoneDayHeading } from './PhoneDayHeading'
 import styles from './PhoneMonth.module.css'
-import { PhoneRow } from './PhoneRow'
+import { CalendarRow } from './CalendarRow'
 import { TypeMark } from './TypeMark'
 import type { CalendarDay } from './types'
+import { dayKey } from '../../lib/localDay'
 
 export type PhoneMonthProps = {
   days: readonly CalendarDay[]
@@ -57,7 +58,7 @@ export function PhoneMonth({ days, month, weekStart, selected, onSelect }: Phone
         })}
       </div>
       <PhoneDayHeading day={selected} />
-      <div className={styles.rows}>{chosen?.entries.map((e) => <PhoneRow key={e.key} entry={e} />)}</div>
+      <div className={styles.rows}>{chosen?.entries.map((e) => <CalendarRow key={e.key} entry={e} look="phone" />)}</div>
     </div>
   )
 }

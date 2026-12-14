@@ -1,4 +1,4 @@
-// Who is asking: takes only the token from the app's Jellyfin Authorization header and asks Jellyfin's /Users/Me whether it belongs to an administrator (a yes is cached for 60 s).
+// Who is asking: only the token from the app's Jellyfin Authorization header goes to Jellyfin (/Users/Me, or one user), working answers are kept a minute under a SHA-256 of the token; and the administrator check built on that.
 import { createHash } from 'node:crypto'
 
 export type AdminCheckResult = { ok: true; userId: string } | { ok: false; reason: 'unauthorized' | 'forbidden' | 'unavailable' }
@@ -35,48 +35,103 @@ function normalizeId(id: unknown): string | null {
   return /^[0-9a-f]{32}$/.test(hex) ? hex : null
 }
 
+/** The fields of Jellyfin's UserDto our checks read. */
+export interface JellyfinUserDto {
+  Id?: unknown
+  Name?: unknown
+  HasPassword?: unknown
+  Policy?: { IsAdministrator?: unknown; IsDisabled?: unknown; EnableUserPreferenceAccess?: unknown } | null
+}
+
+/**
+ * Jellyfin's answer about one user. `id` is its Id in the 32-character form, null when it has none. A refusal is the
+ * HTTP status, `no_answer` (none, or not in time) or `not_json` (a 2xx that is not a user).
+ */
+export type JellyfinUserRead = { ok: true; user: JellyfinUserDto; id: string | null } | { ok: false; status: number | 'no_answer' | 'not_json' }
+
+/**
+ * GET /Users/{who} (`Me`, or a user id in its 32-character form) with only the token, 10 s at most, never following a
+ * redirect; any other `who` is refused with 400 without asking Jellyfin. Shared by the administrator check, the user
+ * check (qcPopup/userCheck.ts) and the Seerr access grant (seerrAccess/grantAccess.ts). It checks nothing about the
+ * account: every caller must refuse or flag a disabled one (`Policy.IsDisabled`) and compare the id it got back.
+ */
+export async function readJellyfinUser(
+  base: string,
+  token: string,
+  who: string,
+  o: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+): Promise<JellyfinUserRead> {
+  // security review 20, S1: nothing but these two forms ever reaches Jellyfin's path
+  if (who !== 'Me' && !/^[0-9a-f]{32}$/.test(who)) return { ok: false, status: 400 }
+  let res: Response
+  try {
+    res = await (o.fetchImpl ?? fetch)(`${base}/Users/${who}`, {
+      headers: { Authorization: `MediaBrowser Token="${token}"`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(o.timeoutMs ?? 10_000),
+      redirect: 'error',
+    })
+  } catch {
+    return { ok: false, status: 'no_answer' }
+  }
+  if (!res.ok) return { ok: false, status: res.status }
+  let user: unknown
+  try {
+    user = await res.json()
+  } catch {
+    return { ok: false, status: 'not_json' }
+  }
+  if (!user || typeof user !== 'object') return { ok: false, status: 'not_json' }
+  return { ok: true, user: user as JellyfinUserDto, id: normalizeId((user as JellyfinUserDto).Id) }
+}
+
+/** The administrator and user checks read a refusal the same way: 401 is a token Jellyfin does not know, 403 a forbidden account. */
+export function refusalReason(status: number | 'no_answer' | 'not_json'): 'unauthorized' | 'forbidden' | 'unavailable' {
+  return status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : 'unavailable'
+}
+
+/**
+ * Working answers for a minute, under a SHA-256 of the token (never the token itself), at most `max` of them.
+ * `get(token, skip)`: with `skip` the old answer is forgotten and Jellyfin is asked again.
+ */
+export function createTokenCache<T>(max: number, now: () => number) {
+  const cache = new Map<string, { value: T; until: number }>()
+  const keyOf = (token: string) => createHash('sha256').update(token).digest('hex')
+  return {
+    get(token: string, skip = false): T | null {
+      const key = keyOf(token)
+      const hit = cache.get(key)
+      if (hit && hit.until > now() && !skip) return hit.value
+      if (hit) cache.delete(key)
+      return null
+    },
+    set(token: string, value: T) {
+      const t = now()
+      if (cache.size >= max) {
+        for (const [k, v] of cache) if (v.until <= t) cache.delete(k)
+        if (cache.size >= max) cache.delete(cache.keys().next().value as string)
+      }
+      cache.set(keyOf(token), { value, until: t + CACHE_MS })
+    },
+  }
+}
+
 export function createAdminCheck(opts: AdminCheckOptions) {
-  const doFetch = opts.fetchImpl ?? fetch
-  const now = opts.now ?? Date.now
   const base = opts.jellyfinUrl.replace(/\/+$/, '')
-  // SHA-256 of the token -> administrator id, until. Only yes answers are kept; the token itself never is.
-  const cache = new Map<string, { userId: string; until: number }>()
+  // administrator ids; only yes answers are kept
+  const cache = createTokenCache<string>(CACHE_MAX, opts.now ?? Date.now)
 
   return async function checkAdmin(authorization: string | undefined | null): Promise<AdminCheckResult> {
     const token = tokenFromAuthorization(authorization)
     if (!token) return { ok: false, reason: 'unauthorized' }
-    const key = createHash('sha256').update(token).digest('hex')
-    const t = now()
-    const hit = cache.get(key)
-    if (hit && hit.until > t) return { ok: true, userId: hit.userId }
-    if (hit) cache.delete(key)
-
-    let res: Response
-    try {
-      res = await doFetch(`${base}/Users/Me`, {
-        headers: { Authorization: `MediaBrowser Token="${token}"`, Accept: 'application/json' },
-        signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
-        redirect: 'error',
-      })
-    } catch {
-      return { ok: false, reason: 'unavailable' }
-    }
-    if (res.status === 401) return { ok: false, reason: 'unauthorized' }
-    if (!res.ok) return { ok: false, reason: res.status === 403 ? 'forbidden' : 'unavailable' }
-    let me: { Id?: unknown; Policy?: { IsAdministrator?: unknown; IsDisabled?: unknown } }
-    try {
-      me = (await res.json()) as typeof me
-    } catch {
-      return { ok: false, reason: 'unavailable' }
-    }
-    const userId = normalizeId(me.Id)
-    if (!userId || me.Policy?.IsAdministrator !== true || me.Policy?.IsDisabled === true) return { ok: false, reason: 'forbidden' }
-    if (cache.size >= CACHE_MAX) {
-      for (const [k, v] of cache) if (v.until <= t) cache.delete(k)
-      if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string)
-    }
-    cache.set(key, { userId, until: t + CACHE_MS })
-    return { ok: true, userId }
+    const hit = cache.get(token)
+    if (hit) return { ok: true, userId: hit }
+    const r = await readJellyfinUser(base, token, 'Me', opts)
+    if (!r.ok) return { ok: false, reason: refusalReason(r.status) }
+    // only a plain true is an administrator here: anything missing or odd has no power (qcPopup/userCheck.ts reads
+    // IsAdministrator the other way round, on purpose)
+    if (!r.id || r.user.Policy?.IsAdministrator !== true || r.user.Policy?.IsDisabled === true) return { ok: false, reason: 'forbidden' }
+    cache.set(token, r.id)
+    return { ok: true, userId: r.id }
   }
 }
 

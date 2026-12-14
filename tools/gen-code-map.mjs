@@ -2,7 +2,9 @@
 // on the screen and wants the file that is responsible for it.
 //
 //   node tools/gen-code-map.mjs          write docs/CODE-MAP.md
-//   node tools/gen-code-map.mjs --check  exit 1 when the file is out of date or names a path that is gone
+//   node tools/gen-code-map.mjs --check  exit 1 when a hand-kept list names a path that is gone (writes nothing)
+//
+// The map is not stored in git (owner, 2026-12-13): it takes about two seconds to write, so write it when you need it.
 //
 // Two kinds of content:
 // - written by hand, in tools/code-map/: intro.md (how to get from the screen to the code), where.json ("what you
@@ -291,13 +293,11 @@ const page = [
 const text = `${page.replace(/\n{3,}/g, '\n\n').trimEnd()}\n`
 
 if (process.argv.includes('--check')) {
-  const current = existsSync(join(root, OUT)) ? read(OUT).replace(/\r\n/g, '\n') : ''
-  if (current !== text) problems.push(`${OUT} is out of date: run "npm run map"`)
   if (problems.length) {
     console.error(problems.join('\n'))
     process.exit(1)
   }
-  console.log(`${OUT} is up to date`)
+  console.log('the code map\'s hand-kept lists name only paths that exist')
 } else {
   writeFileSync(join(root, OUT), text)
   for (const p of problems) console.warn(`warning: ${p}`)

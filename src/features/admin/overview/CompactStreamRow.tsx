@@ -7,7 +7,9 @@ import type { NowPlayingRow } from '../api/nowPlaying'
 import { clampPercent } from '../ui/ProgressBar2'
 import styles from './Dash.module.css'
 import { SessionActions } from './SessionActions'
-import { streamKind, streamTitle } from './dashModel'
+import { playingActions } from './overviewModel'
+import { streamKind } from './dashModel'
+import { streamTitle } from '../api/nowPlaying'
 
 export function CompactStreamRow({ row, ownDeviceId }: { row: NowPlayingRow; ownDeviceId: string }) {
   const { t } = useTranslation()
@@ -54,19 +56,7 @@ export function CompactStreamRow({ row, ownDeviceId }: { row: NowPlayingRow; own
           <span className={styles.compactFill} data-kind={kind} style={{ inlineSize: `${clampPercent(row.positionPercent)}%` }} />
         </span>
         <span className={styles.compactActions} role="group" aria-label={t('web_admin_overview_session_actions', { p1: user })}>
-          <SessionActions
-            sessionId={row.sessionId}
-            playing
-            paused={row.isPaused}
-            remote={row.supportsRemoteControl}
-            canMessage={row.canMessage}
-            own={row.deviceId != null && row.deviceId === ownDeviceId}
-            title={title}
-            user={user}
-            device={row.deviceName ?? ''}
-            client={row.client ?? ''}
-            transcoding={row.playMethod === 'Transcode'}
-          />
+          <SessionActions {...playingActions(row, ownDeviceId, title, user)} />
         </span>
       </span>
     </div>

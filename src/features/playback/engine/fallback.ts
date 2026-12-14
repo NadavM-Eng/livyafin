@@ -2,6 +2,8 @@
 // error straight to a full transcode and has no watchdog; the browser needs one rung more (remux fixes most
 // container problems cheaply) and must never loop. One ladder lives per queue item.
 import type { PlayMethod } from '@jellyfin/sdk/lib/generated-client/models'
+import type { FileState } from './fileCheck'
+import type { PlaybackError } from './types'
 
 export interface FallbackStep {
   /** the method that failed */
@@ -39,6 +41,44 @@ export function stepDown(ladder: FallbackLadder, failure: FallbackStep): Fallbac
   }
   if (ladder.allowDirectStream) return { allowDirectPlay: false, allowDirectStream: false, path }
   return null
+}
+
+export type FailureAction =
+  | { kind: 'check-file' }
+  /** the next rung would re-encode the chosen picture: back to the first one instead, the ladder untouched */
+  | { kind: 'refuse-video' }
+  | { kind: 'restart'; ladder: FallbackLadder; positionMs: number }
+  | { kind: 'final'; step: FallbackStep; error: PlaybackError }
+
+export interface StreamFailure {
+  ladder: FallbackLadder
+  failure: FallbackStep
+  /** the answer of the file check (fileCheck.ts); null before it has run */
+  fileState: FileState | null
+  canCheckFile: boolean
+  /** the stream being played; null when none was asked for */
+  request: { videoIndex: number | null; positionMs: number } | null
+  positionMs: number
+}
+
+/**
+ * A stream failed: first one ranged read of the file itself, because a title deleted from the server stays listed
+ * until the next library scan and would otherwise go down every rung of the ladder (each one failing on the missing
+ * file, the transcode ones after about 30 s of segment retries) behind a spinner. Then one rung down, or the error.
+ * A restart resumes where the stream was, or where it was asked to start when it had barely moved.
+ */
+export function onStreamFailure(f: StreamFailure): FailureAction {
+  if (f.fileState === 'missing') {
+    return { kind: 'final', step: { method: f.failure.method, reason: 'file-missing' }, error: { kind: 'unavailable', detail: 'the file is not on the server' } }
+  }
+  if (f.fileState == null && f.canCheckFile) return { kind: 'check-file' }
+  const next = stepDown(f.ladder, f.failure)
+  if (f.request?.videoIndex != null && next && !next.allowDirectStream) return { kind: 'refuse-video' }
+  if (!next || !f.request) {
+    const path = describePath({ ...f.ladder, path: [...f.ladder.path, f.failure] }, null)
+    return { kind: 'final', step: f.failure, error: { kind: 'playback-failed', detail: `${path}${f.failure.detail ? `: ${f.failure.detail}` : ''}` } }
+  }
+  return { kind: 'restart', ladder: next, positionMs: f.positionMs > 500 ? f.positionMs : f.request.positionMs }
 }
 
 /** Transcode reasons that change only the container or the audio: the video is stream-copied. */

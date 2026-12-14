@@ -1,15 +1,7 @@
 // What every row of the Request content page shares: the actions, the person's own requests, why Request is disabled, the 4K choice, the seasons dialog and Play.
 import { createContext, useContext } from 'react'
 import type { MediaRequest } from '../../api/seerr'
-import type { RequestFlow } from './useRequestFlow'
-
-/** The show the seasons dialog opens for. */
-export interface SeasonsTarget {
-  id: number
-  title: string
-  posterUrl: string | null
-  year: number | null
-}
+import type { RequestFlow, SeasonsTarget } from '../common/requests/useRequestFlow'
 
 export interface RequestsUi {
   flow: RequestFlow

@@ -1,3 +1,5 @@
+import { isPlayKey } from '../../common/itemKinds'
+import { scrollBehavior } from '../../../lib/media'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import clsx from 'clsx'
@@ -191,8 +193,7 @@ export function EpisodeStrip({ list, total, selected, onSelect, onPlay, menu, ch
   const page = (dir: 1 | -1) => {
     const el = scroller.current
     if (!el) return
-    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
-    el.scrollBy({ left: dir * (rtl ? -1 : 1) * el.clientWidth * 0.8, behavior: smooth ? 'smooth' : 'auto' })
+    el.scrollBy({ left: dir * (rtl ? -1 : 1) * el.clientWidth * 0.8, behavior: scrollBehavior() })
   }
 
   const height = dp(EPISODE_CARD_HEIGHT)
@@ -261,7 +262,7 @@ export function EpisodeStrip({ list, total, selected, onSelect, onPlay, menu, ch
                 onPointerLeave={() => hover.leave()}
                 onKeyUp={(e) => {
                   // Media Play key on a card plays it (isPlayKeyUp).
-                  if (e.key === 'MediaPlayPause' || e.key === 'MediaPlay') onPlay(ep)
+                  if (isPlayKey(e, false)) onPlay(ep)
                 }}
               >
                 <BannerCard

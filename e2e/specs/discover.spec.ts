@@ -1,81 +1,105 @@
-// Discover (Seerr) against the real server, read-only: the limited test account signs in to Jellyfin and to
-// Seerr (through the dev proxy); every other Seerr write (a request, a cancel) is answered here and never reaches
-// Seerr. Skipped when the real-server account is not configured.
-import type { Page, Request } from '@playwright/test'
-import { SIGNED_OUT, TAG, expect, test } from '../fixtures'
-import { realServerAccount } from '../fixtures/env'
+// Discover (Seerr) on stand-in data answered in the browser: the drawer entry, the rows, a title page, and a request that is answered here and never reaches any Seerr (tools/shots/seerrInBrowser.ts refuses the real one); its notice offers Undo while the request waits, and none when it approved itself; the season picker with the specials and Seerr's season names.
+import { TAG, expect, test } from '../fixtures'
+import { fixtureDiscover, routeFixturePosters, seerrInBrowser, type SeerrAnswer, type SeerrCall } from '../../tools/shots/seerrInBrowser.ts'
 
-test.use(SIGNED_OUT)
+/** "The Harbor at Night": invented, and not in the library, so Request is offered. */
+const NIGHT = 9001
+/** "Harbor Lights": an invented show with 4 seasons and 2 specials, none of them asked for. */
+const LIGHTS = 9002
 
-/** Answers every Seerr write but the sign-in locally; returns the writes the page attempted. */
-async function mockSeerrWrites(page: Page): Promise<Request[]> {
-  const writes: Request[] = []
-  await page.route('**/seerr-proxy/api/v1/**', (route) => {
-    const req = route.request()
-    if (req.method() === 'GET' || /\/auth\/jellyfin$/.test(req.url())) return route.continue()
-    writes.push(req)
-    const body = /\/request$/.test(req.url())
-      ? JSON.stringify({ id: 999999, status: 1, createdAt: '2025-01-01T00:00:00.000Z', updatedAt: '2025-01-01T00:00:00.000Z', is4k: false })
-      : '{}'
-    return route.fulfill({ status: req.method() === 'POST' ? 201 : 200, contentType: 'application/json', body })
-  })
-  return writes
+/** The invented titles, with Seerr's season names for Harbor Lights and its public settings changed by `settings`. */
+function withSeasonNames(settings: Record<string, unknown> = {}) {
+  const discover = fixtureDiscover('en')
+  return (c: SeerrCall): SeerrAnswer => {
+    const a = discover(c)
+    if (!a || a === 'hang' || c.method !== 'GET') return a
+    if (c.path === '/settings/public') return { ...a, json: { ...(a.json as object), ...settings } }
+    if (c.path !== `/tv/${LIGHTS}`) return a
+    const tv = a.json as { seasons: { seasonNumber: number }[] }
+    const name = (n: number) => (n === 0 ? 'Specials' : n === 2 ? 'Book Two: Fog' : undefined)
+    return { ...a, json: { ...tv, seasons: tv.seasons.map((s) => ({ ...s, name: name(s.seasonNumber) })) } }
+  }
 }
 
-/** Signs the page in to Seerr with the test account and records the link for the signed-in Jellyfin user. */
-async function linkSeerr(page: Page, account: { user: string; password: string }) {
-  const result = await page.evaluate(async (c) => {
-    const login = await fetch('/seerr-proxy/api/v1/auth/jellyfin', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: c.user, password: c.password }),
-      credentials: 'include',
-    })
-    if (!login.ok) return `login ${login.status}`
-    const me = (await (await fetch('/seerr-proxy/api/v1/auth/me', { credentials: 'include' })).json()) as { id: number }
-    const raw = JSON.parse(localStorage.getItem('wholphin.session.v1') ?? '{}') as { state?: { mostRecent?: { serverId?: string; userId?: string } } }
-    const cur = raw.state?.mostRecent
-    if (!cur?.serverId || !cur.userId) return 'no session'
-    const key = `${cur.serverId.replace(/-/g, '').toLowerCase()}:${cur.userId.replace(/-/g, '').toLowerCase()}`
-    const links = JSON.parse(localStorage.getItem('wholphin.seerr.links.v1') ?? '{}') as Record<string, unknown>
-    links[key] = { method: 'jellyfin', username: c.user, seerrUserId: me.id, linkedAt: Date.now() }
-    localStorage.setItem('wholphin.seerr.links.v1', JSON.stringify(links))
-    return 'ok'
-  }, account)
-  expect(result, 'Seerr sign-in through the dev proxy').toBe('ok')
-}
+test('Discover: drawer entry, rows, a title page, and a request answered in the browser', { tag: [TAG.desktop] }, async ({ page, app, guard }) => {
+  guard.allow(/^http 404 GET \S+\/wh-api\/seerr\//, 'the stand-in answers only what these pages need (ratings, other titles)')
+  await routeFixturePosters(page)
+  const { calls, blocked } = await seerrInBrowser(page, fixtureDiscover('en'))
 
-test('Discover: drawer entry, rows, a title page, and a request that never reaches Seerr', { tag: [TAG.desktop] }, async ({ page, app, guard }) => {
-  const account = realServerAccount()
-  test.skip(process.env.WW_REAL_JELLYFIN !== '1', 'reads the real Jellyfin and Seerr: opt in with WW_REAL_JELLYFIN=1')
-  test.skip(!account, 'TEST_JELLYFIN_USER / TEST_JELLYFIN_PASSWORD not configured')
-  // titles without Rotten Tomatoes data answer 404 on /ratings; the UI ignores it like upstream
-  guard.allow(/^http 404 GET \S+\/seerr-proxy\/api\/v1\/(movie|tv)\/\d+\/ratings$/, 'Seerr has no ratings for some titles')
-  const writes = await mockSeerrWrites(page)
-
-  // the real server, as the limited account (read-only)
-  await page.goto('/dev/login?server=real&next=/')
-  await page.waitForURL((u) => !u.pathname.startsWith('/dev/'), { timeout: 30_000 })
-  await app.settle()
-  await linkSeerr(page, account!)
-  await page.reload()
-  await app.settle()
-
-  // the drawer lists Discover once Seerr is linked
+  await app.goto('/')
+  // the drawer lists Discover once Request content answers for this person
   await app.drawer.hover()
   const entry = app.drawer.getByRole('link', { name: 'Discover' })
   await expect(entry).toBeVisible()
   await entry.click()
   await expect(page).toHaveURL(/\/discover$/)
-  const cards = page.locator('[data-focus-key^="discover:"]')
-  await expect(cards.first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('[data-focus-key^="discover:"]').first()).toBeVisible({ timeout: 20_000 })
 
-  // tmdb 2 ("Ariel", 1988) is not in the library, so Request is offered; the simple flow submits at once
-  await app.goto('/discover/movie/2')
+  // the simple flow submits at once; the stand-in answers it
+  await app.goto(`/discover/movie/${NIGHT}`)
   const request = page.getByRole('button', { name: /^request$/i }).first()
   await expect(request).toBeVisible({ timeout: 15_000 })
   await request.click()
-  await expect.poll(() => writes.filter((w) => w.method() === 'POST' && /\/request$/.test(w.url())).length).toBeGreaterThan(0)
-  // nothing but the mocked request was written
-  expect(writes.every((w) => /\/request$/.test(w.url()))).toBe(true)
+  await expect.poll(() => calls.filter((c) => c.method === 'POST' && c.path === '/request').length).toBe(1)
+  expect(JSON.parse(calls.find((c) => c.method === 'POST')!.body ?? '{}')).toMatchObject({ mediaType: 'movie', mediaId: NIGHT })
+  // the request waits: its notice offers Undo
+  await expect(page.locator('[data-request-notice="done"] [data-request-undo]')).toBeVisible()
+  // nothing went to Seerr itself, and nothing but the request was written
+  expect(blocked).toEqual([])
+  expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual(['POST /request'])
+})
+
+test('Discover: a request that approves itself is confirmed without Undo (Seerr 3.5.2 deletes only a waiting one)', { tag: [TAG.desktop] }, async ({ page, app, guard }) => {
+  guard.allow(/^http 404 GET \S+\/wh-api\/seerr\//, 'the stand-in answers only what these pages need (ratings, other titles)')
+  await routeFixturePosters(page)
+  const discover = fixtureDiscover('en')
+  // a person whose requests approve themselves: Seerr answers the new request as approved
+  const approved = { status: 201, json: { id: 999002, status: 2, createdAt: '2026-01-01T00:00:00.000Z' } }
+  const { blocked } = await seerrInBrowser(page, (c) => (c.method === 'POST' && c.path === '/request' ? approved : discover(c)))
+  await app.goto(`/discover/movie/${NIGHT}`)
+  await page.getByRole('button', { name: /^request$/i }).first().click()
+  const notice = page.locator('[data-request-notice="done"]')
+  await expect(notice).toBeVisible({ timeout: 15_000 })
+  await expect(notice.locator('[data-request-undo]')).toHaveCount(0)
+  expect(blocked).toEqual([])
+})
+
+test('Discover: the season picker lists the specials and the names Seerr sends; the specials go on their own tick', { tag: [TAG.desktop] }, async ({ page, app, guard }) => {
+  guard.allow(/^http 404 GET \S+\/wh-api\/seerr\//, 'the stand-in answers only what these pages need (ratings, other titles)')
+  await routeFixturePosters(page)
+  const { calls, blocked } = await seerrInBrowser(page, withSeasonNames())
+  await app.goto(`/discover/tv/${LIGHTS}`)
+  await page.getByRole('button', { name: /^request$/i }).first().click()
+  const dialog = page.locator(`[data-request-seasons="${LIGHTS}"]`)
+  await expect(dialog).toBeVisible({ timeout: 15_000 })
+  const specials = dialog.locator('[data-request-season="0"]')
+  await expect(specials).toContainText('Specials')
+  await expect(dialog.locator('[data-request-season="2"]')).toContainText('Book Two: Fog')
+  // a season Seerr gives no name says its number
+  await expect(dialog.locator('[data-request-season="1"]')).toContainText(/Season \u2066?1\u2069?/)
+  // "All seasons" is the numbered seasons; the specials are ticked on their own
+  await dialog.locator('[data-request-season="all"]').click()
+  await expect(dialog.locator('[data-request-season="4"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(specials).toHaveAttribute('aria-checked', 'false')
+  await specials.click()
+  await expect(specials).toHaveAttribute('aria-checked', 'true')
+  // the button counts the numbered seasons, as the show's "4 seasons" does, and names the specials
+  await expect(dialog.locator('[data-request-action="seasons-submit"]')).toHaveText('Request 4 seasons and the specials')
+  await page.screenshot({ path: test.info().outputPath('season-picker.png') })
+  await dialog.locator('[data-request-action="seasons-submit"]').click()
+  await expect.poll(() => calls.filter((c) => c.method === 'POST' && c.path === '/request').length).toBe(1)
+  expect(JSON.parse(calls.find((c) => c.method === 'POST')!.body ?? '{}')).toMatchObject({ mediaType: 'tv', mediaId: LIGHTS, seasons: [0, 1, 2, 3, 4] })
+  expect(blocked).toEqual([])
+})
+
+test('Discover: no Specials row when Seerr takes no request for them (its "Allow special episodes" is off)', { tag: [TAG.desktop] }, async ({ page, app, guard }) => {
+  guard.allow(/^http 404 GET \S+\/wh-api\/seerr\//, 'the stand-in answers only what these pages need (ratings, other titles)')
+  await routeFixturePosters(page)
+  await seerrInBrowser(page, withSeasonNames({ enableSpecialEpisodes: false }))
+  await app.goto(`/discover/tv/${LIGHTS}`)
+  await page.getByRole('button', { name: /^request$/i }).first().click()
+  const dialog = page.locator(`[data-request-seasons="${LIGHTS}"]`)
+  await expect(dialog.locator('[data-request-season="1"]')).toBeVisible({ timeout: 15_000 })
+  await expect(dialog.locator('[data-request-season="0"]')).toHaveCount(0)
+  await expect(dialog.locator('[data-request-season="2"]')).toContainText('Book Two: Fog')
 })

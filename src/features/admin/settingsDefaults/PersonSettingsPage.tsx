@@ -1,20 +1,20 @@
 // Admin › Users › one person › Settings (boards ST-Person, ST-Person-States, ST-Phone-Person): every app setting with its value, where it comes from and a way back to their own; their Jellyfin settings; changes wait in one save bar; presets with Now → After; everything back to the defaults.
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useBlocker, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
+import { useLeaveGuard } from '../api/useDraft'
 import type { Layers } from '../../../api/settingsCatalog/layers'
 import { HEBREW_VIEWERS } from '../../../api/settingsCatalog/presets'
 import type { JellyfinFields, Preset } from '../../../api/settingsCatalog/types'
 import { nav } from '../../../app/nav'
 import { describeAdminError } from '../api/useAdminMutation'
 import { useUser, useUserDevices } from '../api/users'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { WebButton } from '../../../ui/web/WebButton'
+import { Confirm } from '../../../ui/web/Confirm'
 import { adminWhen } from '../ui/adminWhen'
 import { Avatar } from '../ui/Avatar'
-import { ChipGroup } from '../ui/ChipGroup'
-import { LineIcon } from '../ui/LineIcon'
+import { ChipGroup } from '../../../ui/web/ChipGroup'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelGrid } from '../ui/Panel'
@@ -26,10 +26,12 @@ import { PersonSettingRows } from './PersonSettingRows'
 import { PrefValueEditor } from './PrefValueEditor'
 import { ApplyError, syncAvailable, useCatalog, usePersonDocs, useResetPerson, useSavePerson } from './settingsQueries'
 import { SyncOffNotice } from './SyncOffNotice'
-import { isolate, personLayers, personValue, personValueWithoutYours, portableGroups, presetName, type DraftEntry, type PersonDocs, type SettingDesc } from './settingsModel'
+import { personLayers, personValue, personValueWithoutYours, portableGroups, presetName, type DraftEntry, type PersonDocs, type SettingDesc } from './settingsModel'
 import styles from './SettingsDefaults.module.css'
 import { SourceChip, type ChipKind } from './SourceChip'
 import { JELLYFIN_LABEL_KEYS } from './useJellyfinText'
+import { isolate } from '../../../lib/bidi'
+import { BlockError, BlockLoading } from '../ui/BlockStates'
 
 /** Choices moved in from a browser's old storage carry an early time; they show without a date. */
 const DATED_FROM = 1e12
@@ -52,17 +54,7 @@ export default function PersonSettingsPage() {
   const [filter, setFilter] = useState<Filter>('all')
   // leaving the page (not just opening a preset's dialog) with waiting changes asks first, as the other admin drafts do
   const dirty = Object.keys(draft).length + Object.keys(jfDraft).length > 0
-  const dirtyRef = useRef(dirty)
-  useEffect(() => {
-    dirtyRef.current = dirty
-  }, [dirty])
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirtyRef.current && currentLocation.pathname !== nextLocation.pathname)
-  useEffect(() => {
-    if (!dirty) return
-    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', onUnload)
-    return () => window.removeEventListener('beforeunload', onUnload)
-  }, [dirty])
+  const blocker = useLeaveGuard(dirty)
   const rawName = user.data?.Name ?? ''
   // the person's name inside sentences (the page title and the avatar use the plain name)
   const name = rawName ? isolate(rawName) : ''
@@ -86,13 +78,13 @@ export default function PersonSettingsPage() {
         <>
           {sync &&
             presets.map((p) => (
-            <AdminButton key={p.id} kind="text" onClick={() => setSearch({ apply: p.id }, { replace: true })}>
+            <WebButton key={p.id} kind="text" onClick={() => setSearch({ apply: p.id }, { replace: true })}>
               {t('web_admin_settings_apply_named', { p1: isolate(presetName(p, t)) })}
-            </AdminButton>
+            </WebButton>
             ))}
-          <AdminButton kind="text" to={nav.admin.user(userId)}>
+          <WebButton kind="text" to={nav.admin.user(userId)}>
             {t('web_admin_settings_profile')}
-          </AdminButton>
+          </WebButton>
         </>
       }
     />
@@ -183,7 +175,6 @@ export default function PersonSettingsPage() {
             changeCount={changeCount}
             names={[...appNames, ...jfNames]}
             busy={save.isPending}
-            saving={save.isPending}
             error={saveError}
             saveLabel={t('web_admin_settings_save_for', { p1: name })}
             blocker={blocker}
@@ -220,7 +211,7 @@ function PersonLine({ userId, name, lastSeen }: { userId: string; name: string; 
   const [now] = useState(() => Date.now())
   const parts = [
     devices.data ? t('web_admin_settings_person_devices', { count: devices.data.length }) : null,
-    lastSeen ? t('web_admin_settings_person_seen', { p1: adminWhen(Date.parse(lastSeen), now, i18n.language) }) : null,
+    lastSeen ? t('web_admin_settings_person_seen', { p1: adminWhen(Date.parse(lastSeen), now, i18n.language, true) }) : null,
   ].filter(Boolean)
   return (
     <div className={styles.personLine}>
@@ -264,15 +255,10 @@ function FilterAndLegend({ layers, filter, setFilter, name }: { layers: Layers; 
   )
 }
 
-/** "today", else a short date in the panel's language. */
+/** When a setting was set ("2 days ago"), or null for a value older than the dates we keep. */
 function useShortDate() {
-  const { t, i18n } = useTranslation()
-  return (at: number): string | null => {
-    if (at < DATED_FROM) return null
-    const d = new Date(at)
-    if (d.toDateString() === new Date().toDateString()) return t('web_admin_settings_today')
-    return new Intl.DateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(d)
-  }
+  const { i18n } = useTranslation()
+  return (at: number): string | null => (at < DATED_FROM ? null : adminWhen(at, Date.now(), i18n.language, true))
 }
 
 function AppRow({ desc, layers, docs, name, entry, onDraft }: { desc: SettingDesc; layers: Layers; docs: PersonDocs; name: string; entry: DraftEntry | undefined; onDraft: (e: DraftEntry | null) => void }) {
@@ -328,13 +314,13 @@ function AppRow({ desc, layers, docs, name, entry, onDraft }: { desc: SettingDes
       chip={<SourceChip kind={c.kind} label={c.label} tip={c.tip} />}
       action={
         entry ? (
-          <AdminButton kind="text" onClick={() => onDraft(null)}>
+          <WebButton kind="text" onClick={() => onDraft(null)}>
             {t('web_admin_settings_undo')}
-          </AdminButton>
+          </WebButton>
         ) : yoursNow ? (
-          <AdminButton kind="text" onClick={() => onDraft({ kind: 'back' })}>
+          <WebButton kind="text" onClick={() => onDraft({ kind: 'back' })}>
             {t('web_admin_settings_back_theirs', { p1: name })}
-          </AdminButton>
+          </WebButton>
         ) : undefined
       }
     />
@@ -348,10 +334,10 @@ function ResetPerson({ userId, name }: { userId: string; name: string }) {
   return (
     <div className={styles.danger}>
       <p className={styles.note}>{t('web_admin_settings_reset_note')}</p>
-      <AdminButton kind="danger" onClick={() => setAsking(true)}>
+      <WebButton kind="danger" onClick={() => setAsking(true)}>
         {t('web_admin_settings_reset_button')}
-      </AdminButton>
-      <AdminConfirm
+      </WebButton>
+      <Confirm
         open={asking}
         tone="danger"
         title={t('web_admin_settings_reset_confirm_title', { p1: name })}

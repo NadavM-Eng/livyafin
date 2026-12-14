@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { DialogPopup, Switch } from '../../ui'
-import type { ChoiceOption } from './ChoicePreference'
-import { ClickPreference } from './ClickPreference'
-import styles from './Preference.module.css'
+import type { ChoiceOption } from '../../ui/prefs/ChoicePreference'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
+import styles from '../../ui/prefs/Preference.module.css'
 
 export type MultiChoicePreferenceProps<T> = {
   id: string

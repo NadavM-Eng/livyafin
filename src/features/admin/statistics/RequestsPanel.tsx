@@ -1,24 +1,24 @@
 // Statistics › "Requests and who watched them": search, order, the chips with their counts ("Nobody watched" with how long ago it arrived), and the table of requests with the requester's and the others' watching, a page at a time.
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BlockEmpty } from '../overview/BlockStates'
 import { Avatar } from '../ui/Avatar'
 import { adminBytes } from '../ui/bytes'
 import { adminWhen } from '../ui/adminWhen'
-import { Chip as ChipButton } from '../ui/Chip'
+import { Chip as ChipButton } from '../../../ui/web/Chip'
 import { DataTable, useDataTable, type TableColumn } from '../ui/DataTable'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { Pager } from '../ui/Pager'
 import { Panel } from '../ui/Panel'
-import { Select } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
+import { Select } from '../../../ui/web/Select'
+import { TextInput } from '../../../ui/web/TextInput'
 import styles from './Statistics.module.css'
 import { StatsOthersCell } from './StatsOthersCell'
 import { StatsTitleCell } from './StatsTitleCell'
 import { CHIPS, chipCounts, inChip, OLDER_THAN_DAYS, SORTS, visibleRows, type Chip, type RequestRow, type Sort } from './statsModel'
+import { BlockEmpty } from '../ui/BlockStates'
+import { DAY_MS } from '../ui/calendar'
 
 const PAGE_SIZE = 30
-const DAY = 86_400_000
 
 export type RequestsPanelProps = {
   rows: readonly RequestRow[]
@@ -35,7 +35,7 @@ export function RequestsPanel({ rows, now, chip, olderThan, sort, onChip, onOlde
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const counts = useMemo(() => chipCounts(rows, olderThan, now), [rows, olderThan, now])
   const list = useMemo(() => visibleRows(rows, chip, olderThan, query, sort, now, lang), [rows, chip, olderThan, query, sort, now, lang])
@@ -74,7 +74,7 @@ export function RequestsPanel({ rows, now, chip, olderThan, sort, onChip, onOlde
           ) : r.arrivedAt ? (
             <span className={styles.personText}>
               <span>{when(r.arrivedAt)}</span>
-              {nobody && <span className={styles.meta}>{t('web_admin_stats_days_ago', { count: Math.floor((now - r.arrivedAt) / DAY) })}</span>}
+              {nobody && <span className={styles.meta}>{t('web_admin_stats_days_ago', { count: Math.floor((now - r.arrivedAt) / DAY_MS) })}</span>}
             </span>
           ) : (
             '–'
@@ -113,12 +113,12 @@ export function RequestsPanel({ rows, now, chip, olderThan, sort, onChip, onOlde
   }, [t, lang, now, nobody])
   // the "Nobody watched" view has its own columns (Size instead of First watch), so its own saved choices
   const table = useDataTable(nobody ? 'stats-nobody' : 'stats-requests', t('web_admin_stats_requests'), columns, { id: 'arrived', desc: false })
-  const start = (Math.max(1, page) - 1) * pageSize
+  const start = page * pageSize
   const shown = list.slice(start, start + pageSize)
 
   const pick = (c: Chip) => {
     onChip(c)
-    setPage(1)
+    setPage(0)
   }
   return (
     <Panel
@@ -130,7 +130,7 @@ export function RequestsPanel({ rows, now, chip, olderThan, sort, onChip, onOlde
             value={query}
             onChange={(v) => {
               setQuery(v)
-              setPage(1)
+              setPage(0)
             }}
             label={t('web_admin_stats_search')}
             placeholder={t('web_admin_stats_search')}
@@ -157,7 +157,7 @@ export function RequestsPanel({ rows, now, chip, olderThan, sort, onChip, onOlde
             value={String(olderThan)}
             onChange={(v) => {
               onOlderThan(Number(v))
-              setPage(1)
+              setPage(0)
             }}
             options={OLDER_THAN_DAYS.map((d) => ({
               value: String(d),
@@ -177,11 +177,12 @@ export function RequestsPanel({ rows, now, chip, olderThan, sort, onChip, onOlde
           <DataTable table={table} rows={shown} className={styles.requestsTable} rowKey={(r) => String(r.id)} rowProps={(r) => ({ 'data-admin-stats-request': String(r.id), 'data-state': r.state })} />
           <Pager
             page={page}
-            pageSize={pageSize}
+            perPage={pageSize}
             total={list.length}
+            noun="requests"
             onChange={(n) => {
               setPage(n.page)
-              setPageSize(n.pageSize)
+              setPageSize(n.perPage)
             }}
           />
         </>

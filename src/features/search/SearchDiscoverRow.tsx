@@ -27,8 +27,6 @@ export function SearchDiscoverRow({ result, t, restoreKey }: Props) {
         count={items.length}
         itemWidth={(172 * 2) / 3}
         restoreKey={restoreKey}
-        previousLabel={t('web_previous')}
-        nextLabel={t('web_next')}
         getItemKey={key}
         renderItem={(i) => {
           const r = items[i]

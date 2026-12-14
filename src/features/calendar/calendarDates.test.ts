@@ -1,19 +1,7 @@
 // Local-day arithmetic of the calendar across time zones, DST changes and week starts.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import {
-  addDays,
-  dayKey,
-  daysBetween,
-  eventTime,
-  fetchRange,
-  fromDayKey,
-  localeWeekStart,
-  resolveWeekStart,
-  startOfWeek,
-  stepAnchor,
-  viewRange,
-  weekdayFromName,
-} from './calendarDates'
+import { daysBetween, eventTime, fetchRange, fromDayKey, localeWeekStart, resolveWeekStart, startOfWeek, stepAnchor, viewRange, weekdayFromName } from './calendarDates'
+import { addDays, dayKey } from '../../lib/localDay'
 
 /** Runs the tests of a block in a time zone (Node applies a new TZ at once). */
 function inZone(tz: string) {

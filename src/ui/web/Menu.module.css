@@ -1,0 +1,122 @@
+/* The one menu (K-Popups): the shared pop-up surface, 40px rows at 16/22, an 18 icon at the start and a key or a reason at
+   the end, lines between groups, danger rows red; long lists scroll inside it. */
+.menu {
+  composes: w-pop from global;
+  composes: w-secondary from global;
+  position: fixed;
+  /* the dialogs' layer: whichever opened later is on top (a chooser opened from a row covers its menu) */
+  z-index: 900;
+  box-sizing: border-box;
+  min-inline-size: 220px;
+  max-inline-size: min(360px, calc(100vw - 16px));
+  max-block-size: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: 6px;
+  color: var(--c-on-surface);
+}
+
+.header {
+  padding: 6px 16px 8px;
+  color: var(--c-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line {
+  margin: 6px 8px;
+  border-block-start: 1PX solid var(--web-pop-line);
+}
+
+.item {
+  composes: w-bare-button from global;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  inline-size: calc(100% - 12px);
+  min-block-size: 40px;
+  margin-inline: 6px;
+  padding-inline: 10px;
+  border-radius: 4px;
+  color: var(--c-on-surface);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: color-mix(in srgb, var(--c-on-surface) 8%, transparent);
+  outline: none;
+}
+
+.item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--c-border);
+}
+
+.item[data-danger] {
+  color: var(--c-error);
+}
+
+.item[aria-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  font-size: 18px;
+  color: var(--c-on-surface-variant);
+}
+
+/* a drawn icon from a TV page is sized to the slot: MaterialIcon's svg here, FaIcon by the slot's font size */
+.icon > svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.item[data-danger] .icon {
+  color: var(--c-error);
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* a second line under the label (block-padded so a two-line row keeps its 40px rhythm) */
+.detail {
+  display: block;
+  padding-block-end: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--c-on-surface-variant);
+}
+
+/* the rows' own box: in the pop-up it adds nothing; in a dialog it scrolls when long */
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.key {
+  flex: none;
+  font: inherit;
+  color: var(--c-on-surface-variant);
+}
+
+.chevron {
+  flex: none;
+  color: var(--c-on-surface-variant);
+}
+
+:global([dir='rtl']) .chevron {
+  transform: scaleX(-1);
+}

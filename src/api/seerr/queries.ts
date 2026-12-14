@@ -3,8 +3,8 @@
  * DiscoverRequestViewModel, SeerrRequestsViewModel, DiscoverMovieViewModel, DiscoverSeriesViewModel,
  * DiscoverPersonViewModel and FilterOptionCache). Keys: qk('seerr', seerrUserId, jellyfinBaseUrl, cacheImages, ...).
  */
-import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
 import { formatBytes } from '../../lib/format'
 import { qk } from '../queryKeys'
 import { useSession } from '../session'
@@ -26,15 +26,15 @@ import {
   fromCredit,
   fromMovie,
   fromSearch,
+  fromTitle,
   fromTv,
   mergeCredits,
   type DiscoverItem,
   type ImageContext,
 } from './items'
 import { hasPermission } from './permissions'
-import { usePrefs } from '../../stores/preferences'
 import { useSeerrSession, verifySeerrSession } from './session'
-import type { MediaRequest, PublicSettings, SeerrUser, ServiceDetails, ServiceServer } from './types'
+import type { MediaInfo, MediaRequest, MovieDetails, SeerrQuota, SeerrUser, ServiceDetails, ServiceServer, TvDetails } from './types'
 
 /** Runs a Seerr call; a 401/403 re-checks the session (which may flip the UI to "sign in again"). */
 async function guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -72,15 +72,50 @@ export function useSeerrKey(): (...parts: unknown[]) => readonly unknown[] {
   )
 }
 
-/** Invalidate every Seerr query (after a request / cancel changes availability everywhere). */
-export function invalidateSeerr(client: QueryClient) {
-  return client.invalidateQueries({ queryKey: qk('seerr') })
+/** Where a Seerr key's own parts start: [server, user, 'seerr', Seerr user, Jellyfin base, cacheImages, ...parts]. */
+const OWN_PARTS = 6
+
+/**
+ * After a request, a cancel or an Undo of `title`: every Seerr list (rows, searches, the requests, the quota) is read
+ * again, but of the titles' own details only that one; no other title's status changed (CLAUDE.md: the narrowest keys).
+ */
+export function invalidateSeerr(client: QueryClient, title: { type: 'movie' | 'tv'; id: number }) {
+  return client.invalidateQueries({
+    queryKey: qk('seerr'),
+    predicate: (q) => {
+      const [kind, id, ...more] = q.queryKey.slice(OWN_PARTS)
+      const otherTitle = (kind === 'movie' || kind === 'tv') && typeof id === 'number' && more.length === 0 && !(kind === title.type && id === title.id)
+      return !otherTitle
+    },
+  })
 }
 
-export type DiscoverRowKind = 'TRENDING' | 'DISCOVER_MOVIES' | 'DISCOVER_TV' | 'UPCOMING_MOVIES' | 'UPCOMING_TV'
+/** One page of a Discover list (`SeerrService` trending / discover / upcoming): its cards, the total and the page. */
+async function discoverPage(
+  ctx: ImageContext,
+  type: DiscoverRequestType,
+  filter: DiscoverFilter,
+  sort: DiscoverSortAndDirection | null,
+  page: number,
+  signal: AbortSignal,
+): Promise<PagerPage> {
+  const of = <T,>(r: { results?: T[]; totalResults?: number }, map: (x: T) => DiscoverItem): PagerPage => ({ items: (r.results ?? []).map(map), total: r.totalResults ?? 0, page })
+  switch (type) {
+    case 'DISCOVER_MOVIES':
+      return of(await seerrRead.discoverMovies(discoverQuery(filter, sort, false, page), { signal }), (x) => fromMovie(ctx, x))
+    case 'DISCOVER_TV':
+      return of(await seerrRead.discoverTv(discoverQuery(filter, sort, true, page), { signal }), (x) => fromTv(ctx, x))
+    case 'TRENDING':
+      return of(await seerrRead.trending(page, { signal }), (x) => fromSearch(ctx, x))
+    case 'UPCOMING_MOVIES':
+      return of(await seerrRead.upcomingMovies(page, { signal }), (x) => fromMovie(ctx, x))
+    case 'UPCOMING_TV':
+      return of(await seerrRead.upcomingTv(page, { signal }), (x) => fromTv(ctx, x))
+  }
+}
 
-/** One Discover-tab row, page 1 (`SeerrService.trending/discoverMovies/...`). */
-export function useDiscoverRow(kind: DiscoverRowKind) {
+/** One Discover-tab row: page 1 of its list, unfiltered (the same call the list's own page makes first). */
+export function useDiscoverRow(kind: DiscoverRequestType) {
   const { active } = useSeerrSession()
   const key = useSeerrKey()
   const ctx = useSeerrImageContext()
@@ -88,21 +123,7 @@ export function useDiscoverRow(kind: DiscoverRowKind) {
     queryKey: key('row', kind),
     enabled: active,
     staleTime: 5 * 60_000,
-    queryFn: ({ signal }) =>
-      guard(async (): Promise<DiscoverItem[]> => {
-        switch (kind) {
-          case 'TRENDING':
-            return ((await seerrRead.trending(1, { signal })).results ?? []).map((r) => fromSearch(ctx, r))
-          case 'DISCOVER_MOVIES':
-            return ((await seerrRead.discoverMovies({ page: 1 }, { signal })).results ?? []).map((r) => fromMovie(ctx, r))
-          case 'DISCOVER_TV':
-            return ((await seerrRead.discoverTv({ page: 1 }, { signal })).results ?? []).map((r) => fromTv(ctx, r))
-          case 'UPCOMING_MOVIES':
-            return ((await seerrRead.upcomingMovies(1, { signal })).results ?? []).map((r) => fromMovie(ctx, r))
-          case 'UPCOMING_TV':
-            return ((await seerrRead.upcomingTv(1, { signal })).results ?? []).map((r) => fromTv(ctx, r))
-        }
-      }),
+    queryFn: ({ signal }) => guard(async () => (await discoverPage(ctx, kind, {}, null, 1, signal)).items),
   })
 }
 
@@ -199,11 +220,15 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R
   return out
 }
 
-/** Request tab (`SeerrRequestsViewModel`): GET /request, then each title's details, 3 at a time. Any failure fails the tab. */
+/**
+ * Request tab (`SeerrRequestsViewModel`): GET /request, then each title's details, 3 at a time. Any failure fails the
+ * tab. The details go into each title's own entry, so coming back within 5 minutes reads only the list again.
+ */
 export function useRequests() {
   const { active } = useSeerrSession()
   const key = useSeerrKey()
   const ctx = useSeerrImageContext()
+  const client = useQueryClient()
   return useQuery({
     queryKey: key('requests'),
     enabled: active,
@@ -212,33 +237,10 @@ export function useRequests() {
         const results = (await seerrRead.requests({ signal })).results ?? []
         const usable = results.filter((r) => r.media?.tmdbId != null && (r.type === 'movie' || r.type === 'tv'))
         return mapLimit(usable, 3, async (request) => {
-          const id = request.media!.tmdbId!
-          const item =
-            request.type === 'movie'
-              ? fromMovie(ctx, await seerrRead.movie(id, { signal }))
-              : fromTv(ctx, await seerrRead.tv(id, { signal }))
-          return { request, item }
+          const type = request.type === 'movie' ? 'movie' : 'tv'
+          return { request, item: fromTitle(ctx, type, await client.fetchQuery(titleQuery(key, type, request.media!.tmdbId!))) }
         })
       }),
-  })
-}
-
-/** Discover search (`DiscoverSearchViewModel`): page 1, movies and TV only. */
-export function useDiscoverSearch(query: string) {
-  const { active } = useSeerrSession()
-  const key = useSeerrKey()
-  const ctx = useSeerrImageContext()
-  const q = query.trim()
-  return useQuery({
-    queryKey: key('search', q),
-    enabled: active && q.length > 0,
-    staleTime: 5 * 60_000,
-    queryFn: ({ signal }) =>
-      guard(async () =>
-        ((await seerrRead.search(q, 1, { signal })).results ?? [])
-          .map((r) => fromSearch(ctx, r))
-          .filter((i) => i.type === 'movie' || i.type === 'tv'),
-      ),
   })
 }
 
@@ -265,52 +267,7 @@ export function useDiscoverPager(type: DiscoverRequestType, filter: DiscoverFilt
       const loaded = all.reduce((n, p) => n + p.items.length, 0)
       return loaded < last.total && last.items.length > 0 ? last.page + 1 : undefined
     },
-    queryFn: ({ pageParam, signal }) =>
-      guard(async (): Promise<PagerPage> => {
-        const page = pageParam
-        switch (type) {
-          case 'DISCOVER_MOVIES': {
-            const r = await seerrRead.discoverMovies(discoverQuery(filter, sort, false, page), { signal })
-            return {
-              items: (r.results ?? []).map((x) => fromMovie(ctx, x)),
-              total: r.totalResults ?? 0,
-              page,
-            }
-          }
-          case 'DISCOVER_TV': {
-            const r = await seerrRead.discoverTv(discoverQuery(filter, sort, true, page), { signal })
-            return {
-              items: (r.results ?? []).map((x) => fromTv(ctx, x)),
-              total: r.totalResults ?? 0,
-              page,
-            }
-          }
-          case 'TRENDING': {
-            const r = await seerrRead.trending(page, { signal })
-            return {
-              items: (r.results ?? []).map((x) => fromSearch(ctx, x)),
-              total: r.totalResults ?? 0,
-              page,
-            }
-          }
-          case 'UPCOMING_MOVIES': {
-            const r = await seerrRead.upcomingMovies(page, { signal })
-            return {
-              items: (r.results ?? []).map((x) => fromMovie(ctx, x)),
-              total: r.totalResults ?? 0,
-              page,
-            }
-          }
-          case 'UPCOMING_TV': {
-            const r = await seerrRead.upcomingTv(page, { signal })
-            return {
-              items: (r.results ?? []).map((x) => fromTv(ctx, x)),
-              total: r.totalResults ?? 0,
-              page,
-            }
-          }
-        }
-      }),
+    queryFn: ({ pageParam, signal }) => guard(() => discoverPage(ctx, type, filter, hasSort ? sort : null, pageParam, signal)),
   })
 }
 
@@ -360,68 +317,74 @@ export function useFilterValues(kind: DiscoverFilterKind | null, isTv: boolean) 
 // ---------------------------------------------------------------------------------------------
 // Details
 
-export function useMovieDetails(id: number | null) {
-  const { active } = useSeerrSession()
-  const key = useSeerrKey()
-  return useQuery({
-    queryKey: key('movie', id),
-    enabled: active && id != null,
-    // Upstream re-fetches the movie on every resume (LifecycleResumeEffect): refetch on mount / focus.
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    queryFn: ({ signal }) => guard(() => seerrRead.movie(id!, { signal })),
-  })
+type SeerrKey = ReturnType<typeof useSeerrKey>
+type TitleData<K extends 'movie' | 'tv'> = K extends 'movie' ? MovieDetails : TvDetails
+
+/**
+ * One title's Seerr details: the one cache entry the Discover pages, the Jellyfin series button, Request content's
+ * rows and the Requests tab share, fresh for 5 minutes (a list of rows must not refetch them all on every focus).
+ */
+function titleQuery<K extends 'movie' | 'tv'>(key: SeerrKey, type: K, id: number | null) {
+  return {
+    queryKey: key(type, id),
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      guard(() => (type === 'movie' ? seerrRead.movie(id!, { signal }) : seerrRead.tv(id!, { signal })) as Promise<TitleData<K>>),
+  }
 }
 
-export function useTvDetails(id: number | null) {
+/**
+ * One title's details. `fresh`: read again on every visit and window focus, as upstream's film page does on every
+ * resume (LifecycleResumeEffect); otherwise fresh for 5 minutes (Discover's show page, Request content's rows).
+ */
+export function useTitleDetails<K extends 'movie' | 'tv'>(type: K, id: number | null, { enabled = true, fresh = false } = {}) {
   const { active } = useSeerrSession()
   const key = useSeerrKey()
-  return useQuery({
-    queryKey: key('tv', id),
-    enabled: active && id != null,
-    queryFn: ({ signal }) => guard(() => seerrRead.tv(id!, { signal })),
-  })
+  return useQuery({ ...titleQuery(key, type, id), enabled: active && enabled && id != null, ...(fresh && { staleTime: 0, refetchOnWindowFocus: true }) })
 }
 
-/** "More like this" / "Recommended" (page 1). */
+/** "More like this" / "Recommended" (page 1); also the "Discover" row of a Jellyfin film or show page. */
+function relatedQuery(key: SeerrKey, ctx: ImageContext, type: 'movie' | 'tv', kind: 'similar' | 'recommendations', id: number | null) {
+  return {
+    queryKey: key(type, id, kind),
+    staleTime: 30 * 60_000,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      guard(async (): Promise<DiscoverItem[]> => {
+        if (type === 'movie') {
+          const r = kind === 'similar' ? await seerrRead.movieSimilar(id!, 1, { signal }) : await seerrRead.movieRecommendations(id!, 1, { signal })
+          return (r.results ?? []).map((x) => fromMovie(ctx, x))
+        }
+        const r = kind === 'similar' ? await seerrRead.tvSimilar(id!, 1, { signal }) : await seerrRead.tvRecommendations(id!, 1, { signal })
+        return (r.results ?? []).map((x) => fromTv(ctx, x))
+      }),
+  }
+}
+
 export function useRelated(type: 'movie' | 'tv', kind: 'similar' | 'recommendations', id: number | null) {
   const { active } = useSeerrSession()
   const key = useSeerrKey()
   const ctx = useSeerrImageContext()
-  return useQuery({
-    queryKey: key(type, id, kind),
-    enabled: active && id != null,
+  return useQuery({ ...relatedQuery(key, ctx, type, kind, id), enabled: active && id != null })
+}
+
+/** A person's credits, cast and crew merged; also the "Discover" row of a Jellyfin person page. */
+function creditsQuery(key: SeerrKey, ctx: ImageContext, id: number | null) {
+  return {
+    queryKey: key('person', id),
     staleTime: 30 * 60_000,
-    queryFn: ({ signal }) =>
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
       guard(async (): Promise<DiscoverItem[]> => {
-        if (type === 'movie') {
-          const r =
-            kind === 'similar'
-              ? await seerrRead.movieSimilar(id!, 1, { signal })
-              : await seerrRead.movieRecommendations(id!, 1, { signal })
-          return (r.results ?? []).map((x) => fromMovie(ctx, x))
-        }
-        const r =
-          kind === 'similar' ? await seerrRead.tvSimilar(id!, 1, { signal }) : await seerrRead.tvRecommendations(id!, 1, { signal })
-        return (r.results ?? []).map((x) => fromTv(ctx, x))
+        const c = await seerrRead.personCombinedCredits(id!, { signal })
+        return mergeCredits([...(c.cast ?? []).map((x) => fromCredit(ctx, x)), ...(c.crew ?? []).map((x) => fromCredit(ctx, x))])
       }),
-  })
+  }
 }
 
 export function usePersonCredits(id: number | null) {
   const { active } = useSeerrSession()
   const key = useSeerrKey()
   const ctx = useSeerrImageContext()
-  return useQuery({
-    queryKey: key('person', id),
-    enabled: active && id != null,
-    staleTime: 30 * 60_000,
-    queryFn: ({ signal }) =>
-      guard(async () => {
-        const c = await seerrRead.personCombinedCredits(id!, { signal })
-        return mergeCredits([...(c.cast ?? []).map((x) => fromCredit(ctx, x)), ...(c.crew ?? []).map((x) => fromCredit(ctx, x))])
-      }),
-  })
+  return useQuery({ ...creditsQuery(key, ctx, id), enabled: active && id != null })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -522,12 +485,6 @@ export async function getProfilesAndFolders(
   return result
 }
 
-export function useInvalidateSeerr() {
-  const client = useQueryClient()
-  return () => invalidateSeerr(client)
-}
-
-export type { PublicSettings }
 
 // ---------------------------------------------------------------------------------------------
 // Integration points for the Jellyfin pages and the main search (spec 04 §D.4); not used by Discover itself.
@@ -542,7 +499,8 @@ const tmdbIdOf = (item: TmdbItem): number | null => {
 
 /**
  * `SeerrService.similar(item)` for a Jellyfin Movie / Series / Season / Episode / Person: the "Discover" row of
- * those pages. Disabled (data undefined) while Seerr is not linked; an item without a Tmdb id gives [].
+ * those pages. Disabled (data undefined) while Seerr is not linked; an item without a Tmdb id gives []. The same cache
+ * entries as Discover's own pages ("More like this", a person's credits), so opening those asks nothing again.
  */
 export function useSeerrSimilarFor(item: TmdbItem) {
   const { active } = useSeerrSession()
@@ -550,31 +508,19 @@ export function useSeerrSimilarFor(item: TmdbItem) {
   const ctx = useSeerrImageContext()
   const tmdb = tmdbIdOf(item)
   const type = item?.Type ?? null
+  const shared =
+    tmdb == null
+      ? null
+      : type === 'Movie'
+        ? relatedQuery(key, ctx, 'movie', 'similar', tmdb)
+        : type === 'Series' || type === 'Season' || type === 'Episode'
+          ? relatedQuery(key, ctx, 'tv', 'similar', tmdb)
+          : type === 'Person'
+            ? creditsQuery(key, ctx, tmdb)
+            : null
   return useQuery({
-    queryKey: key('similarFor', type, tmdb),
+    ...(shared ?? { queryKey: key('similarFor', type, tmdb), staleTime: 30 * 60_000, queryFn: async (): Promise<DiscoverItem[]> => [] }),
     enabled: active && item != null,
-    staleTime: 30 * 60_000,
-    queryFn: ({ signal }) =>
-      guard(async (): Promise<DiscoverItem[]> => {
-        if (tmdb == null) return []
-        switch (type) {
-          case 'Movie':
-            return ((await seerrRead.movieSimilar(tmdb, 1, { signal })).results ?? []).map((x) => fromMovie(ctx, x))
-          case 'Series':
-          case 'Season':
-          case 'Episode':
-            return ((await seerrRead.tvSimilar(tmdb, 1, { signal })).results ?? []).map((x) => fromTv(ctx, x))
-          case 'Person': {
-            const c = await seerrRead.personCombinedCredits(tmdb, { signal })
-            return mergeCredits([
-              ...(c.cast ?? []).map((x) => fromCredit(ctx, x)),
-              ...(c.crew ?? []).map((x) => fromCredit(ctx, x)),
-            ])
-          }
-          default:
-            return []
-        }
-      }),
   })
 }
 
@@ -584,12 +530,9 @@ export function useSeerrSeriesFor(series: TmdbItem) {
   const key = useSeerrKey()
   const ctx = useSeerrImageContext()
   const tmdb = tmdbIdOf(series)
-  return useQuery({
-    queryKey: key('tv', tmdb, 'forSeries'),
-    enabled: active && tmdb != null,
-    staleTime: 5 * 60_000,
-    queryFn: ({ signal }) => guard(async () => fromTv(ctx, await seerrRead.tv(tmdb!, { signal }))),
-  })
+  // the show's own details entry, as its Discover page reads it: opening that page asks nothing again
+  const select = useCallback((tv: TvDetails) => fromTv(ctx, tv), [ctx])
+  return useQuery({ ...titleQuery(key, 'tv', tmdb), enabled: active && tmdb != null, select })
 }
 
 /** `discoverPerson(item)`: the Seerr person for a Jellyfin person (link target of its "view more"), or null. */
@@ -611,12 +554,82 @@ export function discoverPersonFor(person: TmdbItem & { Name?: string | null; Ove
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Request content: its search, the person's own requests and their quota
+
+/** A film or a show found by the search: the Discover item plus Seerr's media record (status, seasons). */
+export interface FoundTitle extends DiscoverItem {
+  type: 'movie' | 'tv'
+  mediaInfo: MediaInfo | null
+}
+
 /**
- * Main Search page: the Discover results show only when Seerr is linked and the per-user toggle
- * `searchIncludeDiscover` is on (SearchViewModel). Results come from `useDiscoverSearch(query)`.
+ * Seerr's search, page 1, films and shows only (people are left out), with each title's media record: Discover's
+ * search tab, Request content and the main search's Discover results all ask this.
  */
-export function useSeerrSearchEnabled(): boolean {
+export async function searchTitles(ctx: ImageContext, q: string, signal?: AbortSignal): Promise<FoundTitle[]> {
+  return ((await seerrRead.search(q, 1, { signal })).results ?? [])
+    .filter((r) => r.mediaType === 'movie' || r.mediaType === 'tv')
+    .map((r) => ({ ...fromSearch(ctx, r), type: r.mediaType as 'movie' | 'tv', mediaInfo: r.mediaInfo ?? null }))
+}
+
+/**
+ * The title search of Discover's search tab (`DiscoverSearchViewModel`: page 1, films and shows only) and of Request
+ * content, one entry for both, fresh for a minute (a request's status can change). `keepPrevious`: the previous results
+ * stay while the next load (Request content).
+ */
+export function useTitleSearch(query: string, keepPrevious = false) {
   const { active } = useSeerrSession()
-  const include = usePrefs('searchIncludeDiscover')
-  return active && include
+  const key = useSeerrKey()
+  const ctx = useSeerrImageContext()
+  const q = query.trim()
+  return useQuery({
+    queryKey: key('search', q),
+    enabled: active && q.length > 0,
+    staleTime: 60_000,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
+    queryFn: ({ signal }) => guard(() => searchTitles(ctx, q, signal)),
+  })
+}
+
+/** How many of the person's own requests "Your requests" lists (newest first). */
+export const MY_REQUESTS_TAKE = 50
+
+/** The person's own requests (`GET /request?requestedBy=me`), newest first, every status. */
+export function useMyRequests() {
+  const { active, user } = useSeerrSession()
+  const key = useSeerrKey()
+  return useQuery({
+    queryKey: key('myRequests'),
+    enabled: active && user != null,
+    staleTime: 30_000,
+    queryFn: ({ signal }) =>
+      guard(async (): Promise<MediaRequest[]> => {
+        const page = await seerrRead.requests({
+          signal,
+          query: { take: MY_REQUESTS_TAKE, skip: 0, filter: 'all', sort: 'added', requestedBy: user!.id },
+        })
+        // Seerr answers a manager with everyone's requests when it ignores requestedBy (older versions): keep the person's own.
+        return (page.results ?? []).filter((r) => r.requestedBy?.id == null || r.requestedBy.id === user!.id)
+      }),
+  })
+}
+
+/** The person's request limits; a failure counts as "no limits shown" (the line is a hint, never a blocker). */
+export function useQuota() {
+  const { active, user } = useSeerrSession()
+  const key = useSeerrKey()
+  return useQuery({
+    queryKey: key('quota'),
+    enabled: active && user != null,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async ({ signal }): Promise<SeerrQuota | null> => {
+      try {
+        return await seerrApi.quota(user!.id, { signal })
+      } catch {
+        return null
+      }
+    },
+  })
 }

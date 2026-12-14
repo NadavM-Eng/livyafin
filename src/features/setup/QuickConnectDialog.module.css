@@ -1,6 +1,6 @@
 /* The Quick Connect dialog (designer, boards QC-*, redrawn): one centred column, 560 wide (TV: ×1.3 by the board, the app
    scales by 1.25 there), square, surface-1 with a hairline and a deep shadow; the QR large first, then a hairline with
-   "or type a code", the quiet typed part, and the footer; square text buttons, no pills. */
+   "or type a code", the quiet typed part, and the footer; the app's standard square buttons, no pills. */
 .dialog.dialog {
   width: 560px;
   max-width: calc(100vw - 32px);
@@ -134,61 +134,14 @@
   font-weight: 600;
 }
 
-/* New code: square and outlined; the main (filled) button once the code ran out */
-.newCode {
-  composes: t-labelLarge from global;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 2px 16px 0;
-  border: 1PX solid var(--c-surface-variant);
-  background: transparent;
-  color: var(--c-on-surface);
-  cursor: pointer;
-}
-
-.main {
-  border-color: var(--c-primary);
-  background: var(--c-primary);
-  color: var(--c-on-primary);
-}
-
-.newCode:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-
-/* the app's focused look: light surface, dark text (focus = hover) */
-@media (hover: hover) {
-  .newCode:not(:disabled):hover,
-  .password:hover,
-  .close:hover,
-  .link:hover {
-    border-color: var(--c-inverse-surface);
-    background: var(--c-inverse-surface);
-    color: var(--c-inverse-on-surface);
-  }
-}
-
-.newCode:focus-visible,
-.password:focus-visible,
-.close:focus-visible,
-.link:focus-visible {
-  border-color: var(--c-inverse-surface);
-  background: var(--c-inverse-surface);
-  color: var(--c-inverse-on-surface);
-  outline: none;
-}
-
-.link {
-  composes: t-labelLarge from global;
-  height: 32px;
-  padding: 0 8px;
+/* "Show debug info" and the footer's quiet text buttons: the standard button without its frame, 8 to the side */
+.text.text {
   border: 0;
-  background: transparent;
+  padding-inline: 8px;
+}
+
+.accent {
   color: var(--c-primary);
-  cursor: pointer;
 }
 
 .footer {
@@ -201,23 +154,9 @@
   border-top: 1PX solid var(--c-surface-variant);
 }
 
-/* quiet text buttons: the accent colour with a key, and grey Close; square hover, no fill */
-.password,
-.close {
-  composes: t-labelLarge from global;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 2px 8px 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
+/* name and password with a key at the start, grey Close at the end; their text lines up with the column's edges */
 .password {
   margin-inline-start: -8px;
-  color: var(--c-primary);
 }
 
 .close {

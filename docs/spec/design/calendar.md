@@ -47,7 +47,7 @@ These are new tokens, to add in the Calendar's CSS module (not in the theme file
 | Token | Value | Use |
 |---|---|---|
 | `--cal-line` | #2E2938 | Hairlines between days, weeks and sections (`1PX`) |
-| `--cal-pressed` | #CFC5DB | Pressed surface (buttons, rows, menu items) |
+| `--c-inverse-surface-pressed` | per theme (Purple #CFC6D7) | Pressed surface (buttons, rows, menu items), on every page since 2026-12-13 |
 | `--cal-available` | #93DBA4 | The small play mark and "In your library" text |
 | `--cal-notice` | #FFE08A | The icon of the "Some releases couldn't be loaded" notice; its border is this colour at 45%, its fill at 7% |
 | `--cal-mark-episode` | #B9A0FF | Episode |
@@ -116,7 +116,7 @@ The filter button with filters on widens to show the count in an 18×18 `--c-pri
 | Rest | As above |
 | Hover | Background `--c-inverse-surface`, text `--c-inverse-on-surface`, border the same as the background. 120 ms linear colour change, no movement, no scale. |
 | Keyboard focus (`:focus-visible`) | The hover look plus `outline: 2px solid var(--c-border); outline-offset: 2px` |
-| Pressed (`:active`) | Background and border `--cal-pressed`, dark text |
+| Pressed (`:active`) | Background and border `--c-inverse-surface-pressed` (any page), dark text |
 | Open (view button, filter button while their pop-up is up) | The hover look, kept; the chevron points up |
 | Disabled | Text at 38% `--c-on-surface`, border at 50% `--c-surface-variant`; no hover; `aria-disabled` |
 

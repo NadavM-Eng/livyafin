@@ -1,19 +1,19 @@
 // Admin › Users › Sign-up settings (board SA-More): sign-ups open and "Forgot password?" requests open (both off at first), the two waiting list limits, wrong passwords before a new account locks (never by default, O-95), and what is fixed for now as plain text ("Who are you?" required, the form's languages, email switched off, new accounts hidden from the sign-in screen).
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SignupSettings } from '../../../api/signup'
+import { signupAvailable, type SignupSettings } from '../../../api/signup'
 import { nav } from '../../../app/nav'
-import { AdminSwitch } from '../ui/AdminSwitch'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
 import { EmptyState } from '../ui/EmptyState'
 import { notice } from '../ui/notices'
-import { NumberField } from '../ui/NumberField'
+import { NumberField } from '../../../ui/web/NumberField'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelGrid } from '../ui/Panel'
-import { SettingRow } from '../ui/SettingRow'
-import { signupAvailable, useChangeSignupSettings, useSetSignupsOpen, useSignupSettings, useSignupsLive } from './signupQueries'
+import { SettingRow } from '../../../ui/web/SettingRow'
+import { useChangeSignupSettings, useSetSignupsOpen, useSignupSettings, useSignupsLive } from './signupQueries'
 import { languageName } from './signupsModel'
 import styles from './Signups.module.css'
+import { BlockError, BlockLoading } from '../ui/BlockStates'
+import { Switch } from '../../../ui/inputs/Switch'
 
 /** A limit is saved this long after the last keystroke. */
 const SAVE_AFTER_MS = 700
@@ -56,7 +56,7 @@ export default function SignupSettingsPage() {
           ) : (
             <div className={styles.settings}>
               <SettingRow label={t('web_admin_signups_open')}>
-                <AdminSwitch
+                <Switch
                   checked={s.open}
                   disabled={setOpen.isPending}
                   label={t('web_admin_signups_open')}
@@ -65,7 +65,7 @@ export default function SignupSettingsPage() {
               </SettingRow>
               <LimitRow settings={s} field="maxPending" label={t('web_admin_signups_limit')} />
               <SettingRow label={t('web_admin_signups_reset_open')}>
-                <AdminSwitch
+                <Switch
                   checked={s.resetOpen}
                   disabled={setResetOpen.isPending}
                   label={t('web_admin_signups_reset_open')}
@@ -83,7 +83,7 @@ export default function SignupSettingsPage() {
                 <span className={styles.fixed}>{s.languages.map(languageName).join(', ')}</span>
               </SettingRow>
               <SettingRow label={t('web_admin_signups_email_setting')}>
-                <AdminSwitch checked={s.askEmail} disabled label={t('web_admin_signups_email_setting')} />
+                <Switch checked={s.askEmail} disabled label={t('web_admin_signups_email_setting')} />
               </SettingRow>
               <SettingRow label={t('web_admin_signups_hidden_setting')} as="div">
                 <span className={styles.fixed}>{t('web_admin_signups_hidden_value')}</span>

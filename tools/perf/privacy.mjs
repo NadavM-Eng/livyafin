@@ -3,16 +3,11 @@
 import { APP, launchEdge, signIn, signedInContext, trafficRecorder, save, sleep, OUT } from './lib.mjs'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { readEnvLocal } from '../lib/env.ts'
 
 const ids = JSON.parse(readFileSync(path.join(OUT, 'ids.json'), 'utf8'))
 const movies = ids.views.find((v) => v.name === 'Movies').id
-const env = Object.fromEntries(
-  readFileSync(path.join(OUT, '../../../.env.local'), 'utf8')
-    .split(/\r?\n/)
-    .map((l) => /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(l))
-    .filter(Boolean)
-    .map((m) => [m[1], m[2].replace(/^["']|["']$/g, '')]),
-)
+const env = readEnvLocal()
 const SECRET = [env.TESTSRV_PASSWORD, env.TESTSRV_ADMIN_PASSWORD].filter(Boolean)
 const redact = (s) => {
   let x = String(s ?? '')

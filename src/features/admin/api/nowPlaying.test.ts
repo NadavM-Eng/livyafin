@@ -1,9 +1,9 @@
 // Tests for the live-session order: the same rows in the same order whatever order the server sends and however their activity times move (two rows used to swap places every few seconds).
 import type { SessionInfoDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
-import { idleSessions } from '../overview/overviewModel'
 import { toDeviceRows } from '../devices/devicesModel'
 import { toNowPlayingRows } from './nowPlaying'
+import { idleSessions } from './nowPlaying'
 
 const playing = (id: string, user: string, device: string, activity: string): SessionInfoDto => ({
   Id: id,

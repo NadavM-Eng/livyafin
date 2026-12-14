@@ -1,4 +1,5 @@
 // The sign-in page's "still loading" line appears only after a real wait, and goes when the wait ends.
+// @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStillWaiting } from './useStillWaiting'

@@ -117,6 +117,14 @@
   padding-inline: 16px;
 }
 
+/* keeps a season without a mark in line with the marked ones */
+.badgeSlot {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
 .seasonChip {
   composes: t-labelLarge from global;
   display: inline-flex;

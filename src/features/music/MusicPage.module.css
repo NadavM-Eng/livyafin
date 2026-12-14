@@ -62,11 +62,6 @@
   min-height: 120px;
 }
 
-.empty {
-  composes: t-bodyLarge from global;
-  padding: 16px 8px;
-}
-
 @media (max-width: 899.98px) {
   .songs {
     width: 100%;

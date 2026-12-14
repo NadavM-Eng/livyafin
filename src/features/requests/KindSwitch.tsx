@@ -1,7 +1,7 @@
 // The All / Films / Shows switch beside the search field: three square buttons sharing their outlines, the chosen one on --c-secondary-container.
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
-import cal from '../calendar/calendar.module.css'
+import cal from '../../ui/webLook/webLook.module.css'
 import styles from './KindSwitch.module.css'
 
 export type RequestKind = 'all' | 'movie' | 'tv'

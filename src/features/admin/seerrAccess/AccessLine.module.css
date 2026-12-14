@@ -1,6 +1,6 @@
 /* An access ask in the "Waiting for approval" list (board SA-Access-Queue): the lilac "Request content" tag under the name, the person's note in italics under the reason. */
 .tag {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -14,9 +14,7 @@
 }
 
 .reasonCell {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  composes: w-column from global;
 }
 
 .note {
@@ -56,15 +54,31 @@
 }
 
 .outcome {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   color: var(--c-on-surface-variant);
   overflow-wrap: anywhere;
 }
 
 .autoWarn {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--fx-admin-warn);
+}
+
+/* "Without a password (n)": each person, then their request row (switch, reason, "Has a password now") under the name */
+.noPasswordList {
+  composes: adm-plain-list from global;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.noPasswordRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-block-end: 1PX solid var(--web-line);
 }

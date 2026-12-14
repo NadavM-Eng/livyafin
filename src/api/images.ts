@@ -1,10 +1,9 @@
 // Port of W/services/ImageUrlService.kt (spec 07 §7). URLs are built by hand (image routes are anonymous,
 // no token is added), so they work in <img src> and stay cache-friendly thanks to `tag`.
 import type { BaseItemDto, BaseItemPerson, ImageType } from '@jellyfin/sdk/lib/generated-client/models'
-import { useSyncExternalStore } from 'react'
 import { sameId } from '../lib/ids'
 import { useSessionStore } from '../stores/session'
-import { getScale, useDp } from '../theme/scale'
+import { getScale, useDp, useDpr } from '../theme/scale'
 
 export type { ImageType } from '@jellyfin/sdk/lib/generated-client/models'
 
@@ -202,8 +201,16 @@ export function getChapterImageUrl(
 // ---------------------------------------------------------------------------------------------
 // Device-pixel sizing
 
-/** Requested sizes snap up to these device-pixel buckets so the browser cache gets reused across layouts. */
-export const IMAGE_BUCKETS = [64, 96, 128, 160, 200, 240, 280, 320, 400, 480, 560, 640, 800, 960, 1280, 1600, 1920, 2560, 3840] as const
+/**
+ * Requested sizes snap up to these device-pixel buckets, so layouts of nearly the same size share one URL (browser and
+ * Jellyfin image cache). Each step is at most 12.5 % above the one before (10 % from 160 up): a picture is never more
+ * than that larger than the box it fills. With steps of 20-25 % a cold Home downloaded about a third more picture bytes.
+ */
+export const IMAGE_BUCKETS = [
+  64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 176, 192, 208, 224, 240, 256, 280, 304, 328, 352, 384, 416, 448,
+  480, 520, 560, 600, 640, 704, 768, 832, 896, 960, 1040, 1120, 1200, 1280, 1408, 1536, 1664, 1792, 1920, 2112, 2304, 2432, 2560,
+  2816, 3072, 3328, 3584, 3840,
+] as const
 
 export function bucketPx(px: number): number {
   for (const b of IMAGE_BUCKETS) if (px <= b) return b
@@ -250,14 +257,6 @@ export function itemImageUrl(
   })
 }
 
-function subscribeDpr(cb: () => void) {
-  if (typeof window === 'undefined' || !window.matchMedia) return () => {}
-  const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
-  mq.addEventListener('change', cb)
-  return () => mq.removeEventListener('change', cb)
-}
-const getDpr = () => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1)
-
 /** React version of itemImageUrl that follows interface-scale, devicePixelRatio and server changes. */
 export function useItemImageUrl(
   item: ImageItem | null | undefined,
@@ -265,7 +264,7 @@ export function useItemImageUrl(
   opts: ImageSizeOptions = {},
 ): string | null {
   const dp = useDp()
-  const dpr = useSyncExternalStore(subscribeDpr, getDpr, () => 1)
+  const dpr = useDpr()
   const baseUrl = useSessionStore((s) => s.current?.api.basePath ?? null)
   const scale = dp(1)
   return getItemImageUrl(baseUrl, item, imageType, {

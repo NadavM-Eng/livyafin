@@ -1,0 +1,44 @@
+[
+  {
+    "spec": "e2e/auth.setup.ts",
+    "title": "*",
+    "owner": "settings",
+    "reason": "Every project's sign-in in the setup loop: the first /dev/login after a cold Vite start can take over 30 s on a busy PC (page.goto timeout); the retry, on the warm server, passes. Seen in the admin batches of 2026-12-11 and 2026-12-13.",
+    "added": "2026-12-14"
+  },
+  {
+    "spec": "e2e/specs/admin-users.spec.ts",
+    "title": "Wrong-password limit › set on the user page: from Jellyfin 12 it locks the account; on 10.11 it is only counted, and the page says so",
+    "owner": "admin",
+    "reason": "Failed once and passed on its retry in an admin batch on 2026-12-13, beside the cold setup sign-in; the cause was not found.",
+    "added": "2026-12-14"
+  },
+  {
+    "spec": "e2e/specs/drawer.spec.ts",
+    "title": "keyboard: Enter on the Live TV entry moves focus from the drawer into the guide",
+    "owner": "frontend",
+    "reason": "In the full release run at 5a3ee8e (2026-12-13, 4 workers) ArrowLeft did not bring focus back to the drawer entry within 10 s; it passed alone and 6 times out of 6 in parallel.",
+    "added": "2026-12-14"
+  },
+  {
+    "spec": "e2e/specs/playback-video-track.spec.ts",
+    "title": "a title with two video tracks: Settings > Video track plays the second picture, copied by the server",
+    "owner": "playback",
+    "reason": "The server's report that the picture is copied did not come within 20 s while the full run kept the throwaway server busy (full runs of 2026-12-12 and 5a3ee8e, 2026-12-13); it passes alone.",
+    "added": "2026-12-14"
+  },
+  {
+    "spec": "e2e/specs/subtitles-skip.spec.ts",
+    "title": "PGS subtitles over a directly played file: the picture of the new position is back about 50 ms after the skip, never before the video has landed",
+    "owner": "playback",
+    "reason": "A 300 ms bound: 355 ms in the full release run at 5a3ee8e (2026-12-13) on a busy PC, 114 ms alone.",
+    "added": "2026-12-14"
+  },
+  {
+    "spec": "e2e/specs/context-menu.spec.ts",
+    "title": "touch: the card \"More\" button takes a finger-sized (44px) press around its 28px circle",
+    "owner": "frontend",
+    "reason": "In the release run at 85a948e (2026-12-14) the row was still moving under the PC's load when the press landed; it passed alone.",
+    "added": "2026-12-14"
+  }
+]

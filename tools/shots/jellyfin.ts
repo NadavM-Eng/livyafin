@@ -34,6 +34,8 @@ export interface JfClient {
   first(params: Params): Promise<JfItem | null>
   /** memoized lookup: the same key resolves once per run */
   memo<T>(key: string, load: () => Promise<T>): Promise<T>
+  /** an item of this type with exactly this name (test-server fixtures), memoized */
+  byName(type: string, name: string): Promise<JfItem | null>
 
   // typical subjects
   views(): Promise<JfItem[]>
@@ -99,6 +101,7 @@ export function createJfClient(baseUrl: string, token: string, userId: string): 
     items,
     first,
     memo,
+    byName: (type, name) => memo(`name:${type}:${name}`, async () => (await items({ includeItemTypes: type, searchTerm: name, limit: 8 })).find((i) => i.Name === name) ?? null),
     views: () =>
       memo('views', async () => (await get<{ Items?: JfItem[] }>('/UserViews', { userId }))?.Items ?? []),
     libraryOf: (ct) => memo(`lib:${ct}`, async () => (await client.views()).find((v) => v.CollectionType === ct) ?? null),

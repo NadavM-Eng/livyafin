@@ -11,10 +11,10 @@ import { getSession } from '../../../api/session'
 import { toast } from '../../../app/toast'
 import { i18next } from '../../../i18n'
 import { MUSIC_QUEUE_EMPTY, useMusicQueue, type AudioItem, type MusicQueueState } from '../../../stores/musicQueue'
-import { DETAIL_ITEM_FIELDS } from '../../common/itemFields'
-import { detectCapabilities } from '../../playback/engine/capabilities'
-import { bindMediaSession, updateMediaPosition } from '../../playback/engine/platform'
-import { addMediaPlayingProbe } from '../../photos/screensaverService'
+import { DETAIL_ITEM_FIELDS } from '../../../api/itemFields'
+import { audioFileSupport } from '../../../api/playback/capabilities'
+import { bindMediaSession, setMediaMetadata, updateMediaPosition } from '../../../api/playback/platform'
+import { addMediaPlayingProbe } from '../../common/screensaverService'
 import { allSongs, songPages, sourceForItem, type SongSource } from '../data/songSources'
 import {
   appendEntries,
@@ -28,10 +28,11 @@ import {
   shuffleOrderFrom,
 } from '../queue/queueOps'
 import { audioOnly, toAudioItem } from './audioItem'
-import { MusicReporter, stopTranscode } from './reporter'
+import { ProgressReporter, stopTranscode } from '../../../api/playback/reporting'
 import { browserAudioContainers, canDirectPlay, universalAudioUrl } from './streamUrl'
 import { stopThemeSong } from './themeSongs'
 import { ensureVisualizerTap } from './visualizerTap'
+import { randomId } from '../../../lib/ids'
 
 /** MusicService/NowPlaying: Rewind 10 s, FastForward 30 s. */
 export const SEEK_BACK_MS = 10_000
@@ -48,7 +49,7 @@ let elements: [HTMLAudioElement, HTMLAudioElement] | null = null
 let activeSlot: 0 | 1 = 0
 let stream: Stream | null = null
 let preloaded: { key: string; slot: 0 | 1 } | null = null
-let reporter: MusicReporter | null = null
+let reporter: ProgressReporter | null = null
 let sessionApi: Api | null = null
 let unbindMediaSession: (() => void) | null = null
 let containers: string[] | null = null
@@ -78,7 +79,6 @@ function makeElement(): HTMLAudioElement {
   el.addEventListener('timeupdate', onTime)
   el.addEventListener('durationchange', onTime)
   el.addEventListener('progress', onTime)
-  el.addEventListener('waiting', onWaiting)
   el.addEventListener('ended', onEnded)
   el.addEventListener('error', onError)
   return el
@@ -87,34 +87,13 @@ function makeElement(): HTMLAudioElement {
 function ensureElements(): [HTMLAudioElement, HTMLAudioElement] {
   if (!elements) {
     elements = [makeElement(), makeElement()]
-    const { volume, muted } = get()
-    for (const el of elements) {
-      el.volume = volume
-      el.muted = muted
-    }
   }
   return elements
 }
 
-async function audioContainers(): Promise<string[]> {
-  if (containers) return containers
-  const caps = await detectCapabilities()
-  const a = caps.audio
-  const wav = typeof document !== 'undefined' && document.createElement('audio').canPlayType('audio/wav') !== ''
-  containers = browserAudioContainers({
-    aac: a.aac.file,
-    mp3: a.mp3.file,
-    opus: a.opus.file,
-    flac: a.flac.file,
-    vorbis: a.vorbis.file,
-    alac: a.alac.file,
-    wav,
-  })
+function audioContainers(): string[] {
+  containers ??= browserAudioContainers(audioFileSupport())
   return containers
-}
-
-function newPlaySessionId(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().replace(/-/g, '') : `${Date.now()}${Math.random()}`
 }
 
 function positionOf(el: HTMLAudioElement | null): number {
@@ -139,21 +118,18 @@ function ensureSession(): Api | null {
   const s = getSession()
   if (!s) return null
   if (!reporter || sessionApi !== s.api) {
-    reporter?.stop()
+    reporter?.release({ startedOnly: true })
     sessionApi = s.api
-    reporter = new MusicReporter(s.api, () => {
-      const entry = currentAudio()
-      if (!entry || !stream) return null
-      const el = activeEl()
-      return {
-        itemId: entry.id,
-        positionMs: positionOf(el),
-        paused: el?.paused ?? true,
-        muted: el?.muted ?? false,
-        playMethod: stream.transcode ? 'Transcode' : 'DirectPlay',
-        playSessionId: stream.playSessionId,
-      }
-    })
+    // One reporting session for the whole queue: a track change only changes the item id of the next report, as
+    // upstream. Upstream always reports DirectPlay; Transcode here lets the server clean up.
+    reporter = new ProgressReporter(
+      s.api,
+      () => {
+        const entry = currentAudio()
+        return entry && stream ? { itemId: entry.id, playMethod: stream.transcode ? 'Transcode' : 'DirectPlay', playSessionId: stream.playSessionId } : null
+      },
+      { positionMs: () => positionOf(activeEl()), isPaused: () => activeEl()?.paused ?? true, isMuted: () => activeEl()?.muted ?? false },
+    )
   }
   if (!unbindMediaSession) {
     unbindMediaSession = bindMediaSession({
@@ -170,8 +146,8 @@ function ensureSession(): Api | null {
   if (!pagehideBound && typeof window !== 'undefined') {
     pagehideBound = true
     window.addEventListener('pagehide', () => {
-      if (stream?.transcode && sessionApi) stopTranscode(sessionApi, stream.playSessionId)
-      reporter?.stop(true)
+      reporter?.release({ startedOnly: true })
+      reporter = null
     })
   }
   stopThemeSong()
@@ -181,9 +157,8 @@ function ensureSession(): Api | null {
 /** `MusicService.stop()`: Stopped report, release the output, clear the queue. */
 export function stop() {
   fillGeneration++
-  reporter?.stop()
+  reporter?.release({ startedOnly: true })
   reporter = null
-  if (stream?.transcode && sessionApi) stopTranscode(sessionApi, stream.playSessionId)
   stream = null
   preloaded = null
   sessionApi = null
@@ -198,8 +173,7 @@ export function stop() {
     }
     switching = false
   }
-  const { volume, muted } = get()
-  set({ ...MUSIC_QUEUE_EMPTY, volume, muted, version: get().version + 1 })
+  set(MUSIC_QUEUE_EMPTY)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -211,12 +185,10 @@ async function loadCurrent(autoplay: boolean, startMs = 0) {
   const session = getSession()
   if (!entry || !api || !session) return
   const [a, b] = ensureElements()
-  const list = await audioContainers()
-  // the queue may have moved on while capabilities were detected
-  if (currentAudio()?.key !== entry.key) return
+  const list = audioContainers()
   const transcode = !canDirectPlay(entry, list)
   if (stream?.transcode && sessionApi) stopTranscode(sessionApi, stream.playSessionId)
-  set({ error: null, positionMs: startMs, durationMs: entry.runtimeMs ?? 0, bufferedMs: 0 })
+  set({ positionMs: startMs, durationMs: entry.runtimeMs ?? 0, bufferedMs: 0 })
   switching = true
   try {
     if (preloaded && preloaded.key === entry.key && !transcode && startMs === 0) {
@@ -229,10 +201,10 @@ async function loadCurrent(autoplay: boolean, startMs = 0) {
         prev.load()
       }
       const el = activeEl()!
-      stream = { key: entry.key, itemId: entry.id, transcode: false, offsetMs: 0, playSessionId: el.dataset.playSessionId ?? newPlaySessionId() }
+      stream = { key: entry.key, itemId: entry.id, transcode: false, offsetMs: 0, playSessionId: el.dataset.playSessionId ?? randomId() }
       el.currentTime = 0
     } else {
-      const playSessionId = newPlaySessionId()
+      const playSessionId = randomId()
       const el = (elements ?? [a, b])[activeSlot]
       const other = (elements ?? [a, b])[activeSlot === 0 ? 1 : 0]
       if (preloaded) {
@@ -290,7 +262,7 @@ function preloadNext() {
   if (!session || !sessionApi) return
   const slot: 0 | 1 = activeSlot === 0 ? 1 : 0
   const el = elements[slot]
-  const playSessionId = newPlaySessionId()
+  const playSessionId = randomId()
   el.src = universalAudioUrl({
     baseUrl: sessionApi.basePath,
     token: sessionApi.accessToken,
@@ -306,19 +278,9 @@ function preloadNext() {
   preloaded = { key: entry.key, slot }
 }
 
-function updateMetadata(entry: AudioItem) {
-  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
-  try {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: entry.title ?? '',
-      artist: entry.artistNames ?? '',
-      album: entry.albumTitle ?? '',
-      artwork: entry.imageUrl ? [{ src: entry.imageUrl }] : [],
-    })
-  } catch {
-    // MediaMetadata unavailable
-  }
-}
+// the shared one loads the cover once before the browser's media controls ask for it (twice, at the same moment)
+const updateMetadata = (entry: AudioItem) =>
+  setMediaMetadata({ title: entry.title ?? '', subtitle: entry.artistNames ?? '', album: entry.albumTitle ?? '', artworkUrl: entry.imageUrl })
 
 // ---------------------------------------------------------------------------------------------
 // Element events (only the active element counts)
@@ -329,8 +291,10 @@ function isActive(e: Event) {
 
 function onPlaying(e: Event) {
   if (!isActive(e)) return
-  set({ status: 'playing', pausedAt: null, buffering: false })
-  reporter?.onPlaying()
+  set({ status: 'playing', pausedAt: null })
+  // back from the back-forward cache after pagehide: a new reporting session
+  if (!reporter) ensureSession()
+  reporter?.onPlayingChanged(true)
   syncPosition(true)
 }
 
@@ -339,12 +303,8 @@ function onPause(e: Event) {
   const el = e.target as HTMLAudioElement
   if (el.ended) return
   set({ status: 'paused', pausedAt: Date.now() })
-  reporter?.progress()
+  reporter?.onPlayingChanged(false)
   syncPosition(true)
-}
-
-function onWaiting(e: Event) {
-  if (isActive(e)) set({ buffering: true })
 }
 
 function syncPosition(force = false) {
@@ -361,7 +321,6 @@ function syncPosition(force = false) {
 
 function onTime(e: Event) {
   if (!isActive(e)) return
-  if (get().buffering && !(e.target as HTMLAudioElement).paused && e.type === 'timeupdate') set({ buffering: false })
   syncPosition()
 }
 
@@ -369,7 +328,7 @@ function onEnded(e: Event) {
   if (!isActive(e)) return
   const el = e.target as HTMLAudioElement
   // STATE_ENDED: progress with position = duration
-  reporter?.progress(durationOf(el, currentAudio()))
+  reporter?.report(durationOf(el, currentAudio()))
   const s = get()
   const idx = nextIndex(s, true)
   if (idx < 0) {
@@ -397,7 +356,6 @@ function onError(e: Event) {
     return
   }
   const message = el.error?.message || i18next.t('web_playback_error_failed')
-  set({ error: message })
   toast(i18next.t('web_music_error', { p1: currentAudio()?.title ?? '', p2: message }))
   const s = get()
   const idx = nextIndex(s, false)
@@ -412,10 +370,6 @@ function onError(e: Event) {
 // ---------------------------------------------------------------------------------------------
 // Queue commands
 
-function bumpVersion() {
-  set((s) => ({ version: s.version + 1 }))
-}
-
 /** `setQueue(list, shuffled)`: replaces the queue with the AUDIO items of `items` and starts playing. */
 export async function setQueue(items: readonly (BaseItemDto | null | undefined)[], shuffled: boolean) {
   const api = ensureSession()
@@ -425,7 +379,6 @@ export async function setQueue(items: readonly (BaseItemDto | null | undefined)[
   const base = { ...get(), entries: [], currentIndex: 0, order: [], shuffle: shuffled }
   const next = appendEntries(base, entries)
   set({ ...next, shuffle: shuffled, loading: false })
-  bumpVersion()
   if (entries.length) await loadCurrent(true)
 }
 
@@ -439,14 +392,12 @@ export async function setQueueFromSource(source: SongSource, startIndex: number,
   if (!api || !session) return
   const gen = ++fillGeneration
   set({ entries: [], currentIndex: 0, order: [], shuffle: shuffled, loading: true })
-  bumpVersion()
   let first = true
   try {
     for await (const page of songPages(api, session.user.id, source, startIndex)) {
       if (gen !== fillGeneration) return
       const items = audioOnly(page).map((i) => toAudioItem(i, api.basePath))
       set((s) => appendEntries(s, items))
-      bumpVersion()
       if (first && get().entries.length) {
         first = false
         void loadCurrent(true)
@@ -497,7 +448,6 @@ export async function addToQueue(item: BaseItemDto) {
     if (!items.length) return
     const wasEmpty = get().entries.length === 0
     set((s) => appendEntries(s, items))
-    bumpVersion()
     if (wasEmpty || !stream) await loadCurrent(true)
     else if (activeEl()?.paused) await playActive()
   } finally {
@@ -517,7 +467,6 @@ export async function playNext(item: BaseItemDto) {
   if (!items.length) return
   const wasEmpty = get().entries.length === 0
   set((s) => insertNext(s, items))
-  bumpVersion()
   if (wasEmpty || !stream) await loadCurrent(true)
 }
 
@@ -599,10 +548,6 @@ export function hasNext(s: MusicQueueState): boolean {
   return nextIndex(s, false) >= 0
 }
 
-export function hasPrevious(s: MusicQueueState): boolean {
-  return s.entries.length > 0
-}
-
 export function seekTo(ms: number) {
   const el = activeEl()
   if (!el || !stream) return
@@ -616,7 +561,7 @@ export function seekTo(ms: number) {
   }
   set({ positionMs: target })
   // a transcode reload sets the new stream offset asynchronously: report the target, not the probe's old position
-  reporter?.progress(target)
+  reporter?.report(target)
 }
 
 export function seekBy(deltaMs: number) {
@@ -629,7 +574,6 @@ export function toggleShuffle() {
   const on = !s.shuffle
   set({ shuffle: on, order: on ? shuffleOrderFrom(s.entries, s.entries[s.currentIndex]?.key ?? null) : s.entries.map((e) => e.key) })
   preloaded = null
-  bumpVersion()
 }
 
 export function cycleRepeat() {
@@ -644,7 +588,6 @@ export function moveQueue(from: number, to: number) {
   set(moved)
   if (!get().shuffle) set({ order: get().entries.map((e) => e.key) })
   preloaded = null
-  bumpVersion()
 }
 
 /** `removeFromQueue(index)`. */
@@ -658,7 +601,6 @@ export function removeFromQueue(index: number) {
     return
   }
   set(rest)
-  bumpVersion()
   preloaded = null
   if (currentChanged) {
     if (ended) {
@@ -682,18 +624,6 @@ export function moveToNext(index: number) {
   moveQueue(index, target)
 }
 
-export function setVolume(volume: number) {
-  const v = Math.max(0, Math.min(1, volume))
-  if (elements) for (const el of elements) el.volume = v
-  set({ volume: v, muted: v === 0 ? get().muted : false })
-  if (elements && v > 0) for (const el of elements) el.muted = false
-}
-
-export function setMuted(muted: boolean) {
-  if (elements) for (const el of elements) el.muted = muted
-  set({ muted })
-}
-
 /** Connects the visualizer analyser; false when the browser cannot provide one (or CORS blocks it). */
 export async function enableVisualizer(): Promise<boolean> {
   if (corsFailed) return false
@@ -703,9 +633,4 @@ export async function enableVisualizer(): Promise<boolean> {
 /** The playing element (tests read `currentTime` / decoded bytes from it). */
 export function musicElement(): HTMLAudioElement | null {
   return activeEl()
-}
-
-/** Current stream details (debugging, tests). */
-export function musicStreamInfo(): { transcode: boolean; playSessionId: string } | null {
-  return stream ? { transcode: stream.transcode, playSessionId: stream.playSessionId } : null
 }

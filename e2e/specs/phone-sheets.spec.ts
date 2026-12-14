@@ -3,13 +3,7 @@
 // label on hover / focus (src/ui/overlays/Dialog.module.css, src/ui/buttons/ExpandableButton.module.css).
 import type { Locator, Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
-import type { JellyfinApi } from '../fixtures/api'
-
-async function moviesLibrary(api: JellyfinApi) {
-  const lib = (await api.userViews()).find((v) => v.Name === 'Movies' && v.CollectionType === 'movies')
-  if (!lib) throw new Error('e2e: the test server has no "Movies" library')
-  return lib
-}
+import { moviesLibrary } from '../fixtures/helpers'
 
 /** The open dialog's box and the window's size. */
 async function dialogBox(page: Page) {

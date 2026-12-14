@@ -1,16 +1,11 @@
-// Tests for the admin subject list: shipped flags, path matching and the nav.admin builders.
+// Tests for the admin subject list: path matching and the nav.admin builders.
 import { describe, expect, it } from 'vitest'
 import { nav } from '../../../app/nav'
-import { isShipped, shippedSubjects, SUBJECTS, subjectForPath, type Subject } from './subjects'
+import { SUBJECTS, subjectForPath, type Subject } from './subjects'
 
 describe('subjects', () => {
-  it('ships the subjects whose pages are built', () => {
-    expect(shippedSubjects().map((s) => s.id)).toEqual(['overview', 'server', 'users', 'libraries', 'playback', 'devices', 'statistics', 'plugins', 'maintenance', 'livetv', 'network'])
-    expect(isShipped('overview')).toBe(true)
-    expect(isShipped('plugins')).toBe(true)
-  })
-
-  it('has Overview and ten subjects, each with a distinct path and label', () => {
+  it('has Overview and ten subjects in the side navigation order, each with a distinct path and label', () => {
+    expect(SUBJECTS.map((s) => s.id)).toEqual(['overview', 'server', 'users', 'libraries', 'playback', 'devices', 'statistics', 'plugins', 'maintenance', 'livetv', 'network'])
     expect(SUBJECTS).toHaveLength(11)
     expect(new Set(SUBJECTS.map((s) => s.path)).size).toBe(11)
     expect(new Set(SUBJECTS.map((s) => s.labelKey)).size).toBe(11)
@@ -33,9 +28,7 @@ describe('subjects', () => {
   })
 
   it('works on a custom list', () => {
-    const list: Subject[] = [{ id: 'server', path: '/admin/server', labelKey: 'k', shipped: true }]
-    expect(shippedSubjects(list)).toHaveLength(1)
-    expect(isShipped('server', list)).toBe(true)
+    const list: Subject[] = [{ id: 'server', path: '/admin/server', labelKey: 'k' }]
     expect(subjectForPath('/admin/server', list)?.id).toBe('server')
   })
 })

@@ -1,0 +1,36 @@
+/* PlaylistDialog in the web kit's dialog: the search box, the list (or its spinner, or what went wrong). */
+.panel {
+  align-self: flex-start;
+  margin-top: 24px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  /* the placeholder for the dialog's first focus */
+  outline: none;
+}
+
+/* SearchEditTextBox(Modifier.fillMaxWidth()): two classes, so it wins over the kit box's own cap. */
+.searchRow {
+  display: flex;
+}
+
+.searchRow > .search {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
+
+.spinner {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+}
+
+.error {
+  composes: w-secondary from global;
+  margin: 0;
+  color: var(--c-error);
+}

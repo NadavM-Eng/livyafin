@@ -1,13 +1,17 @@
+import { scrollBehavior } from '../../../lib/media'
 import type { LyricDto } from '@jellyfin/sdk/lib/generated-client/models'
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { lyricText } from './lyricsModel'
+import { usePageShown } from '../../../lib/usePageShown'
+import { useMusicQueue } from '../../../stores/musicQueue'
+import { musicElement } from '../service/musicService'
+import { currentLyricIndex, LYRIC_TICK_MS, lyricText } from './lyricsModel'
 import styles from './LyricsPane.module.css'
+import { ticksToMs } from '../../../lib/format'
 
 export type LyricsPaneProps = {
   lyrics: LyricDto
-  current: number | null
   onSeek: (ms: number) => void
   /** lyric focus hides the controls (NowPlayingPage: `lyricsFocused`) */
   onFocusChange: (focused: boolean) => void
@@ -19,11 +23,12 @@ export type LyricsPaneProps = {
  * A focused line gets border@33%; clicking a synced line seeks to it. The list follows the current line only
  * while it has no focus and only when the line is off-screen.
  */
-export function LyricsPane({ lyrics, current, onSeek, onFocusChange }: LyricsPaneProps) {
+export function LyricsPane({ lyrics, onSeek, onFocusChange }: LyricsPaneProps) {
   const { t } = useTranslation()
   const list = useRef<HTMLDivElement>(null)
   const [hasFocus, setHasFocus] = useState(false)
   const lines = lyrics.Lyrics ?? []
+  const current = useCurrentLine(lyrics)
 
   useEffect(() => {
     const box = list.current
@@ -33,7 +38,7 @@ export function LyricsPane({ lyrics, current, onSeek, onFocusChange }: LyricsPan
     if (!el) return
     const top = el.offsetTop - box.offsetTop
     const visible = top >= box.scrollTop && top + el.offsetHeight <= box.scrollTop + box.clientHeight
-    if (!visible) box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    if (!visible) box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: scrollBehavior() })
   }, [current, hasFocus])
 
   return (
@@ -62,7 +67,7 @@ export function LyricsPane({ lyrics, current, onSeek, onFocusChange }: LyricsPan
           className={clsx(styles.line, current != null && i !== current && styles.dim)}
           aria-current={i === current || undefined}
           onClick={() => {
-            if (line.Start != null) onSeek(line.Start / 10_000)
+            if (line.Start != null) onSeek(ticksToMs(line.Start))
           }}
         >
           {lyricText(line.Text)}
@@ -70,4 +75,22 @@ export function LyricsPane({ lyrics, current, onSeek, onFocusChange }: LyricsPan
       ))}
     </div>
   )
+}
+
+/** The line being sung, read from the playing element every 150 ms while the page is shown (only this pane redraws). */
+function useCurrentLine(lyrics: LyricDto): number | null {
+  const [index, setIndex] = useState<number | null>(null)
+  const shown = usePageShown()
+  useEffect(() => {
+    if (!shown) return
+    const tick = () => {
+      const el = musicElement()
+      const pos = el && !el.paused ? el.currentTime * 1000 : useMusicQueue.getState().positionMs
+      setIndex(currentLyricIndex(lyrics, pos))
+    }
+    tick()
+    const id = setInterval(tick, LYRIC_TICK_MS)
+    return () => clearInterval(id)
+  }, [lyrics, shown])
+  return index
 }

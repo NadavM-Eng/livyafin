@@ -146,8 +146,3 @@ export async function extractBackdropColors(url: string | null): Promise<Backdro
   }
   return p
 }
-
-/** `clearColorCache()` */
-export function clearBackdropColorCache() {
-  cache.clear()
-}

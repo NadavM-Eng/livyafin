@@ -1,14 +1,11 @@
 // Devices and activity › Activity (boards P-Activity, P-Activity-busy, P-Activity-person): four tiles, the log of the chosen period grouped by day with filters for person, device and kind, and, for one person, what they watched with how far each play got, their plays per day, devices and sign-ins.
-import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useActivityEvents, useDeviceList, useItemDetails, deviceName } from '../api/activity'
 import { adminKey } from '../api/keys'
-import { useFailedSignIns, useSessions } from '../api/queries'
+import { useSessions } from '../api/queries'
+import { useReadAgainOnActivity } from '../api/useReadAgainOnActivity'
 import { useStatsUsers } from '../api/statsQueries'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
-import { normaliseId, shortNumber } from '../overview/statsModel'
-import { useNow } from '../overview/useNow'
 import { isForbiddenError } from '../shell/gate'
 import { AdminForbidden } from '../ui/AdminForbidden'
 import { DashPage } from '../ui/PageBar'
@@ -17,16 +14,22 @@ import { ColumnsMenu } from '../ui/ColumnsMenu'
 import { DataTable, useDataTable, useSortedRows } from '../ui/DataTable'
 import { PeoplePicker } from '../ui/PeoplePicker'
 import { ALL_PEOPLE, isAllPeople, singlePerson } from '../ui/peopleChoice'
-import { Select } from '../ui/Select'
+import { Select } from '../../../ui/web/Select'
 import { StatTile, StatTiles, TileIcon } from '../ui/StatTile'
 import { ACTIVITY_KINDS, countKinds, deviceKey, filterEvents, type ActivityEvent } from './activityModel'
 import { LogDetails } from './LogDetails'
+import tableCss from '../ui/tableTools.module.css'
 import styles from './Devices.module.css'
 import { DevicesBar } from './DevicesBar'
 import { LOG_TABLE, PERSON_TABLE, useActivityColumns, type RowContext } from './activityColumns'
-import { LogPager } from './LogPager'
+import { Pager } from '../ui/Pager'
 import { PersonPanels } from './PersonPanels'
 import { ACTIVITY_PERIODS, useActivityParams } from './useActivityParams'
+import { useNow } from '../../../lib/useNow'
+import { normaliseId } from '../api/ids'
+import { BlockError, BlockLoading } from '../ui/BlockStates'
+import { shortNumber } from '../ui/shortNumber'
+import { appName } from '../api/playStats'
 
 /** Played items looked up at most, so Item and How far can sort the whole list (one request per 80). */
 const ITEM_LOOKUP_CAP = 1600
@@ -39,22 +42,13 @@ export default function ActivityPage() {
   const users = useStatsUsers()
   const devices = useDeviceList()
   const sessions = useSessions()
-  const now = useNow()
-  const client = useQueryClient()
+  const now = useNow(30_000)
   // the log row whose details are open, and the row element they sit under
   const [openRow, setOpenRow] = useState<{ event: ActivityEvent; anchor: HTMLElement } | null>(null)
   const detailTitle = (e: ActivityEvent) =>
     e.kind === 'signin' ? t('web_admin_devices_signed_in') : e.kind === 'failed' ? t('web_admin_devices_failed_signin') : e.kind === 'play' ? t('web_admin_devices_watched') : (e.text ?? '')
 
-  // new activity on the socket (the sign-ins read follows it): read the log again, at most once a minute
-  const activityAt = useFailedSignIns().dataUpdatedAt
-  const lastRead = useRef(0)
-  useEffect(() => {
-    if (!activityAt || !load.dataUpdatedAt) return
-    if (activityAt - Math.max(load.dataUpdatedAt, lastRead.current) < 60_000) return
-    lastRead.current = activityAt
-    void client.invalidateQueries({ queryKey: adminKey('log', 'events') })
-  }, [activityAt, load.dataUpdatedAt, client])
+  useReadAgainOnActivity(adminKey('log', 'events'), load.dataUpdatedAt)
 
   const names = useMemo(() => new Map((users.data ?? []).map((u) => [u.id, u.name])), [users.data])
   const device = p.deviceId ? devices.data?.find((d) => d.Id === p.deviceId) : undefined
@@ -127,31 +121,31 @@ export default function ActivityPage() {
   const personDevices = new Set(plays.map((e) => deviceKey(e.device, e.client)))
   const tiles = p.userId ? (
     <>
-      <StatTile name="plays" icon={<TileIcon>{ICONS.play}</TileIcon>} value={has ? num(counts.play) : dash} caption={t('web_admin_devices_tile_person_plays', { p1: personName ?? '', p2: inPeriod(p.days) })} {...kindTile('play')} />
+      <StatTile name="plays" icon={<TileIcon name="playCircle" />} value={has ? num(counts.play) : dash} caption={t('web_admin_devices_tile_person_plays', { p1: personName ?? '', p2: inPeriod(p.days) })} {...kindTile('play')} />
       {plugin ? (
-        <StatTile name="watched" icon={<TileIcon>{ICONS.clock}</TileIcon>} value={has ? hours : dash} caption={t('web_admin_devices_tile_watched', { p1: inPeriod(p.days) })} />
+        <StatTile name="watched" icon={<TileIcon name="time" />} value={has ? hours : dash} caption={t('web_admin_devices_tile_watched', { p1: inPeriod(p.days) })} />
       ) : (
-        <StatTile name="signins" icon={<TileIcon>{ICONS.signin}</TileIcon>} value={has ? num(counts.signin) : dash} caption={t('web_admin_devices_tile_signins')} {...kindTile('signin')} />
+        <StatTile name="signins" icon={<TileIcon name="signin" />} value={has ? num(counts.signin) : dash} caption={t('web_admin_devices_tile_signins')} {...kindTile('signin')} />
       )}
-      <StatTile name="devices" icon={<TileIcon>{ICONS.devices}</TileIcon>} value={has && plugin ? num(personDevices.size) : dash} caption={t('web_admin_devices_tile_devices_used')} anchor="person-devices" />
+      <StatTile name="devices" icon={<TileIcon name="devices" />} value={has && plugin ? num(personDevices.size) : dash} caption={t('web_admin_devices_tile_devices_used')} anchor="person-devices" />
       <LastSeenTile userId={p.userId} now={now} />
     </>
   ) : (
     <>
-      <StatTile name="plays" icon={<TileIcon>{ICONS.play}</TileIcon>} value={has ? num(counts.play) : dash} caption={t('web_admin_devices_tile_plays', { p1: inPeriod(p.days) })} {...kindTile('play')} />
+      <StatTile name="plays" icon={<TileIcon name="playCircle" />} value={has ? num(counts.play) : dash} caption={t('web_admin_devices_tile_plays', { p1: inPeriod(p.days) })} {...kindTile('play')} />
       {plugin ? (
-        <StatTile name="watched" icon={<TileIcon>{ICONS.clock}</TileIcon>} value={has ? hours : dash} caption={t('web_admin_devices_tile_watched', { p1: inPeriod(p.days) })} />
+        <StatTile name="watched" icon={<TileIcon name="time" />} value={has ? hours : dash} caption={t('web_admin_devices_tile_watched', { p1: inPeriod(p.days) })} />
       ) : (
-        <StatTile name="people" icon={<TileIcon>{ICONS.people}</TileIcon>} value={has ? num(new Set(plays.map((e) => e.userId)).size) : dash} caption={t('web_admin_devices_tile_people_watched')} />
+        <StatTile name="people" icon={<TileIcon name="people" />} value={has ? num(new Set(plays.map((e) => e.userId)).size) : dash} caption={t('web_admin_devices_tile_people_watched')} />
       )}
-      <StatTile name="signins" icon={<TileIcon>{ICONS.signin}</TileIcon>} value={has ? num(counts.signin) : dash} caption={t('web_admin_devices_tile_signins')} {...kindTile('signin')} />
-      <StatTile name="failed" problem icon={<TileIcon>{ICONS.failed}</TileIcon>} value={has ? num(counts.failed) : dash} caption={t('web_admin_devices_tile_failed')} {...kindTile('failed')} />
+      <StatTile name="signins" icon={<TileIcon name="signin" />} value={has ? num(counts.signin) : dash} caption={t('web_admin_devices_tile_signins')} {...kindTile('signin')} />
+      <StatTile name="failed" problem icon={<TileIcon name="error" />} value={has ? num(counts.failed) : dash} caption={t('web_admin_devices_tile_failed')} {...kindTile('failed')} />
     </>
   )
 
   const deviceOptions = [
     { value: '', label: t('web_admin_devices_devices_all') },
-    ...(devices.data ?? []).filter((d) => d.Id).map((d) => ({ value: d.Id ?? '', label: [deviceName(d), d.AppName].filter(Boolean).join(' · ') })),
+    ...(devices.data ?? []).filter((d) => d.Id).map((d) => ({ value: d.Id ?? '', label: [deviceName(d), appName(d.AppName)].filter(Boolean).join(' · ') })),
     ...(p.deviceId && !device ? [{ value: p.deviceId, label: '…' }] : []),
   ]
   const kindOptions = [
@@ -168,7 +162,7 @@ export default function ActivityPage() {
         name="log"
         title={title}
         end={
-          <div className={styles.filters} role="group" aria-label={t('web_admin_devices_filters')}>
+          <div className={tableCss.filters} role="group" aria-label={t('web_admin_devices_filters')}>
             <Select value={String(p.days)} onChange={(v) => set({ days: Number(v) })} options={ACTIVITY_PERIODS.map((d) => ({ value: String(d), label: periodLabel(d) }))} label={t('web_admin_devices_period')} width={200} name="period" />
             <PeoplePicker
               value={p.people}
@@ -204,7 +198,7 @@ export default function ActivityPage() {
                 <PanelNote>{t(filtered ? 'web_admin_devices_none_match' : 'web_admin_devices_none')}</PanelNote>
               </>
             ) : (
-              <div className={styles.tableBlock} data-admin-log={personPlays ? 'plays' : 'events'}>
+              <div className={tableCss.tableBlock} data-admin-log={personPlays ? 'plays' : 'events'}>
                 {/* the table's own line: what the list leaves out at its start, the Columns menu at its end */}
                 <div className={styles.toolbar}>
                   <div className={styles.toolbarNotes}>
@@ -237,7 +231,7 @@ export default function ActivityPage() {
                   })}
                 />
                 {openRow && <LogDetails event={openRow.event} title={detailTitle(openRow.event)} anchor={openRow.anchor} onClose={() => setOpenRow(null)} />}
-                <LogPager page={page} perPage={p.perPage} total={list.length} noun={personPlays ? 'plays' : 'events'} onChange={(n) => set({ page: n.page, perPage: n.perPage })} />
+                <Pager page={page} perPage={p.perPage} total={list.length} noun={personPlays ? 'plays' : 'events'} onChange={(n) => set({ page: n.page, perPage: n.perPage })} />
               </div>
             )}
           </>
@@ -255,7 +249,7 @@ function LastSeenTile({ userId, now }: { userId: string; now: number }) {
   const active = (sessions.data ?? []).some((s) => normaliseId(s.UserId) === userId)
   const last = Math.max(0, ...(devices.data ?? []).filter((d) => normaliseId(d.LastUserId) === userId).map((d) => Date.parse(d.DateLastActivity ?? '') || 0))
   const value = active ? t('web_admin_devices_now') : last ? shortAgo(now - last, i18n.language) : '–'
-  return <StatTile name="last-seen" icon={<TileIcon>{ICONS.signin}</TileIcon>} value={value} caption={t('web_admin_devices_tile_last_seen')} />
+  return <StatTile name="last-seen" icon={<TileIcon name="signin" />} value={value} caption={t('web_admin_devices_tile_last_seen')} />
 }
 
 /** "2 min", "3 h", "5 days": the size of a gap, for a tile. */
@@ -266,40 +260,4 @@ function shortAgo(ms: number, lang: string): string {
   const h = Math.round(min / 60)
   if (h < 48) return fmt(h, 'hour')
   return fmt(Math.round(h / 24), 'day')
-}
-
-const ICONS = {
-  play: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M10 8.5l5 3.5-5 3.5z" />
-    </>
-  ),
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  signin: <path d="M10 7l5 5-5 5M15 12H3M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5" />,
-  failed: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9 9l6 6M15 9l-6 6" />
-    </>
-  ),
-  devices: (
-    <>
-      <rect x="2" y="4" width="15" height="11" rx="1.5" />
-      <path d="M6 19h7M9.5 15v4" />
-      <rect x="17" y="9" width="5" height="10" rx="1" />
-    </>
-  ),
-  people: (
-    <>
-      <circle cx="9" cy="8" r="3.5" />
-      <path d="M2.5 20c.6-3.6 3.2-6 6.5-6s5.9 2.4 6.5 6" />
-      <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2 .9 3.2 2.9 3.5 5.6" />
-    </>
-  ),
 }

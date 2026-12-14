@@ -1,6 +1,8 @@
 // HTTP client for the sign-up API (/wh-api/signup on our own server): one function per route, errors as SignupError.
-import { SignupError, isSignupErrorCode } from './errors'
-import { followEvents } from './events'
+import { isOwnApiCode, ownApiRequest, type OwnApiFailure } from '../ownApi'
+import { SignupError } from './errors'
+import { followAdminEvents, followEvents } from './events'
+import { SIGNUP_ERROR_CODES } from './types'
 import type {
   ApproveBody,
   BeginBody,
@@ -35,55 +37,21 @@ export interface HttpSignupOptions {
   fetchImpl?: typeof fetch
 }
 
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
+function signupFailure(f: OwnApiFailure): SignupError {
+  if (f.kind === 'network') return new SignupError('network', f.message)
+  if (f.kind === 'not_an_answer') return new SignupError('unknown', `Not an answer of the sign-up API (HTTP ${f.status})`, f.status)
+  return new SignupError(isOwnApiCode(SIGNUP_ERROR_CODES, f.code) ? f.code : 'unknown', f.message ?? `HTTP ${f.status}`, f.status, f.retryAfterS)
+}
 
 export function createHttpSignupApi(opts: HttpSignupOptions): SignupApi {
   const base = (opts.base ?? SIGNUP_BASE).replace(/\/+$/, '')
   const doFetch = opts.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init))
 
-  async function request<T>(method: Method, path: string, body?: unknown, asAdmin = false): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' }
-    if (body !== undefined) headers['Content-Type'] = 'application/json'
-    if (asAdmin) {
-      const auth = opts.adminAuthorization()
-      if (!auth) throw new SignupError('unauthorized', 'Not signed in')
-      headers.Authorization = auth
-    }
-    let res: Response
-    try {
-      res = await doFetch(base + path, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        // The server uses no cookies; other services' cookies on this host name stay out of it.
-        credentials: 'omit',
-        cache: 'no-store',
-      })
-    } catch (e) {
-      throw new SignupError('network', e instanceof Error ? e.message : 'Network error')
-    }
-    if (res.status === 204) return undefined as T
-    let data: unknown = null
-    let json = false
-    try {
-      data = await res.json()
-      json = true
-    } catch {
-      // not JSON: handled below
-    }
-    // A missing route can come back as the app's index.html with 200 (the dev server and static.ts fall back to it):
-    // that is not an answer of this API (agreed with the admin panel, 2026-12-08).
-    if (res.ok && !json) throw new SignupError('unknown', `Not an answer of the sign-up API (HTTP ${res.status})`, res.status)
-    if (!res.ok) {
-      const err = data as { code?: unknown; message?: unknown } | null
-      const raw = err?.code
-      const code = isSignupErrorCode(raw) ? raw : 'unknown'
-      const message = typeof err?.message === 'string' ? err.message : `HTTP ${res.status}`
-      // the real wait, for "Try again in 40 minutes" (seconds, as the server sends it)
-      const after = Number(res.headers.get('retry-after'))
-      throw new SignupError(code, message, res.status, Number.isFinite(after) && after > 0 ? Math.round(after) : null)
-    }
-    return data as T
+  async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, asAdmin = false, authorization?: string | null): Promise<T> {
+    // the admin routes carry the panel's own sign-in, read at call time; the public ones nothing (done: the person's own)
+    const auth = asAdmin ? opts.adminAuthorization() : authorization
+    if (asAdmin && !auth) throw new SignupError('unauthorized', 'Not signed in')
+    return ownApiRequest<T>(base + path, { method, body, authorization: auth, fetchImpl: doFetch }, signupFailure)
   }
 
   const id = (rid: string) => `/admin/requests/${encodeURIComponent(rid)}`
@@ -95,7 +63,7 @@ export function createHttpSignupApi(opts: HttpSignupOptions): SignupApi {
     requestReset: (body: ResetSubmitBody) => request<{ ticket: string }>('POST', '/reset', body),
     status: (ticket: string) => request<SignupStatus>('POST', '/status', { ticket }),
     claim: (ticket: string) => request<SignupClaim>('POST', '/claim', { ticket }),
-    done: (ticket: string) => request<void>('POST', '/done', { ticket }),
+    done: (ticket: string, authorization?: string | null) => request<void>('POST', '/done', { ticket }, false, authorization),
     withdraw: (ticket: string) => request<void>('POST', '/withdraw', { ticket }),
     askNewLink: (ticket: string) => request<void>('POST', '/new-link', { ticket }),
     events: (ticket: string, onChange: () => void, signal: AbortSignal, onStatus?: (up: boolean) => void) =>
@@ -133,25 +101,7 @@ export function createHttpSignupApi(opts: HttpSignupOptions): SignupApi {
       getSettings: () => request<SignupSettings>('GET', '/admin/settings', undefined, true),
       putSettings: (settings: SignupSettings) => request<SignupSettings>('PUT', '/admin/settings', settings, true),
       events: (onChange: (rev: number) => void, signal: AbortSignal, onStatus?: (up: boolean) => void) =>
-        followEvents({
-          open: (s) => {
-            const auth = opts.adminAuthorization()
-            // signed out: answered like a refusal, so the loop backs off until someone signs in again
-            if (!auth) return Promise.resolve(new Response(null, { status: 401 }))
-            return doFetch(base + '/admin/events', { headers: { Accept: 'text/event-stream', Authorization: auth }, credentials: 'omit', cache: 'no-store', signal: s })
-          },
-          onEvent: (event, data) => {
-            if (event !== 'changed') return
-            try {
-              const rev: unknown = (JSON.parse(data) as { rev?: unknown }).rev
-              if (typeof rev === 'number') onChange(rev)
-            } catch {
-              // not ours: ignored
-            }
-          },
-          onStatus,
-          signal,
-        }),
+        followAdminEvents({ url: base + '/admin/events', authorization: opts.adminAuthorization, fetchImpl: doFetch, onChange, signal, onStatus }),
     },
   }
 }

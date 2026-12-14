@@ -11,6 +11,29 @@ describe('quotaView', () => {
     expect(quotaView({ movie: { used: 3, restricted: false }, tv: { limit: 0, used: 1 } })).toEqual({ kind: 'none' })
   })
 
+  it('without any limit, whatever else Seerr sends, nothing shows and no Request button is held back', () => {
+    const noLimits = [
+      {},
+      { movie: {}, tv: {} },
+      // what Seerr answers for a person without limits: limit 0, nothing remaining, and a window or none
+      { movie: { days: 7, limit: 0, used: 0, remaining: 0, restricted: false }, tv: { days: 7, limit: 0, used: 0, remaining: 0, restricted: false } },
+      { movie: { days: 0, limit: 0, used: 12 }, tv: { days: 0, limit: 0, used: 30 } },
+      { movie: { limit: 0, restricted: true }, tv: { restricted: true } },
+    ]
+    for (const q of noLimits) {
+      expect(quotaView(q), JSON.stringify(q)).toEqual({ kind: 'none' })
+      expect(quotaText(quotaView(q), t)).toBeNull()
+      expect(quotaBlocks(q, 'movie') || quotaBlocks(q, 'tv'), JSON.stringify(q)).toBe(false)
+    }
+  })
+
+  it('keeps Seerr\'s window of 7 days when it sends none, and no window when it sends 0 (Seerr 3.5.2)', () => {
+    expect(quotaView({ movie: { limit: 5, used: 1 } })).toMatchObject({ kind: 'left', films: 4, days: 7 })
+    expect(quotaView({ movie: { days: 0, limit: 5, used: 1, remaining: 4 }, tv: {} })).toEqual({ kind: 'left', films: 4, seasons: null, days: 0 })
+    expect(quotaView({ movie: { days: 0, limit: 2, remaining: 0, restricted: true } })).toEqual({ kind: 'usedUp', days: 0 })
+    expect(quotaDays({ movie: { days: 0, limit: 2 } }, 'movie')).toBe(0)
+  })
+
   it('counts what is left of each limited kind', () => {
     expect(quotaView({ movie: { days: 7, limit: 10, used: 7, remaining: 3 }, tv: { days: 7, limit: 10, used: 4, remaining: 6 } })).toEqual({
       kind: 'left',
@@ -46,6 +69,13 @@ describe('quotaText', () => {
     expect(quotaText({ kind: 'usedUp', days: 7 }, t)).toBe('web_request_quota_used')
     expect(quotaText({ kind: 'usedUp', days: 3 }, t)).toBe('web_request_quota_used_days{"days":3}')
     expect(quotaText({ kind: 'none' }, t)).toBeNull()
+  })
+
+  it('says no "this week" when the limit has no window (Seerr 3.5.2 lets it be a total)', () => {
+    expect(quotaText({ kind: 'left', films: 4, seasons: null, days: 0 }, t)).toBe('web_request_quota_one_total{"what":"web_request_quota_films_n{\\"count\\":4}"}')
+    expect(quotaText({ kind: 'left', films: 1, seasons: 2, days: 0 }, t)).toContain('web_request_quota_total{')
+    expect(quotaText({ kind: 'usedUp', days: 0 }, t)).toBe('web_request_quota_used_total')
+    expect(usedUpText(t, 0)).toBe('web_request_quota_used_total')
   })
 })
 

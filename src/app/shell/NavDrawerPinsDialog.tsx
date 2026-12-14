@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Dialog, FaIcon, ListItem, Switch } from '../../ui'
+import { Button, FaIcon, SwitchItem } from '../../ui'
+import { WebDialog } from '../../ui/web/WebDialog'
 import type { DrawerItem } from './drawerItems'
 import styles from './NavDrawerPinsDialog.module.css'
 import { getNavPins, orderPinsForDialog, saveNavPins } from './navPins'
@@ -67,28 +68,25 @@ function PinsDialogBody({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog open onClose={close} variant="basic" elevation={3} label={t('nav_drawer_pins')}>
-      <div className={styles.column}>
-        <h2 className={styles.title}>{t('nav_drawer_pins')}</h2>
-        <div ref={list} className={styles.list}>
-          {pins.map((p, i) => (
-            <div key={p.id} className={styles.item}>
-              <ListItem
-                className={styles.main}
-                headline={p.title}
-                trailing={<Switch checked={p.pinned} presentational themed={false} />}
-                onClick={() => setEdited(pins.map((x, j) => (j === i ? { ...x, pinned: !x.pinned } : x)))}
-              />
-              <Button className={styles.move} label={t('web_move_up')} disabled={i === 0} onClick={() => setEdited(swap(pins, i, i - 1))}>
-                <FaIcon name="caret_up" size={16} />
-              </Button>
-              <Button className={styles.move} label={t('web_move_down')} disabled={i === pins.length - 1} onClick={() => setEdited(swap(pins, i, i + 1))}>
-                <FaIcon name="caret_down" size={16} />
-              </Button>
-            </div>
-          ))}
-        </div>
+    <WebDialog open onClose={close} title={t('nav_drawer_pins')}>
+      <div ref={list} className={styles.list}>
+        {pins.map((p, i) => (
+          <div key={p.id} className={styles.item}>
+            <SwitchItem
+              className={styles.main}
+              headline={p.title}
+              checked={p.pinned}
+              onChange={(pinned) => setEdited(pins.map((x, j) => (j === i ? { ...x, pinned } : x)))}
+            />
+            <Button className={styles.move} label={t('web_move_up')} disabled={i === 0} onClick={() => setEdited(swap(pins, i, i - 1))}>
+              <FaIcon name="caret_up" size={16} />
+            </Button>
+            <Button className={styles.move} label={t('web_move_down')} disabled={i === pins.length - 1} onClick={() => setEdited(swap(pins, i, i + 1))}>
+              <FaIcon name="caret_down" size={16} />
+            </Button>
+          </div>
+        ))}
       </div>
-    </Dialog>
+    </WebDialog>
   )
 }

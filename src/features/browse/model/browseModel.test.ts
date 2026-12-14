@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { recommendedReady } from '../data/recommended'
+import { recommendedReady } from '../../../api/library/recommended'
 import { favoritesDisplayId, favoriteTypes, initialFavoriteTab } from './favorites'
 import {
   applyFilter,
@@ -11,11 +11,11 @@ import {
   isValueSelected,
   mergeFilter,
   selectValue,
-} from './filter'
-import { tvCardWidthDp, webColumns } from './gridColumns'
-import { letterBound, letterJumpIndex } from './letterJump'
-import { gridSortParams, pickSort, sortOptionsForCollection, sortOptionsForKind } from './sort'
-import { decodeViewOptions, defaultViewOptionsForKind, VIEW_OPTIONS_WIDE, withImageType, withLayout } from './viewOptions'
+} from '../../../lib/library/filter'
+import { tvCardWidthDp, webColumns } from '../../../lib/library/gridColumns'
+import { letterBound, letterJumpIndex } from '../../../lib/library/letterJump'
+import { gridSortParams, pickSort, sortOptionsForCollection, sortOptionsForKind } from '../../../lib/library/sort'
+import { decodeViewOptions, defaultViewOptionsForKind, VIEW_OPTIONS_WIDE, withImageType, withLayout } from '../../../lib/library/viewOptions'
 
 describe('filter', () => {
   it('applies like GetItemsFilter.applyTo: decades expand, video types map to REST names', () => {

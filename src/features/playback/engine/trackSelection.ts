@@ -25,8 +25,6 @@ export interface TrackSelectionResult {
   disableText: boolean
 }
 
-export const bothSelected = (r: TrackSelectionResult) => r.audio === 'SELECTED' && r.subtitle === 'SELECTED'
-
 /**
  * Ordinal of the stream among same-type server streams; for subtitles only EMBED/HLS deliveries count
  * (`getPlayerIndex`, TrackSelectionUtils.kt:120-137).

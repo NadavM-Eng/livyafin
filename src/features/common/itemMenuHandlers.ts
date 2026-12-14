@@ -1,10 +1,11 @@
-// Context-menu actions whose screens live in other features. Each defaults to a clearly named placeholder that
-// shows a toast; the owning feature replaces it once, app-wide, with
-// `setItemMenuHandlers({ addToPlaylist: openPlaylistDialog })` (detail/common/itemDialogs, music/MusicHost,
-// app/startup).
+// Context-menu actions. The item dialogs (add to playlist, media information, stream choices) live beside it in
+// common; the music queue and the media report live in other features, which install theirs once, app-wide, with
+// `setItemMenuHandlers({ addToQueue })` (music/MusicHost, app/startup). Until then each shows a named placeholder toast.
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { toast } from '../../app/toast'
 import { i18next } from '../../i18n'
+import { openItemDialog } from './itemDialogs'
+import { mediaInfoOf } from './mediaInfo'
 
 export type StreamChoiceKind = 'audio' | 'subtitles' | 'version'
 
@@ -36,12 +37,12 @@ export function placeholderAction(labelKey: string): () => void {
 }
 
 const defaults: ItemMenuHandlers = {
-  addToPlaylist: placeholderAction('add_to_playlist'),
+  addToPlaylist: (item) => openItemDialog({ kind: 'playlist', item }),
   addToQueue: placeholderAction('add_to_queue'),
   playMusic: placeholderAction('play'),
-  showMediaInfo: placeholderAction('media_information'),
+  showMediaInfo: (item) => openItemDialog({ kind: 'mediaInfo', info: mediaInfoOf(item) }),
   sendMediaInfoLog: placeholderAction('send_media_info_log_to_server'),
-  chooseStream: placeholderAction('web_stream_choices'),
+  chooseStream: (item, choice, onChosen) => openItemDialog({ kind: 'stream', item, choice, onChosen }),
   clearTrackChoices: placeholderAction('clear_track_choices'),
 }
 

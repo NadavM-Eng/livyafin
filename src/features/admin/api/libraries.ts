@@ -7,20 +7,20 @@ import type {
   ItemCounts,
   LibraryOptions,
   LibraryOptionsResultDto,
-  MetadataRefreshMode,
   VirtualFolderInfo,
 } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getLibraryStructureApi } from '@jellyfin/sdk/lib/utils/api/library-structure-api'
 import { getLocalizationApi } from '@jellyfin/sdk/lib/utils/api/localization-api'
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useApi, useSession } from '../../../api/session'
-import { normaliseId } from '../overview/statsModel'
+import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useApi, useUserId } from '../../../api/session'
 import type { ConfigResource } from './configQueue'
 import { adminKey } from './keys'
-import { fileToBase64, rawRequest } from './raw'
+import { postImage, rawRequest } from '../../../api/raw'
+import { refreshItem } from '../../../api/itemRefresh'
 import { queueId } from './resources'
 import { useAdminMutation } from './useAdminMutation'
+import { normaliseId } from './ids'
 
 export const libraryKeys = {
   all: () => adminKey('libraries'),
@@ -35,15 +35,17 @@ export const libraryKeys = {
 /** On 10.11 a folder also has a network share path; Jellyfin 12 dropped it (the SDK type no longer names it). */
 export type PathInfo = { Path?: string; NetworkPath?: string | null }
 
+/** `GET /Library/VirtualFolders`, by name: one read for the Libraries pages and the statistics. */
+export const virtualFoldersQuery = (api: Api) =>
+  queryOptions({
+    queryKey: libraryKeys.folders(),
+    queryFn: async () => [...(await getLibraryStructureApi(api).getVirtualFolders()).data].sort((a, b) => (a.Name ?? '').localeCompare(b.Name ?? '')),
+  })
+
 /** Every library (virtual folder) with its folders and options, by name. */
 export function useVirtualFolders(): UseQueryResult<VirtualFolderInfo[]> {
   const api = useApi()
-  return useQuery({
-    queryKey: libraryKeys.folders(),
-    staleTime: 5_000,
-    retry: false,
-    queryFn: async () => [...(await getLibraryStructureApi(api).getVirtualFolders()).data].sort((a, b) => (a.Name ?? '').localeCompare(b.Name ?? '')),
-  })
+  return useQuery({ ...virtualFoldersQuery(api), staleTime: 5_000, retry: false })
 }
 
 /** The whole server's counts (movies, shows, episodes, songs, albums...). */
@@ -84,7 +86,7 @@ export function countKinds(type: string | null | undefined): { kind: LibraryCoun
  */
 export function useLibraryCounts(folders: readonly VirtualFolderInfo[] | undefined): UseQueryResult<Map<string, LibraryCounts>> {
   const api = useApi()
-  const userId = useSession()?.user.id ?? ''
+  const userId = useUserId()
   const ids = (folders ?? []).map((f) => `${normaliseId(f.ItemId)}:${f.CollectionType ?? ''}`).join(',')
   return useQuery({
     queryKey: [...libraryKeys.perLibrary(), ids],
@@ -160,6 +162,23 @@ export function libraryOptionsResource(api: Api, itemId: string): ConfigResource
   }
 }
 
+/**
+ * The id of the library called `name` once the server has it: a renamed library gets a new id after the server has
+ * scanned it (about 2 s). Asks once a second for up to 15 s; null when it never appears.
+ */
+export async function waitForLibraryId(api: Api, name: string): Promise<string | null> {
+  for (let i = 0; i < 15; i++) {
+    await new Promise((r) => setTimeout(r, 1000))
+    try {
+      const id = normaliseId((await getLibraryStructureApi(api).getVirtualFolders()).data.find((f) => f.Name === name)?.ItemId)
+      if (id) return id
+    } catch {
+      // the list answers 404 for a moment while the server refreshes: ask again
+    }
+  }
+  return null
+}
+
 export function useRenameLibrary() {
   const api = useApi()
   return useAdminMutation<{ name: string; newName: string }>({
@@ -225,26 +244,11 @@ export function useRemoveLibrary() {
   })
 }
 
-export type RefreshKind = 'scan' | 'missing' | 'replaceMetadata'
-
-/**
- * Scan one library for new and changed files, or refresh its metadata (search for missing, or replace all), as
- * jellyfin-web's refresh dialog does; existing images and trickplay images are replaced only when asked.
- */
-export function useRefreshLibrary() {
+/** Scans one library for new and changed files (the page bar's "Scan this library"; other refreshes use the shared dialog). */
+export function useScanLibrary() {
   const api = useApi()
-  return useAdminMutation<{ itemId: string; kind: RefreshKind; replaceImages?: boolean; replaceTrickplay?: boolean }>({
-    mutationFn: async ({ itemId, kind, replaceImages = false, replaceTrickplay = false }) => {
-      const mode: MetadataRefreshMode = kind === 'scan' ? 'Default' : 'FullRefresh'
-      await getLibraryApi(api).refreshItem({
-        itemId,
-        metadataRefreshMode: mode,
-        imageRefreshMode: mode,
-        replaceAllMetadata: kind === 'replaceMetadata',
-        replaceAllImages: kind !== 'scan' && replaceImages,
-        regenerateTrickplay: kind !== 'scan' && replaceTrickplay,
-      })
-    },
+  return useAdminMutation<string>({
+    mutationFn: (itemId) => refreshItem(api, itemId, { kind: 'scan', replaceImages: false, replaceTrickplay: false }),
     invalidate: [adminKey('tasks')],
   })
 }
@@ -260,7 +264,7 @@ export function useLibraryImages(itemId: string | null): UseQueryResult<Partial<
     queryKey: adminKey('libraries', 'images', itemId ?? ''),
     enabled: !!itemId,
     queryFn: async () => {
-      const list = (await rawRequest<{ ImageType?: string; ImageTag?: string | null }[]>(api, { method: 'GET', url: `/Items/${itemId}/Images` })).data
+      const list = (await rawRequest<{ ImageType?: string; ImageTag?: string | null }[]>(api, { method: 'GET', url: `/Items/${encodeURIComponent(itemId ?? '')}/Images` })).data
       const out: Partial<Record<LibraryImageType, string>> = {}
       for (const i of list) if (i.ImageType && (LIBRARY_IMAGE_TYPES as readonly string[]).includes(i.ImageType)) out[i.ImageType as LibraryImageType] = i.ImageTag ?? ''
       return out
@@ -274,8 +278,9 @@ export function useSetLibraryImage(itemId: string | null) {
   return useAdminMutation<{ type: LibraryImageType; file: Blob | null }>({
     mutationFn: async ({ type, file }) => {
       if (!itemId) return
-      if (file) await rawRequest(api, { method: 'POST', url: `/Items/${itemId}/Images/${type}`, data: await fileToBase64(file), contentType: file.type || 'image/png' })
-      else await rawRequest(api, { method: 'DELETE', url: `/Items/${itemId}/Images/${type}` })
+      const url = `/Items/${encodeURIComponent(itemId)}/Images/${type}`
+      if (file) await postImage(api, url, file)
+      else await rawRequest(api, { method: 'DELETE', url })
     },
     invalidate: [adminKey('libraries', 'images', itemId ?? '')],
   })

@@ -11,9 +11,9 @@ import { getSession } from '../../../api/session'
 import { toast } from '../../../app/toast'
 import { i18next } from '../../../i18n'
 import { getPrefs, type PreferenceKey, type Preferences } from '../../../stores/preferences'
-import { detectCapabilities } from '../../playback/engine/capabilities'
-import { buildDeviceProfile, profileOptionsFromPrefs } from '../../playback/engine/deviceProfile'
-import { buildLogHeader } from '../../settings/debugInfo'
+import { detectCapabilities } from '../../../api/playback/capabilities'
+import { buildDeviceProfile, profileOptionsFromPrefs } from '../../../api/playback/deviceProfile'
+import { buildLogHeader } from '../../../api/debugInfo'
 
 /** The preferences upstream keeps in `playbackPreferences` (proto path playback_preferences.*) that the web has. */
 export const PLAYBACK_PREFS: readonly PreferenceKey[] = [
@@ -36,7 +36,6 @@ export const PLAYBACK_PREFS: readonly PreferenceKey[] = [
   'ac3Supported',
   'assSubtitleMode',
   'directPlayPgs',
-  'decodeAv1',
   'hdr10Override',
   'hdr10PlusOverride',
   'doviProfile5Override',

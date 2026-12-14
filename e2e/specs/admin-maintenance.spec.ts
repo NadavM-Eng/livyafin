@@ -70,8 +70,8 @@ test.describe('Backups and logs', () => {
     await page.route(/\/Backup(\/|\?|$)/, async (route) => {
       const r = route.request()
       const path = new URL(r.url()).pathname
-      if (r.method() === 'GET' && path.endsWith('/Backup')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([manifest]) })
-      if (r.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(manifest) })
+      if (r.method() === 'GET' && path.endsWith('/Backup')) return route.fulfill({ json: [manifest] })
+      if (r.method() === 'GET') return route.fulfill({ json: manifest })
       sent.push(`${r.method()} ${path} ${r.postData() ?? ''}`)
       return route.fulfill({ status: path.endsWith('Create') ? 200 : 204, contentType: 'application/json', body: path.endsWith('Create') ? JSON.stringify(manifest) : '' })
     })

@@ -1,19 +1,20 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useApi, useSession } from '../../api/session'
 import { clearBackdrop } from '../../app/backdrop'
 import { nav } from '../../app/nav'
-import { LibraryGrid } from '../browse/components/LibraryGrid'
-import { TabbedPage } from '../browse/components/TabbedPage'
-import { TileGrid } from '../browse/components/TileGrid'
-import { folderSource } from '../browse/data/librarySource'
-import { useTabState } from '../browse/data/useTabState'
-import { DEFAULT_FILTER_OPTIONS, type GetItemsFilter } from '../browse/model/filter'
-import { ALBUM_SORT_OPTIONS, ARTIST_SORT_OPTIONS, SONG_SORT_OPTIONS } from '../browse/model/sort'
-import { VIEW_OPTIONS_SQUARE } from '../browse/model/viewOptions'
+import { LibraryGrid } from '../common/library/LibraryGrid'
+import { TabbedPage } from '../common/library/TabbedPage'
+import { useTabsCollapse } from '../common/library/useTabsCollapse'
+import { TileGrid } from '../common/library/TileGrid'
+import { folderSource } from '../../api/library/librarySource'
+import { useTabState } from '../../api/library/useTabState'
+import { DEFAULT_FILTER_OPTIONS, type GetItemsFilter } from '../../lib/library/filter'
+import { ALBUM_SORT_OPTIONS, ARTIST_SORT_OPTIONS, SONG_SORT_OPTIONS } from '../../lib/library/sort'
+import { VIEW_OPTIONS_SQUARE } from '../../lib/library/viewOptions'
 import { useTranslate } from '../common/useTranslate'
 import { artistGridSource } from './library/musicSources'
-import { MUSIC_TABS, MUSIC_TAB_LABEL, parseMusicTab, type MusicTab } from './library/musicTabs'
+import { MUSIC_TABS, parseMusicTab, type MusicTab } from './library/musicTabs'
 import { RecommendedMusic } from './library/RecommendedMusic'
 import { playLibrary, setQueue } from './service/musicService'
 
@@ -39,14 +40,11 @@ export function MusicLibraryPage({ library }: MusicLibraryPageProps) {
   const session = useSession()
   const userId = session?.user.id ?? ''
   const id = library.Id ?? ''
-  const tabs = MUSIC_TABS.map((k) => ({ key: k, label: t(MUSIC_TAB_LABEL[k]), href: nav.library(id, { tab: k }) }))
-  const [selected, setTab] = useTabState(id, MUSIC_TABS)
+  const tabs = MUSIC_TABS.map((k) => ({ key: k, label: t(k), href: nav.library(id, { tab: k }) }))
+  const [selected, setTab] = useTabState(id, MUSIC_TABS, { fallback: 'albums' })
   const tab: MusicTab = parseMusicTab(selected)
   // showHeader: the tabs hide while the content is past its first row
-  // (kept per tab, so a new tab starts with the tabs shown)
-  const [scrolledTab, setScrolledTab] = useState<MusicTab | null>(null)
-  const scrolled = scrolledTab === tab
-  const onScrolled = useCallback((s: boolean) => setScrolledTab((cur) => (s ? tab : cur === tab ? null : cur)), [tab])
+  const { showTabs, onScrolled } = useTabsCollapse(tab)
   useEffect(() => {
     if (tab !== 'recommended') clearBackdrop()
   }, [tab])
@@ -60,7 +58,7 @@ export function MusicLibraryPage({ library }: MusicLibraryPageProps) {
   }, [])
 
   return (
-    <TabbedPage tabs={tabs} selected={tab} onSelect={setTab} showTabs={!scrolled}>
+    <TabbedPage tabs={tabs} selected={tab} onSelect={setTab} showTabs={showTabs}>
       {tab === 'recommended' && <RecommendedMusic key="recommended" libraryId={id} onScrolled={onScrolled} />}
       {(tab === 'albums' || tab === 'artists' || tab === 'songs') && (
         <LibraryGrid

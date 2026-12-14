@@ -1,43 +1,43 @@
-// The admin side of Request content without a Seerr sign-in, against the stand-in (VITE_SIGNUP_MOCK=1): people asking to request content appear live in "Waiting for approval" with their tag and reason, Approve and Decline (with a note) take them off, and Server › Request service tests and saves a key (Save only after a passing test), shows Connected, and disconnects. Skipped without the stand-in.
-import type { Page } from '@playwright/test'
+// The admin side of Request content without a Seerr sign-in, against our real routes on the dev server and the Seerr stand-in (tools/dev-stack): people asking to request content appear live in "Waiting for approval" with their tag and reason, Approve and Decline (with a note) take them off, and Server › Request service tests and saves a key (Save only after a passing test), shows Connected, and disconnects.
 import { TAG, expect, test } from '../fixtures'
+import type { AdminApi } from '../fixtures/adminApi'
+import { signInAs } from '../fixtures/api'
+import { devStack, freshDevStack, stackRoute } from '../fixtures/devStack'
+import { assertThrowaway, E2E_BASE_URL, e2eDeviceId, testServerEnv } from '../fixtures/env'
 
-type Mock = {
-  reset(o?: { empty?: boolean }): void
-  addAsk(o?: { name?: string; reason?: 'no_account' | 'no_permission'; note?: string | null }): { id: string }
-  setConnection(state: 'ok' | 'bad_key' | 'unreachable' | 'not_configured' | 'csrf_on', source?: 'env' | 'admin'): void
-  snapshot(): { rows: { id: string; state: string; declineReason: string | null }[] }
-}
-const hasMock = (page: Page) => page.evaluate(() => typeof (window as unknown as { __wwSeerrAccessMock?: unknown }).__wwSeerrAccessMock === 'object')
-const mock = <T,>(page: Page, fn: (m: Mock) => T) => page.evaluate(`(${fn.toString()})(window.__wwSeerrAccessMock)`) as Promise<T>
-
-/** The stand-in is loaded on first use: open a page that uses it, then wait for its console control. */
-async function withMock(page: Page) {
-  await expect.poll(() => hasMock(page), { timeout: 10_000 }).toBe(true)
+/**
+ * A throwaway person of the test server who asks for request access through our real route (signed in as them, then
+ * signed out). `seerr`: no Seerr account (reason no_account) or one without request permission (no_permission).
+ */
+async function personAsks(adminApi: AdminApi, what: string, note: string | null, seerr: 'none' | 'no_permission' = 'none') {
+  const name = adminApi.name(what)
+  const password = `Pw-${Math.random().toString(36).slice(2)}-Aa1`
+  const id = (await adminApi.request<{ Id: string }>('POST', '/Users/New', { body: { Name: name, Password: password } })).Id
+  adminApi.track(`user ${name}`, async () => void (await adminApi.request('DELETE', `/Users/${id}`)))
+  if (seerr !== 'none') await devStack('person', { jellyfinUserId: id, seerr })
+  const { status, session } = await signInAs(assertThrowaway(testServerEnv().url), e2eDeviceId('asks'), name, password)
+  expect(status).toBe(200)
+  try {
+    expect((await stackRoute('/wh-api/seerr-access/ask', { note }, session!.authorization)).status).toBeLessThan(300)
+  } finally {
+    await session?.signOut()
+  }
+  return { id, name }
 }
 
 test.describe('Seerr access (admin)', () => {
-  test('asks appear live in Waiting for approval; Approve and Decline with a note', { tag: [TAG.admin] }, async ({ app, page }) => {
+  test('asks appear live in Waiting for approval; Approve and Decline with a note', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
+    await freshDevStack(page, adminApi)
     await app.goto('/admin/users')
     // settings follow the account (saved on the server): never inherit another run's language
     await app.setPreference('userInterfaceLanguage', null)
-    const ready = await expect
-      .poll(() => hasMock(page), { timeout: 10_000 })
-      .toBe(true)
-      .then(() => true)
-      .catch(() => false)
-    test.skip(!ready, 'needs the stand-in: VITE_SIGNUP_MOCK=1')
-    await mock(page, (m) => {
-      m.reset({ empty: true })
-      m.setConnection('ok', 'admin')
-    })
     const root = app.pageRoot
-    await mock(page, (m) => {
-      m.addAsk({ name: 'Sam Tester', reason: 'no_account', note: 'Mostly kids films' })
-      m.addAsk({ name: 'Mika Tester', reason: 'no_permission' })
-    })
-    const sam = root.locator('[data-admin-access]', { hasText: 'Sam Tester' })
-    const mika = root.locator('[data-admin-access]', { hasText: 'Mika Tester' })
+    await expect(root.locator('[data-admin-user]').first()).toBeVisible()
+    // asked while the page is open: the live channel brings them
+    const samAsks = await personAsks(adminApi, 'sam', 'Mostly kids films')
+    const mikaAsks = await personAsks(adminApi, 'mika', null, 'no_permission')
+    const sam = root.locator('[data-admin-access]', { hasText: samAsks.name })
+    const mika = root.locator('[data-admin-access]', { hasText: mikaAsks.name })
     await expect(sam).toBeVisible({ timeout: 10_000 })
     await expect(mika).toBeVisible()
     await expect(sam).toContainText('Request content')
@@ -61,25 +61,21 @@ test.describe('Seerr access (admin)', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await toggle.click()
     const decided = root.locator('[data-admin-access-decided-row]')
-    await expect(decided.filter({ hasText: 'Sam Tester' })).toContainText('Approved')
-    await expect(decided.filter({ hasText: 'Mika Tester' })).toContainText('Let us talk on Saturday')
-    await expect(decided.filter({ hasText: 'Mika Tester' })).toContainText('by ')
-    await decided.filter({ hasText: 'Mika Tester' }).scrollIntoViewIfNeeded()
+    await expect(decided.filter({ hasText: samAsks.name })).toContainText('Approved')
+    await expect(decided.filter({ hasText: mikaAsks.name })).toContainText('Let us talk on Saturday')
+    await expect(decided.filter({ hasText: mikaAsks.name })).toContainText('by ')
+    await decided.filter({ hasText: mikaAsks.name }).scrollIntoViewIfNeeded()
     await page.screenshot({ path: test.info().outputPath('access-decided.png') })
-    const snap = await mock(page, (m) => m.snapshot())
-    expect(snap.rows.find((a) => a.state === 'declined')?.declineReason).toBe('Let us talk on Saturday')
-    expect(snap.rows.some((a) => a.state === 'approved')).toBe(true)
+    // what the server kept, as its own admin route answers it
+    const asks = (await (await fetch(`${E2E_BASE_URL}/wh-api/seerr-access/admin/asks?state=approved,declined`, { headers: { authorization: adminApi.authorization } })).json()) as { jellyfinUserId: string; state: string; declineReason: string | null }[]
+    expect(asks.find((a) => a.jellyfinUserId === mikaAsks.id)).toMatchObject({ state: 'declined', declineReason: 'Let us talk on Saturday' })
+    expect(asks.find((a) => a.jellyfinUserId === samAsks.id)?.state).toBe('approved')
   })
 
-  test('Server › Request service: disconnect, test, save, connected; a server-set key is read-only', { tag: [TAG.admin] }, async ({ app, page }) => {
+  test('Server › Request service: disconnect, test, save, connected; a server-set key is read-only', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
+    await freshDevStack(page, adminApi)
     await app.goto('/admin/server')
     await app.setPreference('userInterfaceLanguage', null)
-    const ready = await expect
-      .poll(() => hasMock(page), { timeout: 10_000 })
-      .toBe(true)
-      .then(() => true)
-      .catch(() => false)
-    test.skip(!ready, 'needs the stand-in: VITE_SIGNUP_MOCK=1')
     const root = app.pageRoot
     const summary = root.locator('[data-admin-panel="request-service-summary"]')
     await expect(summary).toBeVisible({ timeout: 10_000 })
@@ -117,22 +113,26 @@ test.describe('Seerr access (admin)', () => {
     await page.screenshot({ path: test.info().outputPath('request-service-connected.png') })
 
     // a key set in the server's configuration: no field, no Disconnect
-    await mock(page, (m) => m.setConnection('ok', 'env'))
+    await devStack('connection', { state: 'ok', source: 'env' })
     await page.goto('/admin/server')
-    await withMock(page)
-    await mock(page, (m) => m.setConnection('ok', 'env'))
     await root.locator('[data-admin-panel="request-service-summary"]').getByRole('link').click()
     await expect(root.locator('[data-admin-seerr-env]')).toBeVisible({ timeout: 10_000 })
     await expect(root.locator('input[name="seerr-api-key"]')).toHaveCount(0)
     await expect(root.locator('[data-admin-seerr-action="disconnect"]')).toHaveCount(0)
   })
 
-  test('pictures: phone width and Hebrew, nothing runs off the side', { tag: [TAG.admin] }, async ({ app, page }) => {
+  test('pictures: phone width and Hebrew, nothing runs off the side', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
+    // three passes, each loading two admin pages with their live channels against the real routes
+    test.slow()
     // the language is saved on the account: always put it back, also when a check fails
     test.info().attach('note', { body: 'language reset to the default afterwards' })
     const resetLanguage = () => app.setPreference('userInterfaceLanguage', null).catch(() => undefined)
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     const shot = (name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+    // asked once: every pass below only looks (the decline is cancelled, the refused key never saved)
+    await freshDevStack(page, adminApi)
+    await personAsks(adminApi, 'sam', 'Mostly kids films, and a long note that has to wrap on a phone')
+    await personAsks(adminApi, 'מיכל', null, 'no_permission')
     try {
       for (const [label, lang, size] of [
         ['phone', 'en', { width: 390, height: 844 }],
@@ -141,12 +141,6 @@ test.describe('Seerr access (admin)', () => {
       ] as const) {
         await page.setViewportSize(size)
         await app.goto('/admin/users')
-        const ready = await expect
-          .poll(() => hasMock(page), { timeout: 10_000 })
-          .toBe(true)
-          .then(() => true)
-          .catch(() => false)
-        test.skip(!ready, 'needs the stand-in: VITE_SIGNUP_MOCK=1')
         if (lang === 'he') {
           await app.setPreference('userInterfaceLanguage', 'he')
           // the choice is saved on the account first; a fresh load shows the page in it
@@ -155,13 +149,6 @@ test.describe('Seerr access (admin)', () => {
           await expect(page.locator('html')).toHaveAttribute('lang', 'he', { timeout: 15_000 })
           await expect(page.getByText('ממתינים לאישור').first()).toBeVisible({ timeout: 15_000 })
         }
-        await withMock(page)
-        await mock(page, (m) => {
-          m.reset({ empty: true })
-          m.setConnection('ok', 'admin')
-          m.addAsk({ name: 'Sam Tester', reason: 'no_account', note: 'Mostly kids films, and a long note that has to wrap on a phone' })
-          m.addAsk({ name: 'מיכל בודקת', reason: 'no_permission' })
-        })
         const root = app.pageRoot
         await expect(root.locator('[data-admin-access]').first()).toBeVisible({ timeout: 10_000 })
         await root.locator('[data-admin-access]').first().scrollIntoViewIfNeeded()
@@ -174,7 +161,6 @@ test.describe('Seerr access (admin)', () => {
         await page.getByRole('button', { name: /^(Cancel|ביטול)$/ }).click().catch(() => undefined)
 
         await page.goto('/admin/server/requests')
-        await withMock(page)
         await expect(root.locator('[data-admin-seerr-connected]')).toBeVisible({ timeout: 10_000 })
         expect(await overflow(), `${label}: page fits`).toBeLessThanOrEqual(0)
         await shot(`${label}-service-connected`)

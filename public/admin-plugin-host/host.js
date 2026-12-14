@@ -92,6 +92,8 @@ window.ApiClient = {
   getNamedConfiguration: (key) => call({ op: 'getNamedConfiguration', key: String(key) }),
   updateNamedConfiguration: (key, config) => call({ op: 'updateNamedConfiguration', key: String(key), config }).then(() => ({})),
   getUsers: () => call({ op: 'getUsers' }),
+  // Jellyfin 12's TMDb page lists the TV libraries; the parent answers with name, id and kind only
+  getVirtualFolders: () => call({ op: 'getVirtualFolders' }),
   getUrl: marked,
   fetch: request,
   ajax: request,

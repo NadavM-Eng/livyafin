@@ -1,0 +1,4 @@
+/* The chip row: wraps, 8px between chips. */
+.group {
+  composes: w-wrap-row from global;
+}

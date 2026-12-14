@@ -6,12 +6,13 @@
 //   node native-cli.mjs check-lock <commitLock> <installedLock> -> problems, one per line (exit 1 when any)
 //   node native-cli.mjs has-ipc <server.js>                 -> true | false
 //   node native-cli.mjs endpoint <file> [port]              -> JSON {port, host, node} for WholphinWeb.exe (no other values)
+//   node native-cli.mjs check <file> <appDir>               -> why the download's tray app will not start the server, or nothing
 //
 // The configuration JSON goes to the calling script through a pipe; the scripts never print values.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { compareLockfiles, healthHost, parseEnvFile, pickRelease, serverHasIpcShutdown } from './native-lib.mjs'
+import { compareLockfiles, healthHost, parseEnvFile, pickRelease, releaseConfigProblem, serverHasIpcShutdown } from './native-lib.mjs'
 
 const [cmd, ...rest] = process.argv.slice(2)
 
@@ -62,8 +63,10 @@ try {
     const port = Number(raw)
     if (!raw || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT is missing from the configuration file or is not a port number')
     process.stdout.write(JSON.stringify({ port, host: healthHost(config.HOST), node: config.NATIVE_NODE ?? '' }))
+  } else if (cmd === 'check') {
+    process.stdout.write(releaseConfigProblem(parseEnvFile(readFileSync(rest[0])).config, rest[1]) ?? '')
   } else {
-    console.error('usage: node native-cli.mjs config|pick-release|check-lock|has-ipc|endpoint ...')
+    console.error('usage: node native-cli.mjs config|pick-release|check-lock|has-ipc|endpoint|check ...')
     process.exit(2)
   }
 } catch (e) {

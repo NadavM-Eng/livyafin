@@ -1,26 +1,30 @@
-// The "Add a user" dialog (board P-AddUser): name, optional password, library access starting with nothing ticked (a new account must not get a library by accident; a gold notice keeps Add off until a library is ticked or all are allowed); creating opens the new user's page for everything else.
+// The "Add a user" dialog (board P-AddUser): name, optional password (left empty, a line says the account will be shared and cannot change its own name or password), library access starting with nothing ticked (a new account must not get a library by accident; a gold notice keeps Add off until a library is ticked or all are allowed); creating opens the new user's page for everything else.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AdminSwitch } from '../ui/AdminSwitch'
 import { useStatsLibraries } from '../api/statsQueries'
 import { useCreateUser, useUsersList } from '../api/users'
 import { describeAdminError } from '../api/useAdminMutation'
 import { isolate } from '../../../lib/bidi'
 import { CreateUserError } from './createUser'
-import { normaliseId } from '../overview/statsModel'
-import { AdminButton } from '../ui/AdminButton'
-import { CheckList } from '../ui/CheckList'
+import { WebButton } from '../../../ui/web/WebButton'
+import { CheckList } from '../../../ui/web/CheckList'
 import { useNewAccountLockout } from '../signups/signupQueries'
-import { TextInput } from '../ui/TextInput'
-import styles from './UserDialogs.module.css'
-import { AdminDialog } from '../ui/AdminDialog'
+import { TextInput } from '../../../ui/web/TextInput'
+import form from '../../../ui/web/DialogForm.module.css'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
+import { FieldError } from '../../../ui/web/FieldError'
+import { Field } from '../../../ui/web/Field'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { normaliseId } from '../api/ids'
+import { nameTaken } from '../../../lib/names'
+import { Switch } from '../../../ui/inputs/Switch'
 
 export function AddUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (userId: string) => void }) {
   const { t } = useTranslation()
   return (
-    <AdminDialog open={open} onClose={onClose} label={t('web_admin_users_add_title')} size="form">
+    <WebDialog open={open} onClose={onClose} title={t('web_admin_users_add_title')} size="form">
       {open && <AddUserForm onClose={onClose} onCreated={onCreated} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -37,7 +41,7 @@ function AddUserForm({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const known = new Set((libraries.data ?? []).map((l) => l.id))
   const chosen = folders.filter((id) => known.has(id))
   const trimmed = name.trim()
-  const taken = trimmed !== '' && (users.data ?? []).some((u) => (u.Name ?? '').toLocaleLowerCase() === trimmed.toLocaleLowerCase())
+  const taken = nameTaken(trimmed, (users.data ?? []).map((u) => u.Name))
   // never an account with no library by accident
   const noLibrary = !all && chosen.length === 0
   const lockoutAfter = useNewAccountLockout()
@@ -65,32 +69,29 @@ function AddUserForm({ onClose, onCreated }: { onClose: () => void; onCreated: (
 
   return (
     <form
-      className={styles.dialog}
+      className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
       data-admin-add-user
     >
-      <div className={styles.titleRow}>
-        <h2 className={styles.title}>{t('web_admin_users_add_title')}</h2>
-      </div>
-      <label className={styles.field}>
-        <span className={styles.label}>{t('web_admin_users_add_name')}</span>
+      <Field label={t('web_admin_users_add_name')} error={taken && t('web_admin_users_add_name_taken')}>
         <TextInput value={name} onChange={setName} label={t('web_admin_users_add_name')} width={480} invalid={taken} autoFocus maxLength={64} name="name" />
-        {taken && (
-          <span className={styles.error} role="alert">
-            {t('web_admin_users_add_name_taken')}
+      </Field>
+      <label className={form.field}>
+        <span className={form.label}>{t('web_admin_users_add_password')}</span>
+        <TextInput value={password} onChange={setPassword} label={t('web_admin_users_add_password')} width={480} type="password" autoComplete="new-password" name="password" />
+        {/* an account without a password is made shared: it cannot change its own name or password (createUser.ts, security review 14 J3) */}
+        {password === '' && (
+          <span className={form.help} data-admin-add-user-shared>
+            {t('web_admin_users_add_no_password')}
           </span>
         )}
       </label>
-      <label className={styles.field}>
-        <span className={styles.label}>{t('web_admin_users_add_password')}</span>
-        <TextInput value={password} onChange={setPassword} label={t('web_admin_users_add_password')} width={480} type="password" autoComplete="new-password" name="password" />
-      </label>
-      <div className={styles.switchRow}>
+      <div className={form.switchRow}>
         <span>{t('web_admin_users_add_all_libraries')}</span>
-        <AdminSwitch checked={all} onChange={setAll} label={t('web_admin_users_add_all_libraries')} />
+        <Switch checked={all} onChange={setAll} label={t('web_admin_users_add_all_libraries')} />
       </div>
       {!all && (
         <CheckList
@@ -100,19 +101,15 @@ function AddUserForm({ onClose, onCreated }: { onClose: () => void; onCreated: (
           label={t('web_admin_users_add_libraries')}
         />
       )}
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-      <div className={styles.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose}>
-          {t('web_admin_users_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" type="submit" disabled={!trimmed || taken || noLibrary || create.isPending} data-admin-add-user-submit>
+      {error && <FieldError>{error}</FieldError>}
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" type="submit" disabled={!trimmed || taken || noLibrary || create.isPending} data-admin-add-user-submit>
           {t('web_admin_users_add')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </form>
   )
 }

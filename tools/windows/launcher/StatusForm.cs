@@ -11,7 +11,7 @@ namespace WholphinWeb
 
         public StatusForm(Icon appIcon, Action openLogs, Action refresh)
         {
-            Text = "Wholphin Web - status";
+            Text = Build.AppName + " - status";
             Icon = appIcon;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;

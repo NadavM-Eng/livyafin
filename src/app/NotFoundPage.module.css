@@ -21,6 +21,13 @@
   text-align: center;
 }
 
+/* the whale, 72 high, in the theme's colour as on the sign-in row */
+.logo {
+  height: 72px;
+  width: auto;
+  color: var(--c-primary);
+}
+
 .title {
   composes: t-headlineMedium t-trim from global;
 }

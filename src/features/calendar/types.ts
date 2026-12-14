@@ -1,8 +1,5 @@
 // Types of the Jellyfin Enhanced plugin's calendar answers (docs/spec/08-calendar-jellyfin-enhanced.md) and of the page's own model.
 
-/** `releaseType` of a calendar event. `Anime` comes from Shoko only. */
-export type ReleaseType = 'Episode' | 'CinemaRelease' | 'DigitalRelease' | 'PhysicalRelease' | 'Anime'
-
 /**
  * One event of `GET /JellyfinEnhanced/arr/calendar`. Field names are the plugin's (needed to talk to it). Absent keys
  * are omitted by the server, so everything past the first few fields is optional.

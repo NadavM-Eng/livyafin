@@ -6,6 +6,7 @@
 // Touch is settings.spec.ts ("a finger that starts on a slider..."), keys are the unit tests.
 import type { Locator, Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
+import { videoState, waitForPicture } from '../fixtures/player'
 
 interface GestureLog {
   /** dragstart events that reached the window without being refused: the browser began a drag-and-drop */
@@ -224,12 +225,8 @@ test('the player seek bar and volume slider follow the mouse with everything sel
   await api.snapshot(item.Id)
   await app.goto('/')
   await page.goto(`/play/${item.Id}`)
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && !v.seeking && v.currentTime > 0.3
-  }, null, { timeout: 30_000 })
-  const video = page.locator('video')
-  const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused)
+  await waitForPicture(page, 0.3, { settled: true })
+  const paused = () => videoState(page).then((v) => v.paused)
   await expect(async () => {
     if (!(await paused())) await page.keyboard.press('k')
     await expect.poll(paused, { timeout: 2_000 }).toBe(true)
@@ -243,14 +240,14 @@ test('the player seek bar and volume slider follow the mouse with everything sel
     await expect(strip).toBeVisible()
   }
   const seek = page.locator('[data-seekbar]')
-  const duration = await video.evaluate((v: HTMLVideoElement) => v.duration)
+  const duration = await videoState(page).then((v) => v.duration)
 
   await show()
   await page.keyboard.press('ControlOrMeta+a')
   await show()
   await drag(page, seek, 0.2, 0.7, 'video seek bar after select all', { dy: -60 })
-  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), 'the video went where the bar was released').toBeGreaterThan(duration * 0.6)
-  expect(await video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(duration * 0.8)
+  await expect.poll(() => videoState(page).then((v) => v.currentTime), 'the video went where the bar was released').toBeGreaterThan(duration * 0.6)
+  expect(await videoState(page).then((v) => v.currentTime)).toBeLessThan(duration * 0.8)
 
   // the volume slider opens while the pointer is on the volume button
   await show()
@@ -260,7 +257,7 @@ test('the player seek bar and volume slider follow the mouse with everything sel
   await expect.poll(async () => (await volume.boundingBox())?.width ?? 0, 'the volume slider is open').toBeGreaterThan(80)
   // a short slider (112dp) in steps of 5: a step and its side padding are a larger share of it
   const SHORT = { slack: 0.09 }
-  const applied = () => video.evaluate((v: HTMLVideoElement) => Math.round(v.volume * 100))
+  const applied = () => videoState(page).then((v) => Math.round(v.volume * 100))
   await page.keyboard.press('ControlOrMeta+a')
   await drag(page, volume, 0.9, 0.3, 'volume slider after select all', SHORT)
   await expect.poll(applied, 'the video has the volume the slider shows').toBe((await range(volume)).now)

@@ -1,9 +1,9 @@
 // Test-server settings for the e2e suite. Values come from the environment, else from `.env.local` at the repo
 // root (written by `npm run ts:up` / tools/testserver/setup.mjs). Secrets are never logged: error messages name
 // the missing keys only.
-import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readEnvLocal } from '../../tools/lib/env.ts'
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -37,17 +37,6 @@ export const E2E_RUN_ID = process.env.E2E_RUN_ID ?? (E2E_PORT === 5601 ? '' : St
 /** Device id of a suite session: `wholphin-e2e-[<run>-]<name>`. */
 export const e2eDeviceId = (name: string) => `wholphin-e2e-${E2E_RUN_ID ? `${E2E_RUN_ID}-` : ''}${name}`
 
-function readEnvFile(): Record<string, string> {
-  const file = path.join(REPO_ROOT, '.env.local')
-  if (!existsSync(file)) return {}
-  const out: Record<string, string> = {}
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line)
-    if (m) out[m[1]] = m[2].replace(/^["']|["']$/g, '')
-  }
-  return out
-}
-
 let cached: TestServerEnv | null = null
 
 export interface TestServerEnv {
@@ -64,7 +53,7 @@ export interface TestServerEnv {
 /** Reads TESTSRV_* (process env first, then .env.local). Throws with a setup hint when a key is missing. */
 export function testServerEnv(): TestServerEnv {
   if (cached) return cached
-  const file = readEnvFile()
+  const file = readEnvLocal()
   const get = (k: string) => process.env[k] ?? file[k]
   // users and passwords are the same on every instance; the address is the instance's own
   const urlKey = TEST_SERVER_INSTANCE === 'admin' ? 'TESTSRV_ADMIN_INSTANCE_URL' : 'TESTSRV_URL'
@@ -96,7 +85,7 @@ export function testServerEnv(): TestServerEnv {
  * Only for the global setup's clean-up of leftovers that the test user may not delete; no test signs in with it.
  */
 export function testServerAdmin(): { user: string; password: string } | null {
-  const file = readEnvFile()
+  const file = readEnvLocal()
   const get = (k: string) => process.env[k] ?? file[k]
   const user = get('TESTSRV_ADMIN_USER')
   const password = get('TESTSRV_ADMIN_PASSWORD')
@@ -108,7 +97,7 @@ export function testServerAdmin(): { user: string; password: string } | null {
  * Seerr test account: only for the read-only Discover spec (`discover.spec.ts`). Null when not configured.
  */
 export function realServerAccount(): { user: string; password: string } | null {
-  const file = readEnvFile()
+  const file = readEnvLocal()
   const get = (k: string) => process.env[k] ?? file[k]
   const user = get('TEST_JELLYFIN_USER')
   const password = get('TEST_JELLYFIN_PASSWORD')
@@ -116,13 +105,13 @@ export function realServerAccount(): { user: string; password: string } | null {
 }
 
 /**
- * Ports of the throwaway test Jellyfins (tools/testserver/instances.mjs: default 8097, admin 8098). Admin writes and
+ * Ports of the throwaway test Jellyfins (tools/testserver/instances.mjs: default 8097, admin 8098, jf12 8099). Admin writes and
  * the clean-up sweep run against nothing else.
  */
-export const THROWAWAY_PORTS: readonly string[] = ['8097', '8098']
+export const THROWAWAY_PORTS: readonly string[] = ['8097', '8098', '8099']
 
 /**
- * Throws unless `url` is a throwaway server (loopback host, port 8097 or 8098; only `port` when given). Returns the
+ * Throws unless `url` is a throwaway server (loopback host, one of THROWAWAY_PORTS; only `port` when given). Returns the
  * url without a trailing slash.
  */
 export function assertThrowaway(url: string, port?: string): string {

@@ -1,7 +1,7 @@
 // Preferred audio/subtitle language options (W/ui/preferences/user/PreferredLanguage.kt,
 // UserPreferencesViewModel.kt:62-133).
 import type { CultureDto } from '@jellyfin/sdk/lib/generated-client/models'
-import type { Translate } from './prefModel'
+import type { Translate } from '../common/prefModel'
 
 /** UserProfileSettings.USE_USER_PROFILE / PREFER_ANY_LANGUAGE */
 export const USE_USER_PROFILE = ''

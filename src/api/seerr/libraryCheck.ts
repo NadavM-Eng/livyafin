@@ -2,7 +2,9 @@
 import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
+import { getItemsByIds } from '../library/getItemsByIds'
 import { isUuid, normalizeId } from '../../lib/ids'
+import { isLiveUp, subscribeLive } from '../live/connection'
 import { getSession } from '../session'
 import { seerrApi } from './endpoints'
 import { SeerrAvailability } from './status'
@@ -14,15 +16,21 @@ import type { MediaInfo } from './types'
  * comes back as a normal file item with media sources, though no library lists it and its file is gone. Seerr's own
  * daily "Media Availability Sync" asks exactly that way, so it never marks those titles Deleted. Only the library
  * listing tells: every viewer read of Seerr goes through `checkLibrary`, which matches Seerr's Jellyfin ids against
- * the films and shows the person's libraries list (ids and TMDB / TVDB ids only, one paged call, kept a minute). An id
+ * the films and shows the person's libraries list (ids and TMDB / TVDB ids only, one paged call, kept until the library
+ * changes). An id
  * not listed is dropped and Available / Partly available becomes Deleted, shown as "not in the library" with Request;
  * a title listed under a new id (added again) gets that id; an id of an episode or season of a listed show counts as
  * listed (Seerr matches some films to such an episode). A failed listing keeps Seerr's answer as it is. An item
  * still listed whose file is gone (no library scan since) is the player's to report.
  */
 
-/** How long one listing of the person's libraries is reused. */
+/**
+ * How long one listing of the person's libraries is reused while the live connection is down (no LibraryChanged can
+ * arrive), and the least time between two listings while library changes keep coming (a scan sends one every few seconds).
+ */
 export const INDEX_TTL_MS = 60_000
+/** While the live connection is up, a listing is read again after a LibraryChanged; this long only in case one was missed. */
+export const INDEX_LIVE_TTL_MS = 30 * 60_000
 /** Items per listing call. */
 const PAGE = 2000
 
@@ -61,9 +69,17 @@ export function buildIndex(items: readonly BaseItemDto[]): LibraryIndex {
   return { ids, byProvider }
 }
 
-/** The library listing of the signed-in person, shared by all callers and kept `INDEX_TTL_MS`. */
-export function jellyfinLookup(api: Api, userId: string | undefined, now: () => number = Date.now): LibraryLookup {
+/**
+ * The library listing of the signed-in person, shared by all callers: while the live connection is up it is kept until
+ * `libraryChanged()` (then read again at most once a minute) or `INDEX_LIVE_TTL_MS`; while it is down, `INDEX_TTL_MS`.
+ */
+export function jellyfinLookup(api: Api, userId: string | undefined, now: () => number = Date.now, live: () => boolean = isLiveUp): LibraryLookup & { libraryChanged(): void } {
   let cached: { at: number; index: Promise<LibraryIndex> } | null = null
+  let changedAt = -Infinity
+  const stale = (at: number) => {
+    const age = now() - at
+    return live() ? age > INDEX_LIVE_TTL_MS || (changedAt >= at && age > INDEX_TTL_MS) : age > INDEX_TTL_MS
+  }
   const load = async (): Promise<LibraryIndex> => {
     const items: BaseItemDto[] = []
     for (let start = 0; ; start += PAGE) {
@@ -86,27 +102,27 @@ export function jellyfinLookup(api: Api, userId: string | undefined, now: () => 
   }
   const homes = new Map<string, { at: number; series: string | null }>()
   return {
+    libraryChanged() {
+      changedAt = now()
+    },
     async seriesOf(ids) {
       const t = now()
       const ask = [...new Set(ids)].filter((id) => {
         const c = homes.get(id)
-        return !c || t - c.at > INDEX_TTL_MS
+        return !c || stale(c.at)
       })
-      for (let i = 0; i < ask.length; i += CHUNK) {
-        const part = ask.slice(i, i + CHUNK)
-        const res = await getLibraryApi(api).getItems({ userId, ids: part, enableImages: false, enableUserData: false, enableTotalRecordCount: false })
-        const found = new Map((res.data.Items ?? []).map((it) => [normalizeId(it.Id ?? ''), it] as const))
-        for (const id of part) {
-          const it = found.get(id)
-          const series = it && (it.Type === 'Episode' || it.Type === 'Season') && it.SeriesId ? normalizeId(it.SeriesId) : null
-          homes.set(id, { at: t, series })
-        }
+      const items = await getItemsByIds(api, ask, { userId, enableImages: false, enableUserData: false, enableTotalRecordCount: false }, { chunk: CHUNK })
+      const found = new Map(items.map((it) => [normalizeId(it.Id ?? ''), it] as const))
+      for (const id of ask) {
+        const it = found.get(id)
+        const series = it && (it.Type === 'Episode' || it.Type === 'Season') && it.SeriesId ? normalizeId(it.SeriesId) : null
+        homes.set(id, { at: t, series })
       }
       return new Map(ids.map((id) => [id, homes.get(id)?.series ?? null]))
     },
     index() {
       const t = now()
-      if (!cached || t - cached.at > INDEX_TTL_MS) {
+      if (!cached || stale(cached.at)) {
         const index = load()
         const entry = { at: t, index }
         cached = entry
@@ -120,7 +136,12 @@ export function jellyfinLookup(api: Api, userId: string | undefined, now: () => 
   }
 }
 
-let shared: { key: string; lookup: LibraryLookup } | null = null
+let shared: { key: string; lookup: ReturnType<typeof jellyfinLookup> } | null = null
+// a library change, or the connection coming back (it may have missed some), makes the listing out of date
+subscribeLive({
+  message: (m) => m.MessageType === 'LibraryChanged' && shared?.lookup.libraryChanged(),
+  status: (up) => up && shared?.lookup.libraryChanged(),
+})
 
 /** The lookup for the current Jellyfin session (null when signed out). */
 function currentLookup(): LibraryLookup | null {

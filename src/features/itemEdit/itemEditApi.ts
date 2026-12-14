@@ -1,11 +1,10 @@
-// Every Jellyfin call of the item editor (read the full title, save, refresh, identify, images, delete) in one place, so the screens only deal with data.
+// Every Jellyfin call of the item editor (read the full title, save, identify, images, delete) in one place, so the screens only deal with data.
 import type { Api } from '@jellyfin/sdk'
 import type {
   BaseItemDto,
   ImageInfo,
   ImageType,
   MetadataEditorInfo,
-  MetadataRefreshMode,
   RemoteImageResult,
   RemoteSearchResult,
   ImageProviderInfo,
@@ -16,7 +15,8 @@ import { getItemLookupApi } from '@jellyfin/sdk/lib/utils/api/item-lookup-api'
 import { getItemUpdateApi } from '@jellyfin/sdk/lib/utils/api/item-update-api'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getRemoteImageApi } from '@jellyfin/sdk/lib/utils/api/remote-image-api'
-import { fileToBase64, rawRequest } from '../admin/api/raw'
+import { postImage } from '../../api/raw'
+import type { IdentifyKind } from '../common/itemKinds'
 
 /** The title as the editor needs it: the whole DTO (GET /Items/{id} has no fields parameter and returns everything). */
 export async function fetchEditItem(api: Api, userId: string, itemId: string, signal?: AbortSignal): Promise<BaseItemDto> {
@@ -27,35 +27,12 @@ export async function fetchEditorInfo(api: Api, itemId: string, signal?: AbortSi
   return (await getItemUpdateApi(api).getMetadataEditorInfo({ itemId }, { signal })).data
 }
 
-/** `POST /Items/{id}`: the whole edited DTO replaces the stored metadata. */
+/** `POST /Items/{id}`: the sent fields replace the stored metadata (see `itemOfDraft` for which are sent). */
 export async function saveItem(api: Api, itemId: string, item: BaseItemDto): Promise<void> {
   await getItemUpdateApi(api).updateItem({ itemId, baseItemDto: item })
 }
 
-export type RefreshKind = 'scan' | 'missing' | 'replaceAll'
-
-/** One title's refresh, with jellyfin-web's three modes; images are replaced only when asked and never by a plain scan. */
-export async function refreshItem(api: Api, itemId: string, kind: RefreshKind, replaceImages: boolean): Promise<void> {
-  const mode: MetadataRefreshMode = kind === 'scan' ? 'Default' : 'FullRefresh'
-  await getLibraryApi(api).refreshItem({
-    itemId,
-    metadataRefreshMode: mode,
-    imageRefreshMode: mode,
-    replaceAllMetadata: kind === 'replaceAll',
-    replaceAllImages: kind !== 'scan' && replaceImages,
-  })
-}
-
 // ---- Identify
-
-/** The kinds of title the server can search a provider for (Episodes and seasons are identified through their series). */
-export type IdentifyKind = 'Movie' | 'Series' | 'BoxSet' | 'MusicAlbum' | 'MusicArtist' | 'MusicVideo' | 'Person' | 'Trailer'
-
-const IDENTIFY_KINDS: readonly string[] = ['Movie', 'Series', 'BoxSet', 'MusicAlbum', 'MusicArtist', 'MusicVideo', 'Person', 'Trailer']
-
-export function identifyKindOf(type: string | null | undefined): IdentifyKind | null {
-  return type && IDENTIFY_KINDS.includes(type) ? (type as IdentifyKind) : null
-}
 
 export interface IdentifyQuery {
   name: string
@@ -111,14 +88,9 @@ export async function moveImage(api: Api, itemId: string, type: ImageType, index
   await getImageApi(api).updateItemImageIndex({ itemId, imageType: type, imageIndex: index, newIndex })
 }
 
-/** `POST /Items/{id}/Images/{type}`: the server wants the file as base64 text with the image's content type (the SDK would send raw bytes). */
+/** `POST /Items/{id}/Images/{type}`. */
 export async function uploadImage(api: Api, itemId: string, type: ImageType, file: File): Promise<void> {
-  await rawRequest(api, {
-    method: 'POST',
-    url: `/Items/${encodeURIComponent(itemId)}/Images/${type}`,
-    data: await fileToBase64(file),
-    contentType: file.type || 'image/png',
-  })
+  await postImage(api, `/Items/${encodeURIComponent(itemId)}/Images/${type}`, file)
 }
 
 export async function fetchImageProviders(api: Api, itemId: string, signal?: AbortSignal): Promise<ImageProviderInfo[]> {

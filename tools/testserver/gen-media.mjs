@@ -34,6 +34,7 @@ const ZOO = [
   { id: 'pgs', folder: 'PGS Image Subtitles (2014)', title: 'PGS Image Subtitles', plot: 'Two embedded PGS (hdmv_pgs_subtitle) bitmap subtitle tracks, English and Spanish, in Matroska. A client either draws them itself from the extracted .sup stream or has the server burn them into the video.', rating: 'PG', genre: ['Test', 'Subtitles'], dur: 24, ext: 'mkv' },
   { id: 'vobsub', folder: 'VobSub Image Subtitles (2015)', title: 'VobSub Image Subtitles', plot: 'Two embedded VobSub (dvd_subtitle) bitmap subtitle tracks, English and Spanish, in Matroska. Needs burn-in like PGS.', rating: 'PG', genre: ['Test', 'Subtitles'], dur: 24, ext: 'mkv' },
   { id: 'dual', folder: 'Dual Audio Second Default (2016)', title: 'Dual Audio Second Default', plot: 'Two AAC audio tracks in Matroska: English first (440 Hz tone), Japanese second and flagged default (880 Hz tone), with a PGS and an ASS subtitle track. A browser plays only the first audio track of a file it plays directly, so the second one needs a remux.', rating: 'PG', genre: ['Test', 'Tracks'], dur: 30, ext: 'mkv' },
+  { id: 'twovideo', folder: 'Two Video Tracks (2017)', title: 'Two Video Tracks', plot: 'Two H.264 video tracks in Matroska (Jellyfin 12 lists both): the first shows the usual test picture, the second is plain magenta. A browser shows only the first picture of a file it plays directly, so the second one needs a remux.', rating: 'G', genre: ['Test', 'Tracks'], dur: 10, ext: 'mkv' },
 ];
 
 const SRT = (lines) => lines.map((l, i) => `${i + 1}\n00:00:${String(2 + i * 8).padStart(2, '0')},000 --> 00:00:${String(7 + i * 8).padStart(2, '0')},000\n${l}\n`).join('\n');
@@ -114,6 +115,11 @@ async function zooEncode(z, out) {
         '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=English PGS', '-metadata:s:s:1', 'language=eng', '-metadata:s:s:1', 'title=English ASS',
         '-disposition:a:0', '0', '-disposition:a:1', 'default', '-disposition:s', '0', out];
     }
+    case 'twovideo':
+      // the second picture is one plain colour, so a test can tell which one is on screen
+      return [...vin, '-f', 'lavfi', '-i', `color=c=magenta:s=${w}x${h}:r=24`, ...sineIn(440), '-filter:v:0', vf + ',format=yuv420p', '-filter:v:1', 'format=yuv420p', ...T, ...x264,
+        '-map', '0:v', '-map', '1:v', '-map', '2:a', '-c:a', 'aac', '-b:a', '96k',
+        '-metadata:s:v:0', 'title=Main picture', '-metadata:s:v:1', 'title=Second picture (magenta)', '-disposition:v:0', 'default', '-disposition:v:1', '0', out];
     case 'chapters': {
       const step = z.dur / CHAPTERS.length * 1000;
       const meta = ';FFMETADATA1\n' + CHAPTERS.map((c, i) => `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${Math.round(i * step)}\nEND=${Math.round((i + 1) * step) - 1}\ntitle=${c}\n`).join('');

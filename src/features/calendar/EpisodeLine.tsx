@@ -1,7 +1,7 @@
 // "S01E01 · Departure": the code as a left-to-right isolate and the name in its own direction, in the page's reading order; or the release type for films.
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
-import cal from './calendar.module.css'
+import cal from '../../ui/webLook/webLook.module.css'
 import { entryCode, entryName, filmYear, typeLabel } from './entryText'
 import type { CalendarEntry } from './types'
 

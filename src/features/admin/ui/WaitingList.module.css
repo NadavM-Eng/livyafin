@@ -1,0 +1,200 @@
+/* The "Waiting for approval" list (boards RA-Waiting, RA-Phone-Waiting): sign-up and reset requests and Seerr access asks in one table of fixed columns, with the decided and no-password lists under it; on a phone each row becomes a card. The `signups` container is the panel (signups/Signups.module.css). */
+/* Written in rem, unchanged from the sign-up stylesheet it came from, so the move changes no pixel. */
+
+.tableBox {
+  /* fixed tracks (no auto): every row is its own grid, and both lists must line up */
+  --signup-cols: minmax(7.5rem, 1.1fr) 6rem minmax(8.75rem, 2fr) minmax(8.125rem, 1fr) 19.5rem;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.headRow,
+.row {
+  display: grid;
+  grid-template-columns: var(--signup-cols);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.headRow {
+  composes: w-label from global;
+  padding: 0 0.5rem 0.5rem;
+  border-bottom: 1PX solid var(--web-grid);
+  color: var(--c-on-surface-variant);
+}
+
+.row {
+  composes: w-secondary from global;
+  min-block-size: 4rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.25rem;
+  color: var(--c-on-surface);
+}
+
+.row:hover,
+.row:focus-within {
+  background: color-mix(in srgb, var(--c-on-surface) 6%, transparent);
+}
+
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.nameLines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* a password-reset request: a key where a sign-up shows the person's initial */
+.keyMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--fx-admin-warn) 16%, transparent);
+  color: var(--fx-admin-warn);
+}
+
+.name {
+  composes: w-heading from global;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.langCell {
+  min-width: 0;
+}
+
+.lang {
+  composes: w-label from global;
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  background: var(--web-pop-line);
+  color: var(--c-on-surface-variant);
+  white-space: nowrap;
+}
+
+.noteCell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  /* the note keeps its own direction (dir=auto) but lines up with the column like the rest */
+  text-align: left;
+}
+
+[dir='rtl'] .noteCell {
+  text-align: right;
+}
+
+.whenCell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.small {
+  composes: w-label from global;
+  color: var(--c-on-surface-variant);
+}
+
+.small[data-expired] {
+  color: var(--fx-admin-warn);
+}
+
+.warnText {
+  color: var(--fx-admin-warn);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.subTitle {
+  composes: w-label from global;
+  margin: 1rem 0 0.5rem;
+  padding: 1rem 0.5rem 0;
+  border-top: 1PX solid var(--web-grid);
+  color: var(--c-on-surface);
+}
+
+/* phone: each request is a card (board RA-Phone-Waiting): name, language and age on top, who they are, then the buttons */
+@container signups (max-width: 37.5rem) {
+  .headRow {
+    display: none;
+  }
+
+  .row {
+    /* the name gives way (ellipsis) before the age wraps */
+    grid-template-columns: minmax(0, 1fr) auto max-content;
+    grid-template-areas:
+      'name lang when'
+      'note note note'
+      'actions actions actions';
+    gap: 0.5rem;
+    padding-block: 0.875rem;
+    border-radius: 0;
+  }
+
+  .row + .row {
+    border-top: 1PX solid var(--web-grid);
+  }
+
+  .nameCell {
+    grid-area: name;
+  }
+
+  .langCell {
+    grid-area: lang;
+  }
+
+  .noteCell,
+  [dir='rtl'] .noteCell {
+    grid-area: note;
+    /* a card line of its own: the note sits on its own side (board RA-Phone-Waiting) */
+    text-align: start;
+  }
+
+  /* longer states ("approved 2 days ago, link valid 5 more days") get a line of their own under the note */
+  .row[data-kind='approved'],
+  .row[data-kind='unfinished'],
+  .row[data-kind='busy'] {
+    grid-template-areas:
+      'name lang .'
+      'note note note'
+      'when when when'
+      'actions actions actions';
+  }
+
+  .row[data-kind='approved'] .whenCell,
+  .row[data-kind='unfinished'] .whenCell,
+  .row[data-kind='busy'] .whenCell {
+    align-items: flex-start;
+    text-align: start;
+    white-space: normal;
+  }
+
+  .whenCell {
+    grid-area: when;
+    align-items: flex-end;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .actions {
+    grid-area: actions;
+  }
+}

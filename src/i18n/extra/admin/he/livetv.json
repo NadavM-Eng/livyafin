@@ -118,8 +118,6 @@
   "web_admin_livetv_ignore_dts": "התעלמות מ-DTS",
   "web_admin_livetv_native_rate": "קריאה בקצב הפריימים המקורי",
   "web_admin_livetv_tuner_failed": "השרת לא הצליח לפתוח את הכתובת או את הקובץ.",
-  "web_admin_livetv_address_needed": "יש להזין כתובת.",
-  "web_admin_livetv_cancel": "ביטול",
   "web_admin_livetv_save": "שמירה",
   "web_admin_livetv_tuner_added": "הטיונר נוסף. לוח השידורים מתרענן.",
   "web_admin_livetv_tuner_saved": "הטיונר נשמר.",
@@ -182,8 +180,6 @@
   "web_admin_livetv_choose_file": "בחירת קובץ",
   "web_admin_livetv_choose_folder": "בחירת תיקייה",
   "web_admin_livetv_choose": "בחירה",
-  "web_admin_livetv_up": "רמה אחת למעלה",
-  "web_admin_livetv_cannot_open": "אי אפשר לפתוח את התיקייה הזו.",
   "web_admin_livetv_empty_folder": "אין כאן כלום.",
   "web_admin_livetv_file_path": "נתיב"
 }

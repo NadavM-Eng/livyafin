@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { LOCALES, matchLocale } from '../../i18n'
 import { setPref, usePrefs } from '../../stores/preferences'
 import { DialogPopup, SelectedDot } from '../../ui'
-import { ClickPreference } from './ClickPreference'
-import styles from './Preference.module.css'
-import { uiLocaleOptions } from './uiLocales'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
+import styles from '../../ui/prefs/Preference.module.css'
+import { uiLocaleOptions } from '../../i18n/uiLocales'
 
 /**
  * User interface language (PreferencesContent.kt + LocaleChoiceDialog.kt): the shipped locales, the base one

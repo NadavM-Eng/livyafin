@@ -2,6 +2,7 @@
 // spec 05 §8).
 import type { TrickplayInfoDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { trickplayTileUrl } from '../../../api/playback/urls'
+import { normalizeId } from '../../../lib/ids'
 
 export interface TrickplayTile {
   /** global thumbnail index */
@@ -55,8 +56,7 @@ export function pickTrickplayInfo(
   sourceId: string | null | undefined,
 ): TrickplayInfoDto | null {
   if (!trickplay || !sourceId) return null
-  const norm = (s: string) => s.replace(/-/g, '').toLowerCase()
-  const key = Object.keys(trickplay).find((k) => norm(k) === norm(sourceId))
+  const key = Object.keys(trickplay).find((k) => normalizeId(k) === normalizeId(sourceId))
   const widths = key ? trickplay[key] : null
   return widths ? (Object.values(widths)[0] ?? null) : null
 }

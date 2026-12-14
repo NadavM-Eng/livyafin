@@ -30,23 +30,32 @@ function derive(master: Buffer, info: string): Buffer {
 
 const b64u = (b: Buffer) => b.toString('base64url')
 
-export function createSignupSecrets(master: Buffer): SignupSecrets {
-  const sealKey = derive(master, 'seal v1')
-  const emailMac = derive(master, 'email v1')
+/**
+ * AES-256-GCM with one key of its own per use (sign-up's sealed values; the Seerr key in seerrAccess/keyStore.ts):
+ * `v1.<iv>.<tag>.<data>` in base64url. Only a full 16-byte tag opens a value.
+ */
+export function createSealer(key: Buffer): Pick<SignupSecrets, 'seal' | 'unseal'> {
   return {
     seal(plain) {
       const iv = randomBytes(12)
-      const c = createCipheriv('aes-256-gcm', sealKey, iv)
+      const c = createCipheriv('aes-256-gcm', key, iv)
       const data = Buffer.concat([c.update(plain, 'utf8'), c.final()])
       return `v1.${b64u(iv)}.${b64u(c.getAuthTag())}.${b64u(data)}`
     },
     unseal(sealed) {
       const [v, iv, tag, data] = sealed.split('.')
       if (v !== 'v1' || !iv || !tag || data === undefined) throw new Error('Not a sealed value')
-      const d = createDecipheriv('aes-256-gcm', sealKey, Buffer.from(iv, 'base64url'))
+      const d = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'), { authTagLength: 16 })
       d.setAuthTag(Buffer.from(tag, 'base64url'))
       return Buffer.concat([d.update(Buffer.from(data, 'base64url')), d.final()]).toString('utf8')
     },
+  }
+}
+
+export function createSignupSecrets(master: Buffer): SignupSecrets {
+  const emailMac = derive(master, 'email v1')
+  return {
+    ...createSealer(derive(master, 'seal v1')),
     ticketKey: (ticket) => createHash('sha256').update(ticket, 'utf8').digest('hex'),
     emailKey: (email) => createHmac('sha256', emailMac).update(email, 'utf8').digest('hex'),
     altchaSecret: b64u(derive(master, 'altcha v1')),

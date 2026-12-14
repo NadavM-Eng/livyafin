@@ -1,6 +1,7 @@
+import { itemDestination } from '../../app/nav'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useNavigationType, useParams, useSearchParams } from 'react-router'
 import { qk } from '../../api/queryKeys'
 import { useApi, useSession } from '../../api/session'
@@ -9,14 +10,15 @@ import { mayTakeInitialFocus } from '../../app/shell'
 import { usePrefs } from '../../stores/preferences'
 import { useDp } from '../../theme/scale'
 import { CardGrid, ErrorMessage, GenreCard, GridCard, LoadingPage, StudioCard, type CardGridHandle, type GridColumns } from '../../ui'
-import { gridCardProps, itemHref, useCardContext } from '../common/cardAdapters'
-import { itemQueryMeta } from '../common/itemCache'
-import { DEFAULT_PAGE_SIZE } from '../common/itemFields'
+import { noHover, useMediaQuery } from '../../lib/media'
+import { gridCardProps, useCardContext } from '../common/cardAdapters'
+import { itemQueryMeta } from '../../api/itemCache'
+import { DEFAULT_PAGE_SIZE } from '../../api/itemFields'
 import { useLibraries } from '../common/libraries'
 import { useLinkClick } from '../common/links'
 import { useItemContextMenu } from '../common/useItemContextMenu'
 import { useTranslate } from '../common/useTranslate'
-import { aspectValue, contentScaleFit } from '../common/viewOptions'
+import { aspectValue, contentScaleFit } from '../../lib/library/viewOptions'
 import { configTitle, fetchHomeRow, isPagedRow, type HomeRowData } from './data/rowFetchers'
 import { rowTitleText } from './data/rowTitle'
 import { rowDeps, useHomeSettings } from './data/useHomeData'
@@ -29,11 +31,6 @@ import { watchRestoredFocus } from './restoredFocus'
 const MAX_ITEMS = 1000
 
 const WIDE_QUERY = '(min-width: 900px)'
-function subscribeWide(cb: () => void) {
-  const mq = matchMedia(WIDE_QUERY)
-  mq.addEventListener('change', cb)
-  return () => mq.removeEventListener('change', cb)
-}
 
 /**
  * "View more" grid of one home row (upstream `HomeRowGrid`, W/ui/detail/HomeRowGrid.kt): title, then a
@@ -53,7 +50,7 @@ export default function MoreHomeRowPage() {
   const linkClick = useLinkClick()
   const enableRewatching = usePrefs('rewatchNextUp')
   const maxDaysNextUp = usePrefs('maxDaysNextUp')
-  const wide = useSyncExternalStore(subscribeWide, () => matchMedia(WIDE_QUERY).matches, () => true)
+  const wide = useMediaQuery(WIDE_QUERY, true)
   const grid = useRef<CardGridHandle>(null)
   const dp = useDp()
 
@@ -122,7 +119,7 @@ export default function MoreHomeRowPage() {
     if (jumped.current || items.length === 0) return
     if (navType === 'POP') {
       jumped.current = true
-      if (matchMedia('(hover: none)').matches) return
+      if (noHover()) return
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const root = pageRef.current
@@ -181,7 +178,7 @@ export default function MoreHomeRowPage() {
           if (i >= items.length - 24) nearEnd()
           const item = items[i]
           const id = item.Id ?? ''
-          const href = hrefOverrides[id] ?? itemHref(item)
+          const href = hrefOverrides[id] ?? itemDestination(item)
           const actions = { href, onClick: linkClick(href), ...menu.cardActions(item, { goToHref: hrefOverrides[id] }) }
           if (item.Type === 'Genre') return <GenreCard id={id} name={item.Name} imageSrc={imageOverrides[id]} {...actions} />
           if (item.Type === 'Studio') return <StudioCard id={id} name={item.Name} imageSrc={imageOverrides[id]} {...actions} />

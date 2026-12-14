@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Dialog, DialogPopup, ListItem, MaterialIcon, Slider, Switch } from '../../../ui'
+import { Dialog, DialogPopup, ListItem, MaterialIcon, Slider, SwitchItem } from '../../../ui'
 import { useTranslate } from '../../common/useTranslate'
-import { ASPECT_RATIOS, CONTENT_SCALES, VIEW_IMAGE_TYPES } from '../../common/viewOptions'
+import { ASPECT_RATIOS, CONTENT_SCALES, VIEW_IMAGE_TYPES } from '../../../lib/library/viewOptions'
 import { DEFAULT_COLLECTION_OPTIONS, setCollectionOptions, useCollectionOptions, type CollectionCardOptions } from './collectionOptions'
 import styles from './CollectionViewOptionsDialog.module.css'
 
@@ -59,7 +59,7 @@ export function CollectionViewOptionsDialog({ onClose, onShowDetailsOff }: { onC
 
   const choiceRow = (ch: Choice) => <ListItem key={ch.titleKey} noScale headline={t(ch.titleKey)} supporting={label(ch)} onClick={() => setChoice(ch)} />
   const switchRow = (key: string, checked: boolean, set: (b: boolean) => void) => (
-    <ListItem key={key} noScale role="switch" checked={checked} headline={t(key)} trailing={<Switch checked={checked} presentational />} onClick={() => set(!checked)} />
+    <SwitchItem key={key} noScale checked={checked} onChange={set} headline={t(key)} />
   )
   const sliderRow = (key: string, v: number, min: number, max: number, step: number, set: (n: number) => void) => (
     <div key={key} className={styles.slider}>

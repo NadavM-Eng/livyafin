@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavDrawerPinsDialog } from '../../app/shell'
-import { ClickPreference } from './ClickPreference'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
 
 /**
  * Customize Navigation Drawer Items (NavDrawerPreference.kt): the settings row opens the shell's

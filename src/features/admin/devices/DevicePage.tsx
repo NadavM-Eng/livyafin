@@ -5,31 +5,32 @@ import { useNavigate, useParams } from 'react-router'
 import { nav } from '../../../app/nav'
 import { notice } from '../ui/notices'
 import { getDeviceId } from '../../../api/session'
-import { AdminConfirm } from '../ui/AdminConfirm'
-import { useActivityEvents, useDeviceList, useItemDetails } from '../api/activity'
+import { Confirm } from '../../../ui/web/Confirm'
+import { useDevicePlays, useDeviceList, useItemDetails } from '../api/activity'
 import { useSessions } from '../api/queries'
 import { useStatsUsers } from '../api/statsQueries'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { shortNumber } from '../overview/statsModel'
-import { useNow } from '../overview/useNow'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { BarList } from '../ui/BarList'
 import { DangerStrip } from '../ui/DangerStrip'
-import { FormRow, RowValue } from '../ui/FormRow'
+import { FormRow, RowValue } from '../../../ui/web/FormRow'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelGrid, PanelNote } from '../ui/Panel'
 import { StatTile, StatTiles, TileIcon } from '../ui/StatTile'
 import { ColumnsMenu } from '../ui/ColumnsMenu'
 import { DataTable, useDataTable, useSortedRows } from '../ui/DataTable'
 import { ALL_PEOPLE } from '../ui/peopleChoice'
-import { TextInput } from '../ui/TextInput'
+import { TextInput } from '../../../ui/web/TextInput'
 import { deviceKey, filterEvents } from './activityModel'
 import { removeDeviceBody, reportRemoval, useRemoveDevices, useRenameDevice } from './deviceMutations'
+import tableCss from '../ui/tableTools.module.css'
 import styles from './Devices.module.css'
-import { lastUsed } from './DevicesPage'
+import { adminWhen } from '../ui/adminWhen'
 import { peopleOnDevice, toDeviceRows } from './devicesModel'
 import { DEVICE_TABLE, useActivityColumns, type RowContext } from './activityColumns'
 import { activitySearch } from './useActivityParams'
+import { useNow } from '../../../lib/useNow'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { shortNumber } from '../ui/shortNumber'
 
 /** Plays listed under "Recent activity". */
 const RECENT_ROWS = 8
@@ -42,8 +43,7 @@ export default function DevicePage() {
   const devices = useDeviceList()
   const sessions = useSessions()
   const users = useStatsUsers()
-  const load = useActivityEvents(30)
-  const now = useNow()
+  const now = useNow(30_000)
   const rename = useRenameDevice()
   const remove = useRemoveDevices()
   const [name, setName] = useState<string | null>(null)
@@ -51,6 +51,7 @@ export default function DevicePage() {
   const own = getDeviceId()
 
   const raw = devices.data?.find((d) => d.Id === deviceId)
+  const load = useDevicePlays(raw, 30)
   const row = raw ? toDeviceRows([raw], sessions.data, own)[0] : undefined
   // every sign-in of this device id: removing it signs them all out
   const people = peopleOnDevice(toDeviceRows((devices.data ?? []).filter((d) => d.Id === deviceId), undefined, own), deviceId)
@@ -89,24 +90,24 @@ export default function DevicePage() {
     <DashPage name="device">
       <PageBar title={<bdi dir="auto">{row.name}</bdi>} parent={{ label: t('web_admin_devices_tab_devices'), to: nav.admin.devices() }} sub={sub} />
       <StatTiles label={t('web_admin_devices_tiles')}>
-        <StatTile name="plays" icon={<TileIcon>{ICONS.play}</TileIcon>} value={load.data && plugin ? num(plays.length) : '–'} caption={t('web_admin_devices_tile_plays', { p1: t('web_admin_devices_in_period', { count: 30 }) })} />
-        <StatTile name="watched" icon={<TileIcon>{ICONS.clock}</TileIcon>} value={load.data && plugin ? t('web_admin_devices_hours', { p1: num(Math.round(seconds / 3600)) }) : '–'} caption={t('web_admin_devices_tile_watched', { p1: t('web_admin_devices_in_period', { count: 30 }) })} />
-        <StatTile name="last-used" icon={<TileIcon>{ICONS.signin}</TileIcon>} value={row.active ? t('web_admin_devices_now') : lastUsed(row.lastUsed, now, lang)} caption={t('web_admin_devices_tile_last_used')} />
-        <StatTile name="people" icon={<TileIcon>{ICONS.people}</TileIcon>} value={plugin ? num(who.length) : '–'} caption={t('web_admin_devices_tile_people')} />
+        <StatTile name="plays" icon={<TileIcon name="playCircle" />} value={load.data && plugin ? num(plays.length) : '–'} caption={t('web_admin_devices_tile_plays', { p1: t('web_admin_devices_in_period', { count: 30 }) })} />
+        <StatTile name="watched" icon={<TileIcon name="time" />} value={load.data && plugin ? t('web_admin_devices_hours', { p1: num(Math.round(seconds / 3600)) }) : '–'} caption={t('web_admin_devices_tile_watched', { p1: t('web_admin_devices_in_period', { count: 30 }) })} />
+        <StatTile name="last-used" icon={<TileIcon name="signin" />} value={row.active ? t('web_admin_devices_now') : adminWhen(row.lastUsed, now, lang)} caption={t('web_admin_devices_tile_last_used')} />
+        <StatTile name="people" icon={<TileIcon name="people" />} value={plugin ? num(who.length) : '–'} caption={t('web_admin_devices_tile_people')} />
       </StatTiles>
       <PanelGrid>
         <Panel name="device" span={8} title={t('web_admin_devices_this_device_panel')}>
           <div>
             <FormRow label={t('web_admin_devices_name')} field="device-name">
               <TextInput value={draft} onChange={setName} label={t('web_admin_devices_name')} width={240} maxLength={64} name="device-name" />
-              <AdminButton
+              <WebButton
                 kind="text"
                 disabled={draft.trim() === row.name || rename.isPending}
                 onClick={() => rename.mutate({ id: row.id, name: draft }, { onSuccess: () => (setName(null), notice(t('web_admin_devices_renamed'))) })}
                 data-admin-rename-save
               >
                 {t('web_admin_devices_rename')}
-              </AdminButton>
+              </WebButton>
             </FormRow>
             <FormRow label={t('web_admin_devices_col_app')} field="app">
               <RowValue>{raw.AppVersion ? `${raw.AppName} ${raw.AppVersion}` : raw.AppName}</RowValue>
@@ -115,7 +116,7 @@ export default function DevicePage() {
               <RowValue>{row.userName ?? '–'}</RowValue>
             </FormRow>
             <FormRow label={t('web_admin_devices_col_last_used')} field="last-used">
-              <RowValue>{row.active ? <span className={styles.active}>{t('web_admin_devices_active_now')}</span> : lastUsed(row.lastUsed, now, lang)}</RowValue>
+              <RowValue>{row.active ? <span className={styles.active}>{t('web_admin_devices_active_now')}</span> : adminWhen(row.lastUsed, now, lang)}</RowValue>
             </FormRow>
           </div>
         </Panel>
@@ -127,7 +128,7 @@ export default function DevicePage() {
         name="recent"
         title={t('web_admin_devices_recent')}
         end={
-          <span className={styles.filters}>
+          <span className={tableCss.filters}>
             <span className={styles.muted}>{t('web_admin_devices_period_days', { count: 30 })}</span>
             {plugin && recent.length > 0 && <ColumnsMenu table={table} />}
           </span>
@@ -140,11 +141,11 @@ export default function DevicePage() {
         ) : recent.length === 0 ? (
           <BlockEmpty text={t('web_admin_devices_no_plays')} />
         ) : (
-          <div className={styles.tableBlock}>
+          <div className={tableCss.tableBlock}>
             <DataTable table={table} rows={recentSorted} rowKey={(e) => e.key} rowProps={(e) => ({ 'data-admin-log-row': e.kind })} />
-            <AdminButton kind="text" to={`${nav.admin.activity()}${activitySearch({ deviceId: row.id, days: 30 })}`} className={styles.allLink} data-admin-device-activity>
+            <WebButton kind="text" to={`${nav.admin.activity()}${activitySearch({ deviceId: row.id, days: 30 })}`} className={styles.allLink} data-admin-device-activity>
               {t('web_admin_devices_all_activity')}
-            </AdminButton>
+            </WebButton>
           </div>
         )}
       </Panel>
@@ -157,12 +158,11 @@ export default function DevicePage() {
         disabled={row.own}
         disabledReason={t('web_admin_devices_remove_own')}
       />
-      <AdminConfirm
+      <Confirm
         open={removing}
         tone="danger"
         title={t('web_admin_devices_remove_title', { p1: row.name })}
         body={removeDeviceBody(row.name, people, lang)}
-        cancelLabel={t('web_admin_users_cancel')}
         confirmLabel={t('web_admin_devices_remove')}
         onCancel={() => setRemoving(false)}
         onConfirm={() => {
@@ -176,27 +176,4 @@ export default function DevicePage() {
       />
     </DashPage>
   )
-}
-
-const ICONS = {
-  play: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M10 8.5l5 3.5-5 3.5z" />
-    </>
-  ),
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  signin: <path d="M10 7l5 5-5 5M15 12H3M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5" />,
-  people: (
-    <>
-      <circle cx="9" cy="8" r="3.5" />
-      <path d="M2.5 20c.6-3.6 3.2-6 6.5-6s5.9 2.4 6.5 6" />
-      <path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2 .9 3.2 2.9 3.5 5.6" />
-    </>
-  ),
 }

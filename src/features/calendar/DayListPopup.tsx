@@ -2,14 +2,14 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalButton } from './CalButton'
-import { CalIcon } from './CalIcon'
-import { dayKey } from './calendarDates'
+import { WebButton } from '../../ui/web/WebButton'
 import { formatDayHeading, formatDayNumber } from './calendarFormat'
 import { useCalendarUi } from './calendarUiContext'
 import styles from './DayListPopup.module.css'
 import { EntryLine } from './EntryLine'
 import type { CalendarDay } from './types'
+import { dayKey } from '../../lib/localDay'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type DayListPopupProps = {
   day: CalendarDay
@@ -26,7 +26,7 @@ export function DayListPopup({ day, onClose }: DayListPopupProps) {
       <div className={styles.head}>
         <span className={clsx(styles.marker, isToday && styles.today)}>{formatDayNumber(day.day, ui.locale)}</span>
         <span className={styles.date}>{formatDayHeading(day.day, ui.locale, ui.today)}</span>
-        <CalButton variant="bare" size={32} label={t('web_calendar_close')} onClick={onClose} icon={<CalIcon name="close" size={18} />} />
+        <WebButton kind="text" size={32} label={t('web_calendar_close')} onClick={onClose} icon><LineIcon name="close" size={18} /></WebButton>
       </div>
       <div className={styles.lines}>
         {day.entries.map((e) => (
@@ -45,8 +45,8 @@ export function DayListPopup({ day, onClose }: DayListPopupProps) {
           />
         ))}
       </div>
-      <CalButton
-        variant="link"
+      <WebButton
+        kind="text"
         className={styles.open}
         onClick={() => {
           onClose()
@@ -54,7 +54,7 @@ export function DayListPopup({ day, onClose }: DayListPopupProps) {
         }}
       >
         {t('web_calendar_open_day')}
-      </CalButton>
+      </WebButton>
     </div>
   )
 }

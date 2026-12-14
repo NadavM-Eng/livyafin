@@ -1,9 +1,8 @@
 // Locale formatting of the calendar through Intl in the app's language: day headings, "Today", period titles, times, weekday names and episode codes.
-import { dayKey, fromDayKey, type DayRange, type Weekday } from './calendarDates'
+import { fromDayKey, type DayRange, type Weekday } from './calendarDates'
 import type { CalendarView } from './types'
-
-/** Left-to-right isolate: keeps a code such as `S01E01–E04` or a clock time in order inside right-to-left text. */
-export const ltr = (s: string): string => `⁦${s}⁩`
+import { dayKey } from '../../lib/localDay'
+import { dayWord } from '../../lib/relativeTime'
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
 
@@ -12,11 +11,6 @@ export function episodeCode(season: number | null, from: number | null, to: numb
   if (season == null || from == null) return null
   const last = to != null && to !== from ? `–E${pad2(to)}` : ''
   return `S${pad2(season)}E${pad2(from)}${last}`
-}
-
-/** First letter upper case in the locale (English "today" becomes "Today"; Hebrew has no case and is unchanged). */
-function capitalize(s: string, locale: string): string {
-  return s ? s.charAt(0).toLocaleUpperCase(locale) + s.slice(1) : s
 }
 
 /**
@@ -28,8 +22,7 @@ export function relativeDayName(day: string, today: Date, locale: string): strin
   const b = fromDayKey(dayKey(today))
   // Rounded: across a DST change two midnights are 23 or 25 hours apart.
   const diff = Math.round((a.getTime() - b.getTime()) / 86_400_000)
-  if (diff < -1 || diff > 1) return null
-  return capitalize(new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(diff, 'day'), locale)
+  return diff < -1 || diff > 1 ? null : dayWord(diff, locale)
 }
 
 /** A day heading: "Monday, 23 November" (no year inside the current year). */
@@ -107,16 +100,6 @@ export function formatWhen(at: number, allDay: boolean, locale: string): string 
 /** The bubble's short date: "Wed, Dec 9". */
 export function formatShortDate(at: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(at))
-}
-
-/** "4 hours ago" / "in 3 days" through Intl.RelativeTimeFormat, in the largest whole unit. */
-export function formatRelative(at: number, now: number, locale: string): string {
-  const diff = at - now
-  const abs = Math.abs(diff)
-  const f = new Intl.RelativeTimeFormat(locale, { numeric: 'always' })
-  if (abs < 3_600_000) return f.format(Math.round(diff / 60_000), 'minute')
-  if (abs < 86_400_000) return f.format(Math.round(diff / 3_600_000), 'hour')
-  return f.format(Math.round(diff / 86_400_000), 'day')
 }
 
 /** The Hebrew narrow weekdays with a geresh (spec), when a browser returns bare letters. */

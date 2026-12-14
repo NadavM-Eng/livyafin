@@ -69,7 +69,7 @@ test.describe('Admin pop-ups', () => {
     await context.locator('[data-admin-row-menu-item="rename"]').click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
-    await dialog.locator('[data-admin-dialog-close]').click()
+    await dialog.locator('[data-web-dialog-close]').click()
     await expect(dialog).toHaveCount(0)
 
     // F2 on the row opens it too; Escape closes

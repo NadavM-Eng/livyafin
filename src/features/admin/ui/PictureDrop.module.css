@@ -1,13 +1,11 @@
 /* The picture field (K-Controls): a dashed 1px zone with 4px corners, the icon, a line and "Choose a file"; lit (accent dashes, tint) while a file is over it; the picture filling it once chosen; red dashes and the reason for a wrong file. */
 .field {
-  display: flex;
-  flex-direction: column;
+  composes: adm-stack-8 from global;
   align-items: flex-start;
-  gap: 8px;
 }
 
 .zone {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -43,7 +41,7 @@
 .set {
   padding: 0;
   border-style: solid;
-  border-color: var(--admin-pop-line);
+  border-color: var(--web-pop-line);
 }
 
 .bad {
@@ -61,12 +59,12 @@
 }
 
 .hint {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   color: var(--c-on-surface-variant);
 }
 
 .error {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: flex-start;
   gap: 6px;

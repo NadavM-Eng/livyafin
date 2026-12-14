@@ -21,48 +21,16 @@
   }
 }
 
-.dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-sizing: border-box;
-  padding: 24px;
-  inline-size: min(560px, 100%);
-  max-block-size: 90vh;
-  overflow-y: auto;
-  color: var(--c-on-surface);
-}
-
-.dialogTitle {
-  composes: t-titleLarge from global;
-  margin: 0;
-}
-
 .dialogHelp {
   composes: t-bodyMedium from global;
   margin: 0;
   color: var(--c-on-surface-variant);
 }
 
-.sectionTitle {
-  composes: t-labelLarge from global;
-  margin: 0;
-  color: var(--c-primary);
-}
-
-.dialogButtons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
 /* the Customise list (S-Overview-Users): one row per action with a line between, the box and name at the start, ↑ ↓ at the end */
 .customList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-block-start: 1PX solid var(--admin-pop-line);
+  composes: adm-plain-list from global;
+  border-block-start: 1PX solid var(--web-pop-line);
 }
 
 .customRow {
@@ -70,7 +38,7 @@
   align-items: center;
   justify-content: space-between;
   min-block-size: 48px;
-  border-block-end: 1PX solid var(--admin-pop-line);
+  border-block-end: 1PX solid var(--web-pop-line);
 }
 
 .customCheck {
@@ -84,17 +52,15 @@
 }
 
 .move {
+  composes: w-bare-button from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   inline-size: 32px;
   block-size: 32px;
   padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: transparent;
   color: var(--c-on-surface);
-  cursor: pointer;
 }
 
 .move svg {
@@ -108,11 +74,11 @@
 }
 
 .move:hover:not(:disabled) {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .move:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 1px;
 }
 

@@ -11,10 +11,10 @@ import {
   type ItemPlayback,
   type SeriesTrackChoice,
   type TrackChoiceType,
-} from '../features/playback/engine/streamChoice'
+} from '../api/playback/streamChoice'
 import { normalizeId } from '../lib/ids'
 import { readJson, writeJson } from '../lib/storage'
-import { useSessionStore, userKey } from './session'
+import { currentUserKey } from './session'
 
 const KEY_PREFIX = 'wholphin.playbackChoices.v1.'
 /** Oldest rows are dropped beyond this many items (localStorage is small; Room had no limit). */
@@ -28,11 +28,9 @@ interface ChoicesDoc {
   items: Record<string, StoredItem>
   /** key `${parentId}|${type}` (upstream primary key userId, parentId, type) */
   stc: Record<string, SeriesTrackChoice>
-  /** key `${itemId}|${trackIndex}` -> subtitle delay in ms */
-  delays: Record<string, number>
 }
 
-const empty = (): ChoicesDoc => ({ items: {}, stc: {}, delays: {} })
+const empty = (): ChoicesDoc => ({ items: {}, stc: {} })
 
 interface ChoicesState {
   user: string | null
@@ -41,17 +39,13 @@ interface ChoicesState {
 
 export const usePlaybackChoicesStore = create<ChoicesState>()(() => ({ user: null, doc: empty() }))
 
-function currentUserKey(): string | null {
-  const cur = useSessionStore.getState().current
-  return cur ? userKey(cur.server.id, cur.user.id) : null
-}
-
 function doc(): ChoicesDoc {
   const user = currentUserKey()
   const st = usePlaybackChoicesStore.getState()
   if (st.user !== user) {
     const loaded = user ? readJson<ChoicesDoc>(KEY_PREFIX + user) : null
-    const next = { ...empty(), ...loaded }
+    // a doc saved before the subtitle delay left the player also has `delays`: dropped at the next save
+    const next = { items: loaded?.items ?? {}, stc: loaded?.stc ?? {} }
     usePlaybackChoicesStore.setState({ user, doc: next })
     return next
   }
@@ -194,18 +188,3 @@ export function deleteChosenStreams(item: SeriesItem) {
   commit({ ...d, items, stc })
 }
 
-// ---------------------------------------------------------------------------------------------
-// Subtitle delay (ItemTrackModification)
-
-export function getSubtitleDelay(itemId: string, trackIndex: number): number {
-  return doc().delays[`${id(itemId)}|${trackIndex}`] ?? 0
-}
-
-export function saveSubtitleDelay(itemId: string, trackIndex: number, delayMs: number) {
-  const d = doc()
-  const delays = { ...d.delays }
-  const k = `${id(itemId)}|${trackIndex}`
-  if (delayMs === 0) delete delays[k]
-  else delays[k] = delayMs
-  commit({ ...d, delays })
-}

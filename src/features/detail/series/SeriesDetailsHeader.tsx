@@ -1,14 +1,12 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import clsx from 'clsx'
-import { useSessionStore } from '../../../stores/session'
 import { usePrefs } from '../../../stores/preferences'
-import { dp } from '../../../theme/scale'
 import { OverviewText, QuickDetails, TitleOrLogo } from '../../../ui'
-import { quickDetailsFor, type DisplayToggle } from '../../common/itemText'
-import { logoUrl } from '../../common/logo'
+import { quickDetailsFor } from '../../common/itemText'
+import { useDisplayToggles, useLogoUrl } from '../common/detailShared'
 import { useTranslate } from '../../common/useTranslate'
 import headerStyles from '../common/DetailHeader.module.css'
-import { genreText } from '../common/detailText'
+import { genreText } from '../../common/detailText'
 import styles from './SeriesDetails.module.css'
 
 /**
@@ -20,13 +18,12 @@ import styles from './SeriesDetails.module.css'
 export function SeriesDetailsHeader({ item, onOverview }: { item: BaseItemDto; onOverview: () => void }) {
   const { t, locale } = useTranslate()
   const showLogos = usePrefs('showLogos')
-  const toggles = usePrefs('displayToggles') as readonly DisplayToggle[]
-  const baseUrl = useSessionStore((s) => s.current?.api.basePath ?? null)
+  const toggles = useDisplayToggles()
   // `QuickDetails(series.ui.quickDetails, null)`: no time remaining, so no "Ends at".
   const qd = quickDetailsFor(t, item, { toggles, nowMs: 0, locale })
   const studios = genreText((item.Studios ?? []).map((s) => s.Name).filter((n): n is string => !!n))
   const genres = genreText(item.Genres)
-  const logo = logoUrl(baseUrl, item, Math.round(dp(60) * (window.devicePixelRatio || 1)))
+  const logo = useLogoUrl(item)
   return (
     <header className={headerStyles.header}>
       <div className={clsx(headerStyles.title, headerStyles.padStart)}>

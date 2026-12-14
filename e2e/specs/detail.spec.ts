@@ -7,23 +7,6 @@ import { TAG, expect, test } from '../fixtures'
 import type { JellyfinApi } from '../fixtures/api'
 import { testServerEnv } from '../fixtures/env'
 
-/**
- * `app.setPreference`, but through the preferences module instance the app really runs: after an HMR update Vite
- * serves it as `/src/stores/preferences.ts?t=…`, and importing the bare path then gives a second, unbound instance
- * (user-scoped preferences would not be saved for the signed-in user).
- */
-async function setPref(page: Page, key: string, value: unknown) {
-  await page.evaluate(
-    async ([k, v]) => {
-      const loaded = performance.getEntriesByType('resource').map((e) => e.name)
-      const url = loaded.find((n) => /\/src\/stores\/preferences\.ts(\?|$)/.test(n)) ?? '/src/stores/preferences.ts'
-      const mod = (await import(/* @vite-ignore */ url)) as { setPref: (key: string, value: unknown) => void }
-      mod.setPref(k as string, v)
-    },
-    [key, value] as const,
-  )
-}
-
 const toolbar = (page: Page) => page.locator('[data-page-root]').getByRole('toolbar', { name: 'Play' }).first()
 const toast = (page: Page, text: string | RegExp) => page.locator('[role=status], [aria-live]').getByText(text)
 
@@ -111,7 +94,7 @@ test('mixed-direction metadata keeps its block at the start edge, text in its ow
   // Hebrew interface, English metadata: left-to-right text, block at the right (start) edge
   const movie = await api.findMovie('Spring')
   await app.goto(`/item/${movie.Id}`)
-  await setPref(page, 'userInterfaceLanguage', 'he')
+  await app.setPreference('userInterfaceLanguage', 'he')
   // setLanguage imports he.json first; a reload that aborts that import is an uncaught page error in Firefox
   await expect(page.locator('html')).toHaveAttribute('lang', 'he')
   await page.reload()
@@ -179,7 +162,7 @@ test('playlist: view options switch between list, dense list and grid and are ke
   const choose = async (layout: string) => {
     await page.getByRole('button', { name: 'View options' }).click()
     await page.getByRole('dialog', { name: 'View options' }).getByRole('button', { name: /^Layout/ }).click()
-    await page.getByRole('menuitem', { name: layout, exact: true }).or(page.getByRole('option', { name: layout, exact: true })).first().click()
+    await page.getByRole('menuitemradio', { name: layout, exact: true }).or(page.getByRole('option', { name: layout, exact: true })).first().click()
     await page.keyboard.press('Escape')
   }
   await choose('Compact List')
@@ -307,7 +290,7 @@ test('delete from the detail page asks first, deletes and goes back (DELETE mock
   const deletes: string[] = []
   await mockDeletable(page, movie.Id, deletes)
   await app.goto('/')
-  await setPref(page, 'manageMedia', true)
+  await app.setPreference('manageMedia', true)
   await app.goto(`/item/${movie.Id}`)
   await toolbar(page).getByRole('button', { name: 'Delete' }).click()
   const confirm = page.getByRole('dialog').filter({ hasText: 'Are you sure you want to delete this item?' })
@@ -326,7 +309,7 @@ test('delete from a grid card menu sends the DELETE after the confirmation (mock
   const deletes: string[] = []
   await mockDeletable(page, movie.Id, deletes)
   await app.goto('/')
-  await setPref(page, 'manageMedia', true)
+  await app.setPreference('manageMedia', true)
   await app.goto(`/library/${lib.Id}?tab=library`)
   const card = page.locator(`[data-page-root] [data-card-surface][aria-label="${movie.Name}"]`)
   await card.click({ button: 'right' })
@@ -403,33 +386,38 @@ test('Add to playlist can create a new playlist with the item', { tag: [TAG.writ
   }
 })
 
-test('a click beside a nested dialog closes only that dialog and focus stays in the one underneath', { tag: [TAG.desktop, TAG.engines] }, async ({ page, app, api }) => {
+test('a click beside a chooser opened from the More menu closes only the chooser; focus goes back to the menu', { tag: [TAG.desktop, TAG.engines] }, async ({ page, app, api }) => {
   const movie = await api.findMovie('Multi Track Showcase')
   await app.goto(`/item/${movie.Id}`)
   const more = toolbar(page).getByRole('button', { name: 'More' })
+  // empty page near the window's end edge, level with the More button: beside the chooser, the menu and the buttons.
+  // The page's own width: in the WebKit project it is narrower than Playwright's viewport (1256 of 1440), and a press
+  // past it lands on <html>, not on the chooser's scrim.
+  const mb = (await more.boundingBox())!
+  const beside = { x: (await page.evaluate(() => innerWidth)) - 60, y: mb.y + mb.height / 2 }
   await more.click()
-  const entry = page.getByRole('dialog').getByText('Choose Audio', { exact: true })
-  await entry.click()
+  // on a PC the small menu, dropped from the button (owner, d14)
+  const menu = page.getByRole('menu', { name: movie.Name! })
+  await menu.getByText('Choose Audio', { exact: true }).click()
   const audio = page.getByRole('dialog', { name: 'Choose Audio' })
   await expect(audio).toBeVisible()
-  // the scrim beside both dialogs
-  await page.mouse.click(5, 450)
+  // the chooser's scrim: it closes the chooser only, the menu stays under it (upstream dismissOnClick = false)
+  await page.mouse.click(beside.x, beside.y)
   await expect(audio).toHaveCount(0)
-  const menu = page.getByRole('dialog')
-  await expect(menu).toHaveCount(1)
+  await expect(menu).toBeVisible()
   // focus is back on the entry that opened the chooser, not on <body> (arrow keys then reached the page behind
-  // the dialog and Escape no longer closed it)
+  // and Escape no longer closed the menu)
   await expect.poll(() => page.evaluate(() => document.activeElement?.textContent ?? '')).toContain('Choose Audio')
   await page.keyboard.press('ArrowDown')
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))).toBe(true)
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role=menu]'))).toBe(true)
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(more).toBeFocused()
 
-  // the same press on a single dialog gives focus back to its opener
+  // the same press with only the menu open closes it and gives focus back to its opener
   await more.click()
-  await expect(menu).toHaveCount(1)
-  await page.mouse.click(5, 450)
+  await expect(menu).toBeVisible()
+  await page.mouse.click(beside.x, beside.y)
   await expect(menu).toHaveCount(0)
   await expect(more).toBeFocused()
 })
@@ -447,7 +435,8 @@ test('a dialog opened from a menu entry gives focus back to the button that open
     ['Add to playlist', 'Create new playlist'],
   ] as const) {
     await page.keyboard.press('Enter')
-    const menu = page.getByRole('dialog')
+    // on a PC the small menu (owner, d14)
+    const menu = page.getByRole('menu')
     await expect(menu).toHaveCount(1)
     for (let i = 0; i < 20 && !((await app.focused.textContent()) ?? '').includes(name); i++) await app.press('ArrowDown')
     await expect(app.focused).toContainText(name)
@@ -471,4 +460,17 @@ test('a dialog opened from a menu entry gives focus back to the button that open
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(more).toBeFocused()
   }
+})
+
+test("on a PC, a person's three dots drop the small menu, not the big window (d15)", { tag: [TAG.desktop] }, async ({ page, app, api }) => {
+  const movie = await api.findMovie('Multi Track Showcase')
+  await app.goto(`/item/${movie.Id}`)
+  const people = page.getByRole('region', { name: 'People' })
+  const card = people.locator('[data-card-surface]').first()
+  await card.scrollIntoViewIfNeeded()
+  await card.hover()
+  await people.locator('[data-card-more]').first().click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Escape')
 })

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircularProgress, TextButton } from '../../ui'
-import { hasArrowKeys, type PinKey } from './pin'
-import { PinArrowRow, PinEntryDots, PinPad } from './PinEntry'
-import { usePinInput } from './usePinInput'
-import styles from './PinEntry.module.css'
+import { CircularProgress } from '../../ui'
+import { hasArrowKeys, type PinKey } from '../common/pin/pin'
+import { PinArrowRow, PinEntryDots, PinPad } from '../common/pin/PinEntry'
+import pad from '../common/pin/PinEntry.module.css'
+import { usePinInput } from '../common/pin/usePinInput'
+import styles from './PinEntryDialog.module.css'
 import { SetupDialog } from './SetupDialog'
+import { WebButton } from '../../ui/web/WebButton'
 
 export type PinEntryDialogProps = {
   /** The stored PIN (plain key sequence, as upstream). */
@@ -82,13 +84,13 @@ export function PinEntryDialog({ pin, onMatch, onServerAuth, onClose }: PinEntry
       initialFocus={() => serverAuth.current}
     >
       <div
-        className={styles.column}
+        className={pad.column}
         data-testid="pin-entry"
         onKeyDown={(e) => {
           if (!busy) input.onKeyDown(e)
         }}
       >
-        <h2 className={styles.title}>{t('enter_pin')}</h2>
+        <h2 className={pad.title}>{t('enter_pin')}</h2>
         <PinArrowRow onKey={(k) => !busy && input.append(k)} onTouch={hasArrowKeys(pin)} />
         <PinEntryDots count={input.value.length} error={wrong} />
         {busy ? (
@@ -96,12 +98,12 @@ export function PinEntryDialog({ pin, onMatch, onServerAuth, onClose }: PinEntry
         ) : (
           <PinPad onKey={input.append} onBackspace={input.backspace} />
         )}
-        <TextButton ref={serverAuth} onClick={onServerAuth}>
+        <WebButton kind="text" ref={serverAuth} onClick={onServerAuth}>
           <span className={styles.serverAuth}>
             <span>{t('use_server_credentials')}</span>
             <span className={styles.serverAuthSmall}>{t('will_remove_pin')}</span>
           </span>
-        </TextButton>
+        </WebButton>
       </div>
     </SetupDialog>
   )

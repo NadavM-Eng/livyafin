@@ -13,7 +13,7 @@ const { refreshPrefs } = await import('./prefsSync')
 const { useSessionStore, userKey } = await import('./session')
 const { initI18n } = await import('../i18n')
 const { PrefRowFrame } = await import('../features/settings/PrefRowFrame')
-const { ClickPreference } = await import('../features/settings/ClickPreference')
+const { ClickPreference } = await import('../ui/prefs/ClickPreference')
 
 const SERVER = '0'.repeat(31) + '1'
 const USER = 'a'.repeat(32)
@@ -63,7 +63,7 @@ describe('settings sync off (the default)', () => {
     expect(localStorage.getItem(`wholphin.prefs.cache.v1.${U}`)).toBeNull()
     // "only on this device" does nothing; reset writes the default as before
     prefs.setDeviceOnly('themeColors', true)
-    expect(prefs.isDeviceOnly('themeColors')).toBe(false)
+    expect(localStorage.getItem(`wholphin.prefs.local.v1.${U}`)).toBeNull()
     prefs.resetPref('themeColors')
     expect(prefs.getPref('themeColors')).toBe('PURPLE')
     expect(JSON.parse(localStorage.getItem('wholphin.prefs.app.v1')!)).toEqual({})
@@ -88,5 +88,43 @@ describe('settings sync off (the default)', () => {
     )
     expect(container.querySelector('[data-pref-more]')).toBeNull()
     expect(container.querySelector('[data-pref-mark]')).toBeNull()
+  })
+
+  it('switched off again after it was on: the person keeps the last copy of their account, and a change made meanwhile waits for the switch', () => {
+    try {
+      // on: this browser's old value moved in, plus the account's own choice and a value the administrator set
+      setAppConfig({ settingsSync: true })
+      localStorage.setItem('wholphin.prefs.app.v1', JSON.stringify({ themeColors: 'GREEN', maxBitrate: 1000 }))
+      prefs.loadUserPrefs(U)
+      prefs.updatePrefsCache(U, (c) => {
+        c.mine = { v: 1, values: { subtitleMode: { v: 'ALWAYS', at: 5000 } } }
+        c.managed = { v: 1, values: { showClock: { v: false, at: 6000, by: 'admin' } }, presets: [] }
+      })
+      const shown = prefs.getPrefs()
+      expect([shown.themeColors, shown.subtitleMode, shown.showClock]).toEqual(['GREEN', 'ALWAYS', false])
+
+      // off: the same values, not the built-in ones
+      setAppConfig({})
+      prefs.loadUserPrefs(null)
+      prefs.loadUserPrefs(U)
+      expect(prefs.getPrefs()).toEqual(shown)
+
+      // a change made while off stays here as a dated change of the person's own choices, read from nowhere else
+      prefs.setPref('themeColors', 'RED')
+      prefs.loadUserPrefs(null)
+      prefs.loadUserPrefs(U)
+      expect(prefs.getPref('themeColors')).toBe('RED')
+      const op = prefs.readPrefsCache(U).pending.find((p) => p.key === 'themeColors')
+      expect(op).toMatchObject({ set: 'RED' })
+      expect(op!.at).toBeGreaterThan(prefs.MIGRATED_AT)
+
+      // on again: nothing on screen changes; the change is among those prefsSync saves next
+      setAppConfig({ settingsSync: true })
+      prefs.loadUserPrefs(null)
+      prefs.loadUserPrefs(U)
+      expect(prefs.getPrefs()).toEqual({ ...shown, themeColors: 'RED' })
+    } finally {
+      setAppConfig({})
+    }
   })
 })

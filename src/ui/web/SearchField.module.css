@@ -1,0 +1,27 @@
+/* The admin lists' search field (K-Controls "search"): the magnifier at the start, inside the field. */
+.search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 200px;
+  max-width: 220px;
+}
+
+.search[data-wide] {
+  flex-basis: 220px;
+  max-width: 280px;
+}
+
+.icon {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--c-on-surface-variant);
+  pointer-events: none;
+}
+
+/* Scoped under .search so it outranks the field's own `padding: 0 12px`, whatever order the two style sheets load in. */
+.search .input {
+  padding-inline-start: 38px;
+  background: var(--web-panel);
+}

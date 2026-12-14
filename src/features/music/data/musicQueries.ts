@@ -1,29 +1,22 @@
 // TanStack Query hooks for the music pages (AlbumViewModel, ArtistViewModel, SongDetailsPage, RecommendedMusic,
 // NowPlayingViewModel). Query keys start with qk(); `meta` declares which item mutations refetch them.
+import { itemQuery } from '../../../api/itemQuery'
+import type { LibraryApiGetItemsRequest } from '@jellyfin/sdk/lib/generated-client/api/library-api'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getLyricApi } from '@jellyfin/sdk/lib/utils/api/lyric-api'
 import { useQuery } from '@tanstack/react-query'
-import { itemKey, qk } from '../../../api/queryKeys'
-import { useApi, useSession } from '../../../api/session'
-import { itemQueryMeta } from '../../common/itemCache'
-import { ITEM_ROW_FIELDS, SLIM_ITEM_FIELDS } from '../../common/itemFields'
+import { qk } from '../../../api/queryKeys'
+import { useApi, useUserId } from '../../../api/session'
+import { itemQueryMeta, type ItemDep } from '../../../api/itemCache'
+import { ITEM_ROW_FIELDS, SLIM_ITEM_FIELDS } from '../../../api/itemFields'
 import { allSongs } from './songSources'
-
-export function useUserId(): string {
-  return useSession()?.user.id ?? ''
-}
 
 /** `GET /Items/{id}` (refetched after favorite changes through the shared cache patching). */
 export function useMusicItem(itemId: string | null | undefined) {
   const api = useApi()
   const userId = useUserId()
-  return useQuery({
-    queryKey: itemKey(itemId),
-    enabled: !!itemId,
-    meta: itemQueryMeta('deleted'),
-    queryFn: async ({ signal }) => (await getLibraryApi(api).getItem({ itemId: itemId!, userId }, { signal })).data,
-  })
+  return useQuery({ ...itemQuery(api, userId, itemId ?? ''), enabled: !!itemId, meta: itemQueryMeta('deleted') })
 }
 
 /** Album songs, all pages (getPagerForAlbum: ParentIndexNumber, IndexNumber, SortName). */
@@ -35,18 +28,6 @@ export function useAlbumSongs(albumId: string | null | undefined) {
     enabled: !!albumId,
     meta: itemQueryMeta('deleted'),
     queryFn: ({ signal }) => allSongs(api, userId, { kind: 'album', id: albumId! }, signal),
-  })
-}
-
-/** Playlist songs, all pages (getPagerForPlaylist). */
-export function usePlaylistSongs(playlistId: string | null | undefined) {
-  const api = useApi()
-  const userId = useUserId()
-  return useQuery({
-    queryKey: qk('music', 'playlistSongs', playlistId),
-    enabled: !!playlistId,
-    meta: itemQueryMeta('deleted'),
-    queryFn: ({ signal }) => allSongs(api, userId, { kind: 'playlist', id: playlistId! }, signal),
   })
 }
 
@@ -68,96 +49,55 @@ export function useSimilar(itemId: string | null | undefined, excludeArtistIds: 
   })
 }
 
-/** Music videos of an album (`albumIds`) or an artist (`artistIds`). */
-export function useMusicVideos(by: { albumId?: string | null; artistId?: string | null }) {
+/** One `GET /Items` list under `key`, fetched while `enabled` (the music videos, artist albums and popular songs). */
+function useItemList(key: readonly unknown[], enabled: boolean, deps: ItemDep[], params: Omit<LibraryApiGetItemsRequest, 'userId'>) {
   const api = useApi()
   const userId = useUserId()
-  const id = by.albumId ?? by.artistId
   return useQuery({
-    queryKey: qk('music', 'videos', by.albumId ? 'album' : 'artist', id),
-    enabled: !!id,
-    meta: itemQueryMeta('played', 'favorite', 'deleted'),
-    queryFn: async ({ signal }) =>
-      (
-        await getLibraryApi(api).getItems(
-          {
-            userId,
-            albumIds: by.albumId ? [by.albumId] : undefined,
-            artistIds: by.artistId ? [by.artistId] : undefined,
-            recursive: true,
-            includeItemTypes: ['MusicVideo'],
-            fields: ITEM_ROW_FIELDS,
-          },
-          { signal },
-        )
-      ).data.Items ?? [],
+    queryKey: key,
+    enabled,
+    meta: itemQueryMeta(...deps),
+    queryFn: async ({ signal }) => (await getLibraryApi(api).getItems({ userId, ...params }, { signal })).data.Items ?? [],
   })
 }
 
-/** Album extras (ExtrasService.getExtras -> special features). */
-export function useExtras(itemId: string | null | undefined) {
-  const api = useApi()
-  const userId = useUserId()
-  return useQuery({
-    queryKey: qk('music', 'extras', itemId),
-    enabled: !!itemId,
-    queryFn: async ({ signal }) => (await getLibraryApi(api).getSpecialFeatures({ itemId: itemId!, userId }, { signal })).data ?? [],
+/** Music videos of an album (`albumIds`) or an artist (`artistIds`). */
+export function useMusicVideos(by: { albumId?: string | null; artistId?: string | null }) {
+  const id = by.albumId ?? by.artistId
+  return useItemList(qk('music', 'videos', by.albumId ? 'album' : 'artist', id), !!id, ['played', 'favorite', 'deleted'], {
+    albumIds: by.albumId ? [by.albumId] : undefined,
+    artistIds: by.artistId ? [by.artistId] : undefined,
+    recursive: true,
+    includeItemTypes: ['MusicVideo'],
+    fields: ITEM_ROW_FIELDS,
   })
 }
 
 /** Artist albums (`albumArtistIds`) or "Appears on" (`contributingArtistIds`), newest first. */
 export function useArtistAlbums(artistId: string | null | undefined, kind: 'albums' | 'appearsOn') {
-  const api = useApi()
-  const userId = useUserId()
-  return useQuery({
-    queryKey: qk('music', 'artistAlbums', kind, artistId),
-    enabled: !!artistId,
-    meta: itemQueryMeta('deleted'),
-    queryFn: async ({ signal }) =>
-      (
-        await getLibraryApi(api).getItems(
-          {
-            userId,
-            albumArtistIds: kind === 'albums' ? [artistId!] : undefined,
-            contributingArtistIds: kind === 'appearsOn' ? [artistId!] : undefined,
-            recursive: true,
-            fields: SLIM_ITEM_FIELDS,
-            includeItemTypes: ['MusicAlbum'],
-            sortBy: ['PremiereDate', 'SortName'],
-            sortOrder: ['Descending', 'Ascending'],
-            limit: 200,
-          },
-          { signal },
-        )
-      ).data.Items ?? [],
+  return useItemList(qk('music', 'artistAlbums', kind, artistId), !!artistId, ['deleted'], {
+    albumArtistIds: kind === 'albums' ? [artistId!] : undefined,
+    contributingArtistIds: kind === 'appearsOn' ? [artistId!] : undefined,
+    recursive: true,
+    fields: SLIM_ITEM_FIELDS,
+    includeItemTypes: ['MusicAlbum'],
+    sortBy: ['PremiereDate', 'SortName'],
+    sortOrder: ['Descending', 'Ascending'],
+    limit: 200,
   })
 }
 
 /** "Popular songs": `artistIds`, minCommunityRating=1, CommunityRating descending, limit 10. */
 export function usePopularSongs(artistId: string | null | undefined) {
-  const api = useApi()
-  const userId = useUserId()
-  return useQuery({
-    queryKey: qk('music', 'popular', artistId),
-    enabled: !!artistId,
-    meta: itemQueryMeta('deleted'),
-    queryFn: async ({ signal }) =>
-      (
-        await getLibraryApi(api).getItems(
-          {
-            userId,
-            artistIds: [artistId!],
-            fields: [...SLIM_ITEM_FIELDS, 'MediaSources'],
-            recursive: true,
-            includeItemTypes: ['Audio'],
-            minCommunityRating: 1,
-            sortBy: ['CommunityRating'],
-            sortOrder: ['Descending'],
-            limit: 10,
-          },
-          { signal },
-        )
-      ).data.Items ?? [],
+  return useItemList(qk('music', 'popular', artistId), !!artistId, ['deleted'], {
+    artistIds: [artistId!],
+    fields: [...SLIM_ITEM_FIELDS, 'MediaSources'],
+    recursive: true,
+    includeItemTypes: ['Audio'],
+    minCommunityRating: 1,
+    sortBy: ['CommunityRating'],
+    sortOrder: ['Descending'],
+    limit: 10,
   })
 }
 

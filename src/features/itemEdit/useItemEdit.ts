@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { itemKey, qk, qkUser } from '../../api/queryKeys'
-import { useApi, useSession } from '../../api/session'
+import { useApi, useSession, useUserId } from '../../api/session'
 import { fetchEditItem, fetchEditorInfo, fetchExternalIds, fetchImageInfos } from './itemEditApi'
 
 export function useIsAdmin(): boolean {
@@ -11,7 +11,7 @@ export function useIsAdmin(): boolean {
 
 export function useEditItem(itemId: string) {
   const api = useApi()
-  const userId = useSession()?.user.id ?? ''
+  const userId = useUserId()
   return useQuery({
     queryKey: qk('itemEdit', 'item', itemId),
     enabled: !!itemId,

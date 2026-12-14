@@ -1,14 +1,12 @@
 /* Ranked bars: name, an 8px bar on the track, the number at the end; 36px rows. */
 .list {
+  composes: adm-plain-list from global;
   display: flex;
   flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .row {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 3.5em;
   gap: 16px;
@@ -17,9 +15,7 @@
 }
 
 .name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  composes: adm-ellipsis from global;
 }
 
 .track {

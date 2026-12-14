@@ -2,14 +2,15 @@ import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useEffect } from 'react'
 import { clearBackdrop, submitBackdrop } from '../../../app/backdrop'
 import { useNav } from '../../../app/nav'
+import { menuFrom } from '../../../ui'
 import { useItemContextMenu } from '../../common/useItemContextMenu'
 import { DetailHeader } from '../common/DetailHeader'
 import { DetailPlayButtons } from '../common/DetailPlayButtons'
-import { useChosenStreams } from '../common/detailQueries'
-import { openItemDialog } from '../common/itemDialogs'
-import { mediaInfoOf } from '../common/mediaInfo'
-import { hasSavedChoices } from '../common/streams'
-import { useThemeSong } from '../common/themeMusic'
+import { useChosenStreams } from '../../common/useChosenStreams'
+import { openItemDialog } from '../../common/itemDialogs'
+import { mediaInfoOf } from '../../common/mediaInfo'
+import { detailMenuOptions, titleMenu } from '../common/detailShared'
+import { useThemeSong } from '../../common/themeMusic'
 import { useCanDelete, useDeleteAndGoBack } from '../common/useDetailActions'
 import styles from '../common/DetailPage.module.css'
 
@@ -25,6 +26,7 @@ export function EpisodeDetails({ item }: { item: BaseItemDto }) {
   const canDelete = useCanDelete(item)
   const deleteAndBack = useDeleteAndGoBack()
   const menu = useItemContextMenu()
+  const moreOptions = detailMenuOptions(chosen, (i) => void deleteAndBack(i))
 
   // BackdropService.submit(episode): the series backdrop (resolved by the shell's image rules). The item is a
   // full DTO (GET /Items/{id}), which names the nearest ancestor that has a backdrop: without one, and without a
@@ -39,7 +41,13 @@ export function EpisodeDetails({ item }: { item: BaseItemDto }) {
   return (
     <div className={styles.page}>
       <div className={styles.headerBlock} data-focus-scroll-anchor>
-        <DetailHeader item={item} variant="episode" chosen={chosen} onOverview={() => openItemDialog({ kind: 'mediaInfo', info: mediaInfoOf(item) })} />
+        <DetailHeader
+          item={item}
+          variant="episode"
+          chosen={chosen}
+          onOverview={() => openItemDialog({ kind: 'mediaInfo', info: mediaInfoOf(item) })}
+          onTitleMenu={titleMenu((at) => menu.open(item, at, moreOptions))}
+        />
         <DetailPlayButtons
           item={item}
           initialFocus
@@ -48,15 +56,7 @@ export function EpisodeDetails({ item }: { item: BaseItemDto }) {
           canDelete={canDelete}
           onConfirmDelete={() => void deleteAndBack(item)}
           navigate={(p) => go.to(p)}
-          onMore={() =>
-            menu.open(item, null, {
-              showGoTo: false,
-              showStreamChoices: true,
-              chosenSourceId: chosen?.source.Id,
-              canClearChosenStreams: hasSavedChoices(chosen),
-              onDelete: (i) => void deleteAndBack(i),
-            })
-          }
+          onMore={(button) => menu.open(item, menuFrom(button), moreOptions)}
         />
       </div>
       {menu.element}

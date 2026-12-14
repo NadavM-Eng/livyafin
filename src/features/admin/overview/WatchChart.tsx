@@ -3,11 +3,12 @@ import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDuration, roundMinutesMs } from '../../../lib/format'
 import { useDp } from '../../../theme/scale'
-import { ChartTipBox } from './ChartTipBox'
+import { ChartTipBox } from '../ui/ChartTipBox'
+import chart from '../ui/Chart.module.css'
 import styles from './Dash.module.css'
 import { weekdayNames } from './dashModel'
-import { useChartTip } from './useChartTip'
-import { useElementWidth } from './useElementWidth'
+import { useChartTip } from '../ui/useChartTip'
+import { useElementWidth } from '../ui/useElementWidth'
 
 /** Hours under the grid. */
 const AXIS_HOURS = [0, 6, 12, 18]
@@ -89,11 +90,11 @@ export function WatchChart({ hours, seconds }: { hours: readonly (readonly numbe
   const secs = tipCell ? seconds?.[tipCell.r]?.[tipCell.h] : undefined
 
   return (
-    <div ref={ref} className={styles.chartBox}>
+    <div ref={ref} className={chart.chartBox}>
       <p className={styles.chartCaption}>{t('web_admin_overview_when_caption')}</p>
       {width > 0 && (
         <div
-          className={styles.tipArea}
+          className={chart.tipArea}
           tabIndex={0}
           role="group"
           aria-label={`${t('web_admin_overview_when_caption')}. ${t('web_admin_overview_chart_keys')}`}
@@ -119,10 +120,10 @@ export function WatchChart({ hours, seconds }: { hours: readonly (readonly numbe
           onKeyDown={onKey}
           data-admin-chart="hours"
         >
-          <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={styles.svg} aria-hidden="true">
+          <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={chart.svg} aria-hidden="true">
             {days.map((name, r) => (
               <g key={name}>
-                <text x={0} y={cy(r)} dy="0.35em" className={styles.axisText}>
+                <text x={0} y={cy(r)} dy="0.35em" className={chart.axisText}>
                   {name}
                 </text>
                 {hours[r]?.map((v, h) => (v > 0 ? <circle key={h} cx={cx(h)} cy={cy(r)} r={radius(v)} className={styles.bubble} /> : null))}
@@ -130,7 +131,7 @@ export function WatchChart({ hours, seconds }: { hours: readonly (readonly numbe
             ))}
             {tipCell && <circle cx={cx(tipCell.h)} cy={cy(tipCell.r)} r={Math.max(radius(plays), dp(3)) + dp(2.5)} className={styles.focusMark} />}
             {AXIS_HOURS.map((h) => (
-              <text key={h} x={cx(h)} y={top + 7 * rowH + axisH - dp(6)} className={styles.axisText}>
+              <text key={h} x={cx(h)} y={top + 7 * rowH + axisH - dp(6)} className={chart.axisText}>
                 {hourLabel(h, i18n.language)}
               </text>
             ))}
@@ -139,7 +140,7 @@ export function WatchChart({ hours, seconds }: { hours: readonly (readonly numbe
             <ChartTipBox x={tips.tip.x} y={tips.tip.y} width={width}>
               {/* the row already says the day (owner, 2026-12-05); a screen reader still hears it */}
               <span className={styles.srOnly}>{longDays[tipCell.r]} </span>
-              <span className={styles.tipStrong}>{t('web_admin_overview_tip_hours', { p1: hourLabel(tipCell.h, i18n.language), p2: hourLabel(tipCell.h + 1, i18n.language) })}</span>
+              <span className={chart.tipStrong}>{t('web_admin_overview_tip_hours', { p1: hourLabel(tipCell.h, i18n.language), p2: hourLabel(tipCell.h + 1, i18n.language) })}</span>
               {' · '}
               {t('web_admin_overview_tip_plays', { count: plays, p1: num(plays) })}
               {secs != null && secs > 0 && (

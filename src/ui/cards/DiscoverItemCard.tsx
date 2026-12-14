@@ -1,8 +1,8 @@
 import clsx from 'clsx'
 import { useRef, type CSSProperties } from 'react'
 import { dpCss } from '../../theme/scale'
-import { FaIcon } from '../icons/FaIcon'
 import { useFocusedAfterDelay } from '../lib/useFocusedAfterDelay'
+import { AvailabilityBadge, type AvailabilityMark } from './AvailabilityBadge'
 import { CardFrame, type CardActions } from './CardFrame'
 import { CardImage } from './CardImage'
 import { CardTitle } from './CardTitle'
@@ -10,14 +10,9 @@ import layout from './cardLayout.module.css'
 import styles from './DiscoverItemCard.module.css'
 
 export type DiscoverMediaType = 'movie' | 'tv' | 'person' | 'unknown'
-export type DiscoverAvailability =
-  | 'pending'
-  | 'processing'
-  | 'partially_available'
-  | 'available'
-  | 'blocklisted'
-  | 'deleted'
-  | 'unknown'
+
+/** The card's width in dp when none is given (upstream: 172 x 2/3). */
+export const DISCOVER_CARD_DP = (172 * 2) / 3
 
 export type DiscoverItemCardProps = CardActions & {
   title?: string | null
@@ -27,7 +22,7 @@ export type DiscoverItemCardProps = CardActions & {
   mediaType?: DiscoverMediaType | null
   /** Chip text for the type ("Movie", "TV Show", "Person"), localized by the caller. */
   typeLabel?: string | null
-  availability?: DiscoverAvailability | null
+  availability?: AvailabilityMark | null
   /** Accessible text for the availability badge. */
   availabilityLabel?: string
   showOverlay?: boolean
@@ -59,7 +54,7 @@ export function DiscoverItemCard({
   availability,
   availabilityLabel,
   showOverlay = true,
-  width = (172 * 2) / 3,
+  width = DISCOVER_CARD_DP,
   label,
   className,
   style,
@@ -77,7 +72,7 @@ export function DiscoverItemCard({
     >
       <CardFrame label={label ?? title ?? ''} {...actions} surfaceProps={surfaceProps} style={{ width: '100%', aspectRatio: 2 / 3 }}>
         <CardImage src={posterSrc} name={title} useFallbackText={false} fit="fill" />
-        <AvailabilityBadge availability={availability} label={availabilityLabel} />
+        <AvailabilityBadge availability={availability} label={availabilityLabel} className={styles.badge} />
         {showOverlay && mediaType && typeLabel && (
           <span
             className={styles.chip}
@@ -90,31 +85,4 @@ export function DiscoverItemCard({
       <CardTitle title={title} subtitle={subtitle} active={active} />
     </div>
   )
-}
-
-function AvailabilityBadge({ availability, label }: { availability?: DiscoverAvailability | null; label?: string }) {
-  switch (availability) {
-    case 'pending':
-    case 'processing':
-      return (
-        <span className={clsx(styles.badge, styles.pending)} role="img" aria-label={label}>
-          <FaIcon name="bell" size={10} />
-        </span>
-      )
-    case 'partially_available':
-      return (
-        <span className={clsx(styles.badge, styles.available)} role="img" aria-label={label}>
-          <span className={styles.bar} />
-        </span>
-      )
-    case 'available':
-      return (
-        <span className={clsx(styles.badge, styles.available)} role="img" aria-label={label}>
-          <FaIcon name="check" size={10} />
-        </span>
-      )
-    // Upstream draws nothing for BLOCKLISTED (its indicator is commented out), DELETED or UNKNOWN.
-    default:
-      return null
-  }
 }

@@ -1,4 +1,5 @@
-// Proof for security review F6 (and N7): with "Stay signed in on this device" unticked, no working token is left in the browser's storage, and leaving the profile ends its Jellyfin and Seerr sessions.
+// Proof for security review F6 (and N7): with "Stay signed in on this device" unticked, no working token is left in the browser's storage, and leaving the profile ends its Jellyfin session (there is no Seerr session in the browser to end: nobody signs in to Seerr).
+// @vitest-environment jsdom
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jellyfin, leaveUser, loginWithPassword, needsLogin } from './session'
@@ -70,62 +71,18 @@ describe('the signed-out notice (flow test F05, G03)', () => {
   })
 })
 
-const SEERR_LINKS = 'wholphin.seerr.links.v1'
-const SEERR_KEYS = 'wholphin.seerr.apikeys.v1'
-const KEY = `${SID}:${UID}`
-
-/** A Seerr behind the proxy whose cookie belongs to Seerr user `cookieOwner`; records every call. */
-function fakeSeerr(cookieOwner: number) {
-  const calls: string[] = []
-  setAppConfig({ seerrProxyPath: '/seerr-proxy' })
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    calls.push(`${init?.method ?? 'GET'} ${String(url).replace(/^.*\/api\/v1/, '')}`)
-    if (String(url).includes('/auth/me')) {
-      return new Response(JSON.stringify({ id: cookieOwner }), { status: 200, headers: { 'content-type': 'application/json' } })
-    }
-    return new Response(null, { status: 204 })
-  })
-  return calls
-}
-
-describe('leaving a profile that does not stay signed in also ends its Seerr session (security review N7)', () => {
-  it("the browser's Seerr cookie is logged out when it is this profile's Seerr account", async () => {
-    const calls = fakeSeerr(7)
+describe('leaving a profile that does not stay signed in (security review N7)', () => {
+  it('asks nothing of Seerr: the browser holds no Seerr session since nobody signs in to it', async () => {
+    const calls: string[] = []
+    setAppConfig({ seerrProxyPath: '/seerr-proxy', seerrServer: true })
     await loginWithPassword(server, 'tester', 'pw', { remember: false })
-    localStorage.setItem(SEERR_LINKS, JSON.stringify({ [KEY]: { method: 'jellyfin', username: 'tester', seerrUserId: 7, linkedAt: 1 } }))
-    leaveUser()
-    await vi.waitFor(() => expect(calls).toContain('POST /auth/logout'))
-    expect(calls).toEqual(['GET /auth/me', 'POST /auth/logout'])
-  })
-
-  it("another profile's Seerr cookie is left alone", async () => {
-    const calls = fakeSeerr(8)
-    await loginWithPassword(server, 'tester', 'pw', { remember: false })
-    localStorage.setItem(SEERR_LINKS, JSON.stringify({ [KEY]: { method: 'jellyfin', username: 'tester', seerrUserId: 7, linkedAt: 1 } }))
-    leaveUser()
-    await vi.waitFor(() => expect(calls).toContain('GET /auth/me'))
-    await new Promise((r) => setTimeout(r, 20))
-    expect(calls).not.toContain('POST /auth/logout')
-  })
-
-  it('a Seerr API key kept for this profile in the tab is dropped', async () => {
-    const calls = fakeSeerr(7)
-    await loginWithPassword(server, 'tester', 'pw', { remember: false })
-    localStorage.setItem(SEERR_LINKS, JSON.stringify({ [KEY]: { method: 'apiKey', username: null, seerrUserId: 7, linkedAt: 1 } }))
-    sessionStorage.setItem(SEERR_KEYS, JSON.stringify({ [KEY]: 'seerr-api-key-0123456789', 'other:user': 'other-key' }))
-    leaveUser()
-    await vi.waitFor(() => expect(sessionStorage.getItem(SEERR_KEYS)).not.toContain('seerr-api-key-0123456789'))
-    expect(JSON.parse(sessionStorage.getItem(SEERR_KEYS) ?? '{}')).toEqual({ 'other:user': 'other-key' })
-    expect(calls).toEqual([])
-  })
-
-  it('a profile that stays signed in keeps its Seerr session, as before', async () => {
-    const calls = fakeSeerr(7)
-    await loginWithPassword(server, 'tester', 'pw', { remember: true })
-    localStorage.setItem(SEERR_LINKS, JSON.stringify({ [KEY]: { method: 'jellyfin', username: 'tester', seerrUserId: 7, linkedAt: 1 } }))
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(String(url))
+      return new Response(null, { status: 204 })
+    })
     leaveUser()
     await new Promise((r) => setTimeout(r, 50))
-    expect(calls).toEqual([])
+    expect(calls.filter((u) => /seerr/i.test(u))).toEqual([])
   })
 })
 

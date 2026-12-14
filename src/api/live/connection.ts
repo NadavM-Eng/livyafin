@@ -5,7 +5,6 @@
 // messages on to the other tabs over a BroadcastChannel and hands the lock on only after its socket has closed.
 // The lock is one per browser, not per user: Jellyfin keys a session by app and device, whoever is signed in.
 import type { Api } from '@jellyfin/sdk'
-import { useSyncExternalStore } from 'react'
 import { useSessionStore } from '../../stores/session'
 import { openLiveSocket, type LiveSocket, type LiveSocketOptions } from './socket'
 
@@ -48,7 +47,7 @@ function browserEnv(): LiveEnv {
 }
 
 /** The /socket address the SDK would use (token as the ApiKey parameter), as ws:// or wss://. */
-export function socketUrl(api: Api): string {
+function socketUrl(api: Api): string {
   return api.getUri('/socket', { ApiKey: api.accessToken }).replace(/^http/, 'ws')
 }
 
@@ -65,13 +64,11 @@ type ChannelMessage =
 const listeners = new Set<LiveListener>()
 const topicCounts = new Map<string, number>()
 let up = false
-const upListeners = new Set<() => void>()
 
 function setUp(next: boolean) {
   if (up === next) return
   up = next
   for (const l of listeners) l.status?.(next)
-  for (const l of upListeners) l()
 }
 function dispatch(message: LiveMessage) {
   for (const l of listeners) l.message?.(message)
@@ -84,17 +81,6 @@ export function subscribeLive(listener: LiveListener): () => void {
   return () => {
     listeners.delete(listener)
   }
-}
-
-/** True while the live connection is up. */
-export function useLiveUp(): boolean {
-  return useSyncExternalStore(
-    (l) => {
-      upListeners.add(l)
-      return () => upListeners.delete(l)
-    },
-    () => up,
-  )
 }
 
 export function isLiveUp(): boolean {

@@ -6,12 +6,13 @@ import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getUserDataApi } from '@jellyfin/sdk/lib/utils/api/user-data-api'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { useApi, useSession } from '../../api/session'
+import { useApi, useUserId } from '../../api/session'
 import { toast } from '../../app/toast'
 import { i18next } from '../../i18n'
 import { invalidateDatePlayed } from './datePlayed'
 import { addRemovedNextUp } from './displayPreferences'
-import { invalidateItemDeps, patchItemInCaches, removeItemFromCaches, withUserData } from './itemCache'
+import { invalidateItemDeps, patchItemInCaches, removeItemFromCaches, withUserData } from '../../api/itemCache'
+import { errorMessage } from '../../lib/errors'
 
 /** `MediaManagementService.canDelete`: the "manage media" preference, the item's CanDelete, and for recordings the Live TV management policy. */
 export function canDeleteItem(item: BaseItemDto, manageMedia: boolean, user: UserDto | null | undefined): boolean {
@@ -20,8 +21,7 @@ export function canDeleteItem(item: BaseItemDto, manageMedia: boolean, user: Use
 }
 
 function errorText(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err)
-  return `${i18next.t('error')}: ${msg}`
+  return `${i18next.t('error')}: ${errorMessage(err)}`
 }
 
 export type ItemActions = {
@@ -111,6 +111,6 @@ export function createItemActions(api: Api, qc: QueryClient, userId: string): It
 export function useItemActions(): ItemActions {
   const api = useApi()
   const qc = useQueryClient()
-  const userId = useSession()?.user.id ?? ''
+  const userId = useUserId()
   return useMemo(() => createItemActions(api, qc, userId), [api, qc, userId])
 }

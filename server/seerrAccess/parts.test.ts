@@ -1,5 +1,5 @@
 // Tests of the Seerr access parts: the viewer side never reaches the owner's actor, the one Seerr client (no redirects, always X-Api-User), the sealed key, the user list read once a minute, the allowlist and the configuration checks.
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,8 +26,8 @@ function runtimeImports(file: string, seen = new Set<string>()): Set<string> {
 }
 
 describe('the owner’s actor stays on the admin side (security review 9, M2)', () => {
-  it('is not reachable from the viewer routes', () => {
-    for (const entry of ['viewerRoutes.ts', 'accessViewerRoutes.ts']) {
+  it('is not reachable from the viewer routes, the sign-up routes or the no-password list', () => {
+    for (const entry of ['viewerRoutes.ts', 'accessViewerRoutes.ts', '../signup/routes.ts', '../noPasswordList.ts']) {
       const names = [...runtimeImports(join(here, entry))].map((f) => f.replace(/\\/g, '/').split('/').pop())
       expect(names, entry).not.toContain('ownerActor.ts')
       expect(names, entry).not.toContain('grantAccess.ts')
@@ -35,8 +35,17 @@ describe('the owner’s actor stays on the admin side (security review 9, M2)', 
     }
   })
 
+  it('is reached only from the admin side and the sign-up Requests hook (security review 18, C3)', () => {
+    const adminSide = new Set(['accessAdminRoutes.ts', 'connection.ts', 'grantAccess.ts', 'ownerActor.ts', 'serverMode.ts', 'signupGrant.ts', 'personAccess.ts', 'personRoutes.ts'])
+    const reaching = readdirSync(here)
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+      .filter((f) => [...runtimeImports(join(here, f))].some((p) => p.replace(/\\/g, '/').endsWith('/ownerActor.ts')))
+    for (const f of reaching) expect(adminSide.has(f), f).toBe(true)
+    expect(reaching).toContain('signupGrant.ts')
+  })
+
   it('is minted only by its two builders', () => {
-    const files = ['accessAdminRoutes.ts', 'accessStore.ts', 'accessViewerRoutes.ts', 'connection.ts', 'grantAccess.ts', 'keyStore.ts', 'seerrClient.ts', 'serverMode.ts', 'userDirectory.ts', 'viewerRoutes.ts', 'viewerRules.ts']
+    const files = ['accessAdminRoutes.ts', 'accessStore.ts', 'accessViewerRoutes.ts', 'connection.ts', 'grantAccess.ts', 'keyStore.ts', 'seerrClient.ts', 'serverMode.ts', 'signupGrant.ts', 'userDirectory.ts', 'viewerRoutes.ts', 'viewerRules.ts']
     for (const f of files) expect(readFileSync(join(here, f), 'utf8'), f).not.toContain('mintActor')
   })
 
@@ -74,6 +83,28 @@ describe('the Seerr client (M1)', () => {
     await expect(r.call(ownerActor(), '/auth/me')).rejects.toSatisfy((e) => e instanceof SeerrUnavailable && e.reason === 'redirect')
   })
 
+  it('percent-encodes the query as Seerr accepts it: a space as %20, never a bare "+" (express-openapi-validator refuses reserved characters)', async () => {
+    const c = client(() => Response.json({ results: [] }))
+    const search = async (query: string) => {
+      await c.call(ownerActor(), '/search', { query: new URLSearchParams({ query, page: '1' }) })
+      return new URL(seen.at(-1)!.url)
+    }
+    const he = (s: string) => encodeURIComponent(s)
+    const cases: Array<[string, string]> = [
+      ['harbor of glass', 'harbor%20of%20glass'],
+      ['C+ + D', 'C%2B%20%2B%20D'],
+      ['אסקימו לימון', `${he('אסקימו')}%20${he('לימון')}`],
+      ["Kumiko, the (Treasure) Hunter's!*", 'Kumiko%2C%20the%20%28Treasure%29%20Hunter%27s%21%2A'],
+    ]
+    for (const [query, sent] of cases) {
+      const url = await search(query)
+      expect(url.search).toBe(`?query=${sent}&page=1`)
+      // the validator's own list (req.parameter.mutator.ts RESERVED_CHARS), on the raw value as Seerr reads it
+      for (const pair of url.search.slice(1).split('&')) expect(pair.split('=')[1]).not.toMatch(/[:/?#[\]@!$&'()*+,;=]/)
+      expect(url.searchParams.get('query')).toBe(query)
+    }
+  })
+
   it('refuses an answer that is too large or not JSON', async () => {
     const big = createSeerrClient({ baseUrl: 'http://seerr.test', key: () => KEY, timeoutMs: 1000, maxAnswerBytes: 10, fetchImpl: (async () => Response.json({ a: 'x'.repeat(50) })) as typeof fetch })
     await expect(big.call(ownerActor(), '/status')).rejects.toSatisfy((e) => e instanceof SeerrUnavailable && e.reason === 'too_large')
@@ -98,6 +129,13 @@ describe('the key store (Q3)', () => {
     writeFileSync(join(dir, 'seerr.json'), JSON.stringify(file))
     expect(createKeyStore({ envKey: null, secret, dataDir: dir }).current()).toBeNull()
     expect(createKeyStore({ envKey: 'envKey0000000000000000', secret, dataDir: dir }).current()).toBe('envKey0000000000000000')
+  })
+
+  it('still opens a key sealed before the sign-up and Seerr-key sealers became one (refactor wave 2)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ww-seerr-key-'))
+    const sealed = 'v1.eVzDBXOoobp3VOsn.ZZpDc62aCmVvqvQvE64jOQ.28_Oj0FqyMrGCGjgHllsidkOcDwVzMuEIw6cWN76RpllEQ'
+    writeFileSync(join(dir, 'seerr.json'), JSON.stringify({ version: 1, data: { sealed, savedAt: '2026-12-11T00:00:00.000Z', savedBy: 'admin' } }))
+    expect(createKeyStore({ envKey: null, secret: Buffer.alloc(32, 7), dataDir: dir }).current()).toBe('abcdefghijklmnopQRSTUVWX0123456789')
   })
 })
 
@@ -181,7 +219,7 @@ describe('the configuration', () => {
   })
 
   it('tells internal hosts apart', () => {
-    for (const h of ['seerr', 'localhost', '192.168.10.5', '10.0.0.2', 'seerr.lan', 'box.home.arpa']) expect(isInternalHost(h), h).toBe(true)
+    for (const h of ['seerr', 'localhost', '192.168.7.5', '10.0.0.2', 'seerr.lan', 'box.home.arpa']) expect(isInternalHost(h), h).toBe(true)
     for (const h of ['seerr.example.com', '8.8.8.8']) expect(isInternalHost(h), h).toBe(false)
   })
 })

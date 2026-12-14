@@ -1,19 +1,22 @@
 // The Add / Edit tuner dialog (sheet S-LiveTv): the tuner type, HDHomeRuns found on the server's network or an address, a name and the type's options; the server reads the tuner before it keeps it and refuses one it cannot read.
+import fields from '../../../ui/web/DialogForm.module.css'
+import { FieldError } from '../../../ui/web/FieldError'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
 import type { NameIdPair, TunerHostInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDiscoverTuners, useFileFetchers, useSaveTuner } from '../api/livetv'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
-import { CheckBox } from '../ui/CheckBox'
-import { LineIcon } from '../ui/LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { CheckBox } from '../../../ui/web/CheckBox'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
-import { NumberField } from '../ui/NumberField'
-import radio from '../ui/RadioList.module.css'
-import { Select } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
-import dialog from '../users/UserDialogs.module.css'
-import { FilePicker } from './FilePicker'
+import { NumberField } from '../../../ui/web/NumberField'
+import radio from '../../../ui/web/RadioList.module.css'
+import { Select } from '../../../ui/web/Select'
+import { TextInput } from '../../../ui/web/TextInput'
+import frame from '../../../ui/web/WebDialog.module.css'
+import { FolderBrowser } from '../ui/FolderBrowser'
 import styles from './LiveTv.module.css'
 import { newTuner, sameType, TUNER_HDHOMERUN, TUNER_M3U, tunerAddress } from './liveTvModel'
 import { useTunerKind } from './useTunerKind'
@@ -25,9 +28,9 @@ export function TunerDialog({ target, types, onClose }: { target: TunerDialogTar
   const { t } = useTranslation()
   const save = useSaveTuner()
   return (
-    <AdminDialog open={target != null} onClose={onClose} label={t(target === 'new' ? 'web_admin_livetv_add_tuner_title' : 'web_admin_livetv_edit_tuner_title')} size="form" busy={save.isPending} marker="admin-livetv-tuner">
+    <WebDialog open={target != null} onClose={onClose} label={t(target === 'new' ? 'web_admin_livetv_add_tuner_title' : 'web_admin_livetv_edit_tuner_title')} size="form" busy={save.isPending} marker="admin-livetv-tuner">
       {target != null && <TunerForm target={target} types={types} save={save} onClose={onClose} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -80,12 +83,14 @@ function TunerForm({ target, types, save, onClose }: { target: TunerHostInfo | '
 
   if (browsing) {
     return (
-      <div className={dialog.dialog} data-admin-livetv-browse>
-        <h2 className={dialog.title}>{t('web_admin_livetv_choose_file')}</h2>
-        <FilePicker
-          fetchEntries={files.fetchEntries}
+      <div className={fields.form} data-admin-livetv-browse>
+        <h2 className={frame.title}>{t('web_admin_livetv_choose_file')}</h2>
+        <FolderBrowser
+          files
+          fetchDirectory={files.fetchEntries}
           fetchDrives={files.fetchDrives}
           initialPath={form.Url ?? ''}
+          actionLabel={t('web_admin_livetv_choose')}
           onCancel={() => setBrowsing(false)}
           onPick={(p) => {
             set('Url', p)
@@ -96,25 +101,20 @@ function TunerForm({ target, types, save, onClose }: { target: TunerHostInfo | '
     )
   }
 
-  const addressError = error && (
-    <span className={dialog.error} role="alert" data-admin-field-error>
-      <LineIcon name="error" size={18} />
-      {error}
-    </span>
-  )
+  const addressError = error && <FieldError data-admin-field-error>{error}</FieldError>
 
   return (
     <form
-      className={dialog.dialog}
+      className={fields.form}
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
       data-admin-livetv-tuner-form
     >
-      <h2 className={dialog.title}>{t(editing ? 'web_admin_livetv_edit_tuner_title' : 'web_admin_livetv_add_tuner_title')}</h2>
-      <div className={dialog.field}>
-        <span className={dialog.label}>{t('web_admin_livetv_tuner_type')}</span>
+      <h2 className={frame.title}>{t(editing ? 'web_admin_livetv_edit_tuner_title' : 'web_admin_livetv_add_tuner_title')}</h2>
+      <div className={fields.field}>
+        <span className={fields.label}>{t('web_admin_livetv_tuner_type')}</span>
         <Select
           value={form.Type ?? ''}
           onChange={(v) => {
@@ -133,10 +133,10 @@ function TunerForm({ target, types, save, onClose }: { target: TunerHostInfo | '
         <div className={styles.found} data-admin-livetv-found>
           <span className={styles.foundHead}>
             <span className={styles.foundTitle}>{t('web_admin_livetv_found')}</span>
-            <AdminButton kind="text" onClick={() => void discover.refetch()} loading={discover.isFetching} data-admin-livetv-search-again>
+            <WebButton kind="text" onClick={() => void discover.refetch()} loading={discover.isFetching} data-admin-livetv-search-again>
               <LineIcon name="refresh" />
               {t('web_admin_livetv_search_again')}
-            </AdminButton>
+            </WebButton>
           </span>
           {discover.isFetching && found.length === 0 ? (
             <span className={styles.quiet}>{t('web_admin_livetv_searching')}</span>
@@ -162,38 +162,38 @@ function TunerForm({ target, types, save, onClose }: { target: TunerHostInfo | '
       )}
 
       {!m3u && showAddress && (
-        <label className={dialog.field}>
-          <span className={dialog.label}>{t('web_admin_livetv_address')}</span>
+        <label className={fields.field}>
+          <span className={fields.label}>{t('web_admin_livetv_address')}</span>
           <TextInput value={form.Url ?? ''} onChange={(v) => set('Url', v)} label={t('web_admin_livetv_address')} width="full" mono invalid={!!error} placeholder={hdhr ? '192.0.2.31' : undefined} name="tuner-address" />
           {addressError}
         </label>
       )}
 
-      <label className={dialog.field}>
-        <span className={dialog.label}>{t('web_admin_livetv_name')}</span>
+      <label className={fields.field}>
+        <span className={fields.label}>{t('web_admin_livetv_name')}</span>
         <TextInput value={form.FriendlyName ?? ''} onChange={(v) => set('FriendlyName', v)} label={t('web_admin_livetv_name')} width="full" maxLength={100} placeholder={chosenDevice?.FriendlyName ?? undefined} name="tuner-name" />
       </label>
 
       {m3u && (
         <>
-          <div className={dialog.field}>
-            <span className={dialog.label}>{t('web_admin_livetv_file_or_address')}</span>
+          <div className={fields.field}>
+            <span className={fields.label}>{t('web_admin_livetv_file_or_address')}</span>
             <span className={styles.withButton}>
               <TextInput value={form.Url ?? ''} onChange={(v) => set('Url', v)} label={t('web_admin_livetv_file_or_address')} width="full" mono invalid={!!error} className={styles.grow} name="tuner-url" />
-              <AdminButton kind="outline" onClick={() => setBrowsing(true)} data-admin-livetv-browse-file>
+              <WebButton kind="outline" onClick={() => setBrowsing(true)} data-admin-livetv-browse-file>
                 {t('web_admin_livetv_browse')}
-              </AdminButton>
+              </WebButton>
             </span>
             {addressError}
           </div>
           <div className={styles.pair}>
-            <label className={dialog.field}>
-              <span className={dialog.label}>{t('web_admin_livetv_streams')}</span>
+            <label className={fields.field}>
+              <span className={fields.label}>{t('web_admin_livetv_streams')}</span>
               <NumberField value={form.TunerCount ?? 0} onChange={(n) => set('TunerCount', n ?? 0)} label={t('web_admin_livetv_streams')} min={0} integer width={160} />
-              <span className={dialog.help}>{t('web_admin_livetv_streams_help')}</span>
+              <span className={fields.help}>{t('web_admin_livetv_streams_help')}</span>
             </label>
-            <label className={dialog.field}>
-              <span className={dialog.label}>{t('web_admin_livetv_fallback_bitrate')}</span>
+            <label className={fields.field}>
+              <span className={fields.label}>{t('web_admin_livetv_fallback_bitrate')}</span>
               <NumberField
                 value={form.FallbackMaxStreamingBitrate ? form.FallbackMaxStreamingBitrate / 1_000_000 : null}
                 onChange={(n) => set('FallbackMaxStreamingBitrate', n ? Math.round(n * 1_000_000) : 30_000_000)}
@@ -234,18 +234,18 @@ function TunerForm({ target, types, save, onClose }: { target: TunerHostInfo | '
               {t('web_admin_livetv_allow_hw')}
             </CheckBox>
           </div>
-          <p className={dialog.help}>{t('web_admin_livetv_drm')}</p>
+          <p className={fields.help}>{t('web_admin_livetv_drm')}</p>
         </>
       )}
 
-      <div className={dialog.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose} disabled={save.isPending}>
-          {t('web_admin_livetv_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" type="submit" disabled={blocked} loading={save.isPending} data-admin-livetv-tuner-save>
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose} disabled={save.isPending}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" type="submit" disabled={blocked} loading={save.isPending} data-admin-livetv-tuner-save>
           {t(editing ? 'web_admin_livetv_save' : 'web_admin_livetv_add_tuner')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </form>
   )
 }

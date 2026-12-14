@@ -1,3 +1,4 @@
+import { noHover } from '../../lib/media'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +8,7 @@ import { clearBackdrop } from '../../app/backdrop'
 import { isKeyboardModality, mayTakeInitialFocus } from '../../app/shell/shellFocus'
 import { recordingFoldersQuery } from '../../app/shell/useDrawerItems'
 import { usePrefs } from '../../stores/preferences'
-import { loadRememberedTab, saveRememberedTab } from '../browse/model/displayInfo'
+import { loadRememberedTab, saveRememberedTab } from '../../lib/library/displayInfo'
 import { LoadingPage, TabRow } from '../../ui'
 import collapse from '../common/Collapse.module.css'
 import { DvrSchedule } from './DvrSchedule'
@@ -69,7 +70,7 @@ export function LiveTvView({ libraryId }: Props) {
   useEffect(() => {
     const el = body.current
     const page = el?.parentElement
-    if (!ready || tab === 0 || !el || !page || matchMedia('(hover: none)').matches) return
+    if (!ready || tab === 0 || !el || !page || noHover()) return
     const take = () => {
       const target = tabArrivalTarget(page, el, tab, mayTakeInitialFocus(), isKeyboardModality())
       if (target === 'wait') return false

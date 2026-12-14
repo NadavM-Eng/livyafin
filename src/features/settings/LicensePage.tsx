@@ -1,8 +1,9 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CLIENT_NAME, CLIENT_VERSION } from '../../api/session'
-import { Dialog } from '../../ui'
-import { UPSTREAM, upstreamLabel } from './debugInfo'
+import { CLIENT_VERSION } from '../../api/session'
+import { APP_NAME } from '../../lib/buildInfo'
+import { WebDialog } from '../../ui/web/WebDialog'
+import { UPSTREAM, upstreamLabel } from '../../api/debugInfo'
 import { FullPage } from './FullPage'
 import { LICENSE_EXCEPTION } from './licenseException'
 import { licenseChipColor } from './licenseColors'
@@ -24,11 +25,20 @@ export default function LicensePage() {
   const { t } = useTranslation()
   const notice = t('web_gpl_notice')
   const [open, setOpen] = useState<Entry | null>(null)
+  // the texts (about 100 KB, each once) load after the list: none shows before an entry is opened
+  const [texts, setTexts] = useState<readonly string[] | null>(null)
+  useEffect(() => {
+    void import('./licenseTexts.gen.json').then(
+      (m) => setTexts(m.default),
+      () => setTexts([]),
+    )
+  }, [])
+  const text = open?.textId == null ? null : texts?.[open.textId]
   const upstream = upstreamLabel()
   return (
     <FullPage title={t('license_info')}>
       <section className={styles.notice}>
-        <h2 className={styles.heading}>{`${CLIENT_NAME} ${CLIENT_VERSION}`}</h2>
+        <h2 className={styles.heading}>{`${APP_NAME} ${CLIENT_VERSION}`}</h2>
         {/* web-only notices may fall back to English: dir="auto" keeps their punctuation in place under RTL */}
         <p dir="auto">{notice}</p>
         {/* FSF: an unofficial translation of a GPL text must say that only the English original is binding */}
@@ -92,10 +102,9 @@ export default function LicensePage() {
           </button>
         ))}
       </div>
-      <Dialog open={open != null} onClose={() => setOpen(null)} variant="scrollable" label={open?.name}>
+      <WebDialog open={open != null} onClose={() => setOpen(null)} title={open ? `${open.name} ${open.version}` : undefined} label={open?.name} size="wide">
         {open && (
           <>
-            <h2 className={styles.heading}>{`${open.name} ${open.version}`}</h2>
             <p className={styles.chipRow}>
               <span className={styles.chip} style={chipStyle(open.license)}>
                 {open.license}
@@ -106,10 +115,10 @@ export default function LicensePage() {
                 {open.url}
               </a>
             )}
-            {open.text ? <pre className={styles.text}>{open.text}</pre> : <p>{t('web_license_text_missing')}</p>}
+            {text ? <pre className={styles.text}>{text}</pre> : open.textId == null || texts ? <p>{t('web_license_text_missing')}</p> : null}
           </>
         )}
-      </Dialog>
+      </WebDialog>
     </FullPage>
   )
 }

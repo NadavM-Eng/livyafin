@@ -1,16 +1,17 @@
 // The "Someone wants to sign in as you" card: who it says it is (a closed label), when, maybe "on your home network", six boxes for the code shown on that device, the warning, Not me and Approve, and a countdown; it never shows a code itself.
-import { getAuthenticationApi } from '@jellyfin/sdk/lib/utils/api/authentication-api'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { settleQcRequest } from '../../api/qcPopup/client'
 import type { QcPendingRequest } from '../../api/qcPopup/types'
 import { getSession } from '../../api/session'
 import { QuickConnectIcon } from '../../app/shell/QuickConnectIcon'
-import { CalButton } from '../calendar/CalButton'
-import { SignInIcon } from '../setup/SignInIcon'
+import { WebButton } from '../../ui/web/WebButton'
+import { approveQuickConnect } from './approveQuickConnect'
 import { QC_CODE_LENGTH, QcCodeField } from './QcCodeField'
 import styles from './QcRequestCard.module.css'
-import { qcAskedAgo, qcDeviceLabel, qcTimeLeft } from './qcPopupText'
+import { qcAskedAgo, qcDeviceLabel, qcTimeLeft } from '../../api/qcPopup/qcPopupText'
+import { useNow } from '../../lib/useNow'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 /** Wrong codes before the card closes as Not me (plan section 4). */
 export const QC_MAX_TRIES = 3
@@ -21,11 +22,6 @@ export type QcRequestCardProps = {
   onEnded: (how: 'approved' | 'notme', pausedUntil: number | null) => void
   /** The code's ten minutes are over. */
   onExpired: () => void
-}
-
-const statusOf = (err: unknown) => {
-  const s = (err as { response?: { status?: unknown } } | null)?.response?.status
-  return typeof s === 'number' ? s : null
 }
 
 /**
@@ -43,13 +39,9 @@ export function QcRequestCard({ request, onEnded, onExpired }: QcRequestCardProp
   // the red boxes belong to the digits that were refused: typing new ones takes the red away (the words stay)
   const [refused, setRefused] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
+  const now = useNow(1000)
   const field = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
   const expired = now >= request.expiresAt
   useEffect(() => {
     if (expired) onExpired()
@@ -80,21 +72,15 @@ export function QcRequestCard({ request, onEnded, onExpired }: QcRequestCardProp
     setBusy(true)
     setProblem(null)
     setRefused(false)
-    let ok = false
-    try {
-      const res = await getAuthenticationApi(s.api).authorizeQuickConnect({ code, userId: s.user.id })
-      ok = res.data === true
-    } catch (err) {
-      const status = statusOf(err)
-      // an unknown or expired code: Jellyfin answers 404 (a malformed one 400); anything else is not a wrong code
-      if (status !== 404 && status !== 400) {
-        setProblem('error')
-        setBusy(false)
-        reselect()
-        return
-      }
+    const answer = await approveQuickConnect(s.api, s.user.id, code)
+    // no usable answer is not a wrong code
+    if (answer === 'error') {
+      setProblem('error')
+      setBusy(false)
+      reselect()
+      return
     }
-    if (ok) {
+    if (answer === 'ok') {
       void settleQcRequest(s.api.authorizationHeader, request.id, 'approved').catch(() => undefined)
       onEnded('approved', null)
       return
@@ -122,7 +108,7 @@ export function QcRequestCard({ request, onEnded, onExpired }: QcRequestCardProp
         </h2>
         {/* board QP-States: a clock and the time left, compact so the title keeps one line; said in words to screen readers */}
         <span className={styles.ends} data-qc-request-ends title={t('web_qc_popup_ends', { time: qcTimeLeft(request.expiresAt, now) })}>
-          <SignInIcon name="clock" size={14} strokeWidth={2} />
+          <LineIcon name="clock" size={14} strokeWidth={2} />
           <span aria-hidden="true">{qcTimeLeft(request.expiresAt, now)}</span>
           <span className="visually-hidden">{t('web_qc_popup_ends', { time: qcTimeLeft(request.expiresAt, now) })}</span>
         </span>
@@ -180,12 +166,12 @@ export function QcRequestCard({ request, onEnded, onExpired }: QcRequestCardProp
         )}
         <p className={styles.warning}>{t('web_qc_popup_warning')}</p>
         <div className={styles.actions}>
-          <CalButton disabled={busy} onClick={() => void notMe()} data-qc-request-not-me>
+          <WebButton kind="outline" disabled={busy} onClick={() => void notMe()} data-qc-request-not-me>
             {t('web_qc_popup_not_me')}
-          </CalButton>
-          <CalButton variant="filled" disabled={busy || code.length !== QC_CODE_LENGTH} onClick={() => void approve()} data-qc-request-approve>
+          </WebButton>
+          <WebButton kind="primary" disabled={busy || code.length !== QC_CODE_LENGTH} onClick={() => void approve()} data-qc-request-approve>
             {t('web_qc_popup_approve')}
-          </CalButton>
+          </WebButton>
         </div>
       </form>
     </section>

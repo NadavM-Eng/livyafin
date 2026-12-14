@@ -1,8 +1,10 @@
 // Statistics' pure figures (board "Statistics (admin)", docs/spec/admin/statistics-research.md): one row per Seerr request with who asked, when it arrived, whether the requester and others watched it, the tiles, the filter chips with their counts, and each person's requests.
+import { RequestStatus as SeerrStatus } from '../../../api/seerr/status'
+import { normalizeId } from '../../../lib/ids'
+import { DAY_MS } from '../ui/calendar'
 
-const DAY = 86_400_000
 
-/** Seerr request status: 1 pending, 2 approved, 3 declined, 4 failed, 5 completed. */
+/** A Seerr request's status in our words. */
 export type RequestStatus = 'pending' | 'approved' | 'declined' | 'failed'
 /** Where a request stands for this page: in the library, or not (yet). */
 export type RequestState = 'arrived' | RequestStatus
@@ -82,13 +84,13 @@ export type Chip = (typeof CHIPS)[number]
 export const SORTS = ['newest', 'oldest'] as const
 export type Sort = (typeof SORTS)[number]
 
-const normal = (id: string | null | undefined) => (id ?? '').replace(/-/g, '').toLowerCase()
+export const normal = (id: string | null | undefined): string => normalizeId(id) ?? ''
 
 export function requestState(r: Pick<StatsRequest, 'status' | 'itemIds'>): RequestState {
   if (r.itemIds.length > 0) return 'arrived'
-  if (r.status === 3) return 'declined'
-  if (r.status === 4) return 'failed'
-  if (r.status === 1) return 'pending'
+  if (r.status === SeerrStatus.DECLINED) return 'declined'
+  if (r.status === SeerrStatus.FAILURE) return 'failed'
+  if (r.status === SeerrStatus.PENDING) return 'pending'
   return 'approved'
 }
 
@@ -146,7 +148,7 @@ export function buildRows(
       arrivedAt: state === 'arrived' ? r.arrivedAt : null,
       requesterWatched: mine?.state ?? 'no',
       others,
-      daysToFirst: first != null && r.arrivedAt != null ? Math.max(0, Math.floor((first - r.arrivedAt) / DAY)) : null,
+      daysToFirst: first != null && r.arrivedAt != null ? Math.max(0, Math.floor((first - r.arrivedAt) / DAY_MS)) : null,
       sizeBytes: info?.sizeBytes ?? null,
     }
   })
@@ -157,7 +159,7 @@ export const nobodyStarted = (r: RequestRow) => r.state === 'arrived' && r.reque
 const someoneElseFinished = (r: RequestRow) => r.others.some((o) => o.state === 'finished')
 
 /** Arrived at least `days` days before `now` (an unknown arrival counts as long ago). */
-const arrivedBefore = (r: RequestRow, days: number, now: number) => r.state === 'arrived' && (r.arrivedAt == null || now - r.arrivedAt >= days * DAY)
+const arrivedBefore = (r: RequestRow, days: number, now: number) => r.state === 'arrived' && (r.arrivedAt == null || now - r.arrivedAt >= days * DAY_MS)
 
 /** Whether a row belongs under a chip. "Nobody watched" also needs the arrival to be `olderThan` days back. */
 export function inChip(r: RequestRow, chip: Chip, olderThan: number, now: number): boolean {
@@ -177,7 +179,7 @@ export function inChip(r: RequestRow, chip: Chip, olderThan: number, now: number
 
 /** The rows of the period (days back from `now`, 0 = all time) and of one requester (null = everyone). */
 export function scope(rows: readonly RequestRow[], period: number, person: string | null, now: number): RequestRow[] {
-  return rows.filter((r) => (period === 0 || now - r.requestedAt <= period * DAY) && (person == null || r.requester.id === person))
+  return rows.filter((r) => (period === 0 || now - r.requestedAt <= period * DAY_MS) && (person == null || r.requester.id === person))
 }
 
 export function chipCounts(rows: readonly RequestRow[], olderThan: number, now: number): Record<Chip, number> {

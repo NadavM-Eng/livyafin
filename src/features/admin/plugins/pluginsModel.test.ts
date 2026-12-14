@@ -44,6 +44,48 @@ describe('plugin versions', () => {
     expect(list.find((p) => p.name === 'Fanart')?.installed).toBeNull()
     expect(mergePlugins([{ ...installed[0]!, Version: '21.0.0.0' }], [pkg], '10.11.11')[0]?.update).toBeNull()
   })
+  it('shows one row per version number: the build Jellyfin 12 installs, which is the first it can run in the catalogue', () => {
+    // one repository lists the 12 build first, another (unfiltered) the 10.11 build first; Jellyfin 12 lists both builds
+    const twelveFirst = {
+      name: 'Invented Tweaks',
+      guid: 'aaaaaaaabbbbccccddddeeeeeeeeeeee',
+      versions: [
+        { version: '5.2.0.0', targetAbi: '12.0.0.0', sourceUrl: 'https://plugins.invented.example/5.2.0.0/tweaks_12.0.0.zip' },
+        { version: '5.2.0.0', targetAbi: '10.11.0.0', sourceUrl: 'https://plugins.invented.example/5.2.0.0/tweaks_10.11.0.zip' },
+        { version: '5.1.0.0', targetAbi: '12.0.0.0' },
+        { version: '5.1.0.0', targetAbi: '10.11.0.0' },
+      ],
+    }
+    const rows = versionsFor(twelveFirst, '12.4.0')
+    expect(rows.map((v) => [v.version, v.targetAbi, v.passedOverAbi])).toEqual([
+      ['5.2.0.0', '12.0.0.0', null],
+      ['5.1.0.0', '12.0.0.0', null],
+    ])
+    // 10.11 itself never lists a build for 12 (the server drops it), so the same rule gives the 10.11 build there
+    expect(newestCompatible({ ...twelveFirst, versions: twelveFirst.versions.filter((v) => v.targetAbi !== '12.0.0.0') }, '10.11.11')?.targetAbi).toBe('10.11.0.0')
+    const oldFirst = {
+      name: 'Invented Tabs',
+      guid: 'aaaaaaaabbbbccccddddffffffffffff',
+      versions: [
+        { version: '0.3.3.0', targetAbi: '10.11.11.0' },
+        { version: '0.3.3.0', targetAbi: '12.0.0.0' },
+        { version: '0.3.3.0', targetAbi: '12.4.0.0' },
+        { version: '0.3.3.0', targetAbi: '12.5.0.0' },
+      ],
+    }
+    // Jellyfin 12.4 would install the 10.11.11 build: the row says so, and names the build it passes over
+    expect(versionsFor(oldFirst, '12.4.0').map((v) => [v.version, v.targetAbi, v.compatible, v.passedOverAbi])).toEqual([['0.3.3.0', '10.11.11.0', true, '12.4.0.0']])
+  })
+  it('offers a reinstall of the installed version number (the 12 build of a plugin installed as its 10.11 build), never for a built-in', () => {
+    const pkg12 = { name: 'Invented Tweaks', guid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', versions: [{ version: '5.2.0.0', targetAbi: '12.0.0.0' }, { version: '5.2.0.0', targetAbi: '10.11.0.0' }] }
+    const installed = { Id: 'aaaaaaaabbbbccccddddeeeeeeeeeeee', Name: 'Invented Tweaks', Version: '5.2.0.0', CanUninstall: true, Status: 'NotSupported' as const }
+    const [entry] = mergePlugins([installed], [pkg12], '12.4.0')
+    expect(entry?.update).toBeNull()
+    expect(entry?.reinstall).toMatchObject({ version: '5.2.0.0', targetAbi: '12.0.0.0' })
+    expect(mergePlugins([{ ...installed, CanUninstall: false }], [pkg12], '12.4.0')[0]?.reinstall).toBeNull()
+    // no build of that number in the catalogue: nothing to reinstall
+    expect(mergePlugins([{ ...installed, Version: '5.0.0.0' }], [pkg12], '12.4.0')[0]?.reinstall).toBeNull()
+  })
   it('flags repositories other than the official one', () => {
     expect(isThirdParty('https://repo.jellyfin.org/files/plugin/manifest.json')).toBe(false)
     expect(isThirdParty('https://example.test/manifest.json')).toBe(true)

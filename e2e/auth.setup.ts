@@ -4,7 +4,11 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import { DEV_LOGIN_SERVER, e2eDeviceId } from './fixtures/env'
+import { refuseUnlistedRetry } from './fixtures/flaky'
 import { SIGNED_IN_PROJECTS, storageStatePath, type SignedInProject } from './projects'
+
+// oxlint-disable-next-line no-empty-pattern
+test.beforeEach(({}, info) => refuseUnlistedRetry(info))
 
 for (const name of Object.keys(SIGNED_IN_PROJECTS) as SignedInProject[]) {
   test(`sign in for the ${name} project`, async ({ browser }) => {

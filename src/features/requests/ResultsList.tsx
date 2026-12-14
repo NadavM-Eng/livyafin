@@ -1,19 +1,19 @@
 // The search results of Request content: "Results for "harbor"", one row per film or show (the previous rows stay, faded, while the next search loads), or "Nothing found".
+import { useTitleSearch } from '../../api/seerr'
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
+import { isolate } from '../../lib/bidi'
 import { FoundRow } from './FoundRow'
 import type { RequestKind } from './KindSwitch'
 import { ofKind } from './kindFilter'
 import { LoadingRows } from './LoadingRows'
-import { useRequestSearch } from './requestQueries'
 import styles from './RequestsPage.module.css'
 import { RequestState } from './RequestState'
-import { isolate } from './requestText'
 import { ServiceError } from './ServiceError'
 
 export function ResultsList({ q, kind }: { q: string; kind: RequestKind }) {
   const { t } = useTranslation()
-  const search = useRequestSearch(q)
+  const search = useTitleSearch(q, true)
   const keep = ofKind(kind)
   const items = (search.data ?? []).filter((i) => keep(i.type))
   if (search.isPending) return <LoadingRows />

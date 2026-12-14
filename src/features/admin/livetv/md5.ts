@@ -58,11 +58,6 @@ export function md5Bytes(input: Uint8Array): Uint8Array {
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 
-/** Plain lowercase hex of the MD5 of UTF-8 text (for the RFC test vectors). */
-export function md5Hex(text: string): string {
-  return hex(md5Bytes(new TextEncoder().encode(text)))
-}
-
 /** The server's `text.GetMD5().ToString("N")`: MD5 of the UTF-16LE bytes, the first three Guid fields byte-swapped. */
 export function jellyfinMd5Guid(text: string): string {
   const bytes = new Uint8Array(text.length * 2)

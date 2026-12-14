@@ -6,8 +6,3 @@
   flex: none;
   min-width: 0;
 }
-
-/* Image box that takes its size from the width and an aspect ratio. */
-.aspect {
-  width: 100%;
-}

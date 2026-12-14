@@ -5,19 +5,20 @@ import { submitBackdrop } from '../../../app/backdrop'
 import { useGoBack } from '../../../app/shell'
 import { withCount } from '../../../i18n'
 import { ErrorMessage } from '../../../ui'
-import { CARD_HEIGHT } from '../../common/viewOptions'
+import { CARD_HEIGHT } from '../../../lib/library/viewOptions'
 import { useItemContextMenu } from '../../common/useItemContextMenu'
 import { useTranslate } from '../../common/useTranslate'
 import { ExtrasRow } from '../common/ExtrasRow'
 import { PeopleRow } from '../common/PeopleRow'
 import { PosterItemsRow } from '../common/PosterItemsRow'
-import { useLocalTrailers, usePeopleFavorites, useSimilarItems, useSpecialFeatures } from '../common/detailQueries'
-import { peopleOf } from '../common/detailText'
+import { useSimilarItems } from '../common/detailQueries'
+import { useSpecialFeatures } from '../../common/specialFeatures'
+import { peopleOf } from '../../common/detailText'
 import { groupExtras } from '../common/extras'
-import { openItemDialog } from '../common/itemDialogs'
-import { mediaInfoOf } from '../common/mediaInfo'
-import { useThemeSong } from '../common/themeMusic'
-import { localTrailers, remoteTrailers } from '../common/trailers'
+import { openItemDialog } from '../../common/itemDialogs'
+import { mediaInfoOf } from '../../common/mediaInfo'
+import { useThemeSong } from '../../common/themeMusic'
+import { useTrailers } from '../common/detailShared'
 import { useCanDelete, useDeleteAndGoBack } from '../common/useDetailActions'
 import pageStyles from '../common/DetailPage.module.css'
 import { SeriesDetailButtons } from './SeriesDetailButtons'
@@ -40,19 +41,14 @@ export function SeriesDetails({ item }: { item: BaseItemDto }) {
   const deleteAndBack = useDeleteAndGoBack()
   const menu = useItemContextMenu()
   const seasonsQ = useSeasons(id)
-  const local = useLocalTrailers(item)
-  const extrasQ = useSpecialFeatures(id)
+  // extras are asked for only when the title has some (the item carries SpecialFeatureCount)
+  const extrasQ = useSpecialFeatures(id, item.SpecialFeatureCount !== 0)
   const similarQ = useSimilarItems(id)
-  const favorites = usePeopleFavorites(item)
 
   useEffect(() => submitBackdrop(item), [item])
   useThemeSong(id)
 
-  // Upstream order on this page: local trailers first, then the remote ones (SeriesViewModel.kt:224-227).
-  const trailers = useMemo(
-    () => [...localTrailers(local.data ?? [], t('trailers', { count: 1 })), ...remoteTrailers(item, t('trailers', { count: 1 }))],
-    [local.data, item, t],
-  )
+  const trailers = useTrailers(item)
   const extras = useMemo(() => groupExtras(t, extrasQ.data ?? []), [extrasQ.data, t])
   const people = useMemo(() => peopleOf(item), [item])
   const seasons = seasonsQ.data
@@ -89,7 +85,7 @@ export function SeriesDetails({ item }: { item: BaseItemDto }) {
         menuOptions={{ showGoTo: true, showStreamChoices: false }}
         restoreKey={`series-seasons:${id}`}
       />
-      <PeopleRow people={people} favorites={favorites.data} restoreKey={`detail-people:${id}`} />
+      <PeopleRow people={people} itemId={id} restoreKey={`detail-people:${id}`} />
       <ExtrasRow extras={extras} restoreKey={`detail-extras:${id}`} />
       <PosterItemsRow
         title={t('more_like_this')}

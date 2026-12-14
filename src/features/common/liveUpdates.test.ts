@@ -1,8 +1,9 @@
 // Tests for live updates: Jellyfin's messages become in-place patches and narrow, debounced refreshes of what is on screen.
+// @vitest-environment jsdom
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionStore } from '../../stores/session'
-import { itemQueryMeta } from './itemCache'
+import { itemQueryMeta } from '../../api/itemCache'
 import { createLiveUpdates, LIBRARY_MIN_GAP_MS, LIBRARY_QUIET_MS, USER_DATA_QUIET_MS, type LiveUpdatesEnv } from './liveUpdates'
 
 const S = 'srv'

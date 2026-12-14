@@ -5,14 +5,14 @@ import { useTranslation } from 'react-i18next'
 import type { JellyfinFields } from '../../../api/settingsCatalog/types'
 import { JELLYFIN_SUBTITLE_MODES } from '../../../api/settingsCatalog/types'
 import { useLanguageOptions } from './useLanguageName'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminSwitch } from '../ui/AdminSwitch'
+import { WebButton } from '../../../ui/web/WebButton'
 import { Panel } from '../ui/Panel'
-import { Select } from '../ui/Select'
+import { Select } from '../../../ui/web/Select'
 import { PersonSettingRow } from './PersonSettingRow'
 import { PersonSettingRows } from './PersonSettingRows'
 import { SourceChip } from './SourceChip'
 import { JELLYFIN_LABEL_KEYS, SUBTITLE_MODE_KEYS } from './useJellyfinText'
+import { Switch } from '../../../ui/inputs/Switch'
 
 type Shown = 'AudioLanguagePreference' | 'SubtitleLanguagePreference' | 'SubtitleMode' | 'EnableNextEpisodeAutoPlay'
 
@@ -41,9 +41,9 @@ export function JellyfinSettingsPanel({ name, config, draft, onChange, onUndo }:
         chip={changed ? <SourceChip kind="pending" label={t('web_admin_settings_chip_will_be_you')} tip={t('web_admin_settings_tip_pending', { p1: name })} /> : undefined}
         action={
           changed ? (
-            <AdminButton kind="text" onClick={() => onUndo(k)}>
+            <WebButton kind="text" onClick={() => onUndo(k)}>
               {t('web_admin_settings_undo')}
-            </AdminButton>
+            </WebButton>
           ) : undefined
         }
       />
@@ -70,7 +70,7 @@ export function JellyfinSettingsPanel({ name, config, draft, onChange, onUndo }:
             options={JELLYFIN_SUBTITLE_MODES.map((m) => ({ value: m, label: t(SUBTITLE_MODE_KEYS[m]) }))}
           />,
         )}
-        {row('EnableNextEpisodeAutoPlay', <AdminSwitch checked={value('EnableNextEpisodeAutoPlay') === true} label={t(JELLYFIN_LABEL_KEYS.EnableNextEpisodeAutoPlay)} onChange={(v) => onChange('EnableNextEpisodeAutoPlay', v)} />)}
+        {row('EnableNextEpisodeAutoPlay', <Switch checked={value('EnableNextEpisodeAutoPlay') === true} label={t(JELLYFIN_LABEL_KEYS.EnableNextEpisodeAutoPlay)} onChange={(v) => onChange('EnableNextEpisodeAutoPlay', v)} />)}
       </PersonSettingRows>
     </Panel>
   )

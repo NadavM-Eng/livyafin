@@ -50,21 +50,6 @@ export function trickplayTileUrl(
   return withApiKey(`${trimBase(base)}/Videos/${encodeURIComponent(itemId)}/Trickplay/${width}/${index}.jpg${q}`, token)
 }
 
-/** Subtitle stream in a given format when the server gave no DeliveryUrl. */
-export function subtitleStreamUrl(
-  base: string,
-  itemId: string,
-  mediaSourceId: string,
-  index: number,
-  format: string,
-  token: string | null | undefined,
-): string {
-  return withApiKey(
-    `${trimBase(base)}/Videos/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/Subtitles/${index}/0/Stream.${format}`,
-    token,
-  )
-}
-
 /** `GET /Videos/{itemId}/{mediaSourceId}/Attachments/{index}` (MKV font attachments for ASS). */
 export function attachmentUrl(base: string, itemId: string, mediaSourceId: string, index: number, token: string | null | undefined): string {
   return withApiKey(`${trimBase(base)}/Videos/${encodeURIComponent(itemId)}/${encodeURIComponent(mediaSourceId)}/Attachments/${index}`, token)

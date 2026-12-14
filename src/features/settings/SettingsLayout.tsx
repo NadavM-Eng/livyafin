@@ -1,8 +1,10 @@
+import { mediaMatches, scrollBehavior } from '../../lib/media'
 import clsx from 'clsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { BackButton, useDrawerOpen, useGoBack } from '../../app/shell'
 import { useDp } from '../../theme/scale'
+import { observeResize } from '../../ui'
 import { useScrollRestore } from '../../app/useScrollRestore'
 import styles from './SettingsLayout.module.css'
 
@@ -10,7 +12,6 @@ import styles from './SettingsLayout.module.css'
 const lastFocused = new Map<string, string>()
 
 /** Touch-only device: no keyboard focus ring to start from, so the first row is not focused on open. */
-const touchOnly = () => typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches
 
 /** Focusable rows taking part in the wrap; the server-version banner is not a preference (isFirst skips it). */
 function wrapItems(list: HTMLElement): HTMLElement[] {
@@ -79,11 +80,7 @@ export function SettingsLayout({ title, children, aside, width = 'panel', initia
     if (!page || !panel) return
     const measure = () => setRoom(page.clientWidth - panel.offsetWidth >= minRoom)
     measure()
-    if (typeof ResizeObserver !== 'function') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(page)
-    ro.observe(panel)
-    return () => ro.disconnect()
+    return observeResize([page, panel], measure)
   }, [minRoom])
   const clickAway = aside == null && room
   const location = useLocation()
@@ -103,7 +100,7 @@ export function SettingsLayout({ title, children, aside, width = 'panel', initia
       const list = listRef.current
       if (!list || list.contains(document.activeElement)) return
       const remembered = lastFocused.get(location.key)
-      if (!remembered && touchOnly()) return
+      if (!remembered && mediaMatches('(hover: none) and (pointer: coarse)')) return
       const id = remembered ?? initialFocusId
       const el =
         (id && list.querySelector<HTMLElement>(`[data-pref-id="${CSS.escape(id)}"] [data-focusable], [data-pref-id="${CSS.escape(id)}"][data-focusable]`)) ||
@@ -138,8 +135,7 @@ export function SettingsLayout({ title, children, aside, width = 'panel', initia
     target.focus({ preventScroll: true })
     // animateScrollToItem(0) / (totalItemsCount - 1): the list goes to its very top (banner and first group
     // header visible again) or its very end, not just far enough to show the target row.
-    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
-    list.scrollTo({ top: target === first ? 0 : list.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+    list.scrollTo({ top: target === first ? 0 : list.scrollHeight, behavior: scrollBehavior() })
   }
 
   return (

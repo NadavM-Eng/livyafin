@@ -320,6 +320,8 @@ test('keyboard: Down reaches the music mini player from a failed page with nothi
   const album = await api.findItem('MusicAlbum', 'After Hours')
   for (const song of await api.items({ parentId: album.Id, includeItemTypes: 'Audio' })) await api.snapshot(song.Id)
   await app.goto(`/item/${album.Id}`)
+  // the first Home card must open its item page, not play (a Continue watching card plays by default)
+  await app.setPreference('homeClickToPlay', false)
   await expect(app.focused).toHaveAccessibleName(/^play$/i)
   await page.keyboard.press('Enter')
   const bar = page.locator('[data-mini-player]')

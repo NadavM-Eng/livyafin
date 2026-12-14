@@ -1,17 +1,19 @@
 // /wh-api/seerr-access/admin: the administrator's side of Request content without a Seerr sign-in; the Seerr key (write-only), the connection check, the list of people asking, approve and decline, the sign-up "Requests" tick, and a live stream.
-import { Hono, type Context } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
+import { Hono } from 'hono'
 import type { AccessState, SeerrConnectionState } from '../../src/api/seerrAccess/types.ts'
 import type { AdminCheck } from '../adminCheck.ts'
+import { adminGate, jsonApi } from '../apiKit.ts'
 import type { JsonStore } from '../dataStore.ts'
 import { clientAddress } from '../requestInfo.ts'
-import { sameOriginJson } from '../sameOriginJson.ts'
+import { readJsonObject } from '../jsonBody.ts'
 import type { SignupEvents } from '../signup/events.ts'
 import { createRateLimiter, limitKey } from '../signup/rateLimit.ts'
 import { cleanNote, newAskId, sweep, toRow, type AccessData } from './accessStore.ts'
 import type { SeerrConnectionCheck } from './connection.ts'
 import { GrantError, type Grant } from './grantAccess.ts'
 import { isPlausibleSeerrKey, type KeyStore } from './keyStore.ts'
+import type { PersonAccessService } from './personAccess.ts'
+import { createPersonRoutes } from './personRoutes.ts'
 
 /**
  * Design: docs/spec/auth/seerr-no-sign-in-plan.md 1 and 4; security review 9 (M2: the admin check that needs
@@ -26,6 +28,8 @@ export interface AccessAdminOptions {
   keys: KeyStore
   connection: SeerrConnectionCheck
   grant: Grant
+  /** What a person can do in Seerr now, and taking request access away (personAccess.ts). */
+  person: PersonAccessService
   events: SignupEvents
   now?: () => number
 }
@@ -43,37 +47,22 @@ export function createAccessAdminRoutes(opts: AccessAdminOptions) {
   const writeLimit = createRateLimiter([{ limit: 60, windowMs: 60_000 }], now)
   const app = new Hono<{ Variables: { adminId: string } }>()
 
-  const answer = (c: Context, status: number, body: unknown) => {
-    c.header('cache-control', 'no-store')
-    return c.json(body, status as 200)
-  }
-  const refuse = (c: Context, status: number, code: string, message: string, retryAfterS?: number) => {
-    if (retryAfterS) c.header('retry-after', String(retryAfterS))
-    return answer(c, status, { code, message })
-  }
+  const { answer, refuse } = jsonApi(app, { cfg: opts.cfg, bodyMax: 4096, tooLarge: { code: 'invalid', message: 'Too large' }, cache: 'no-store' })
   const statusOf = (code: string) => (code === 'unreachable' ? 502 : code === 'user_gone' ? 410 : code === 'unauthorized' ? 401 : code === 'forbidden' ? 403 : code === 'invalid' ? 400 : code === 'unknown' ? 502 : 409)
 
-  app.use('*', sameOriginJson(opts.cfg))
-  app.use('*', bodyLimit({ maxSize: 4096, onError: (c) => refuse(c, 413, 'invalid', 'Too large') }))
-  app.use('*', async (c, next) => {
-    const r = await opts.checkAdmin(c.req.header('authorization'))
-    if (!r.ok) {
-      if (r.reason === 'unavailable') return refuse(c, 503, 'unknown', 'Jellyfin did not answer')
-      return refuse(c, r.reason === 'unauthorized' ? 401 : 403, r.reason, 'Administrators only')
-    }
-    c.set('adminId', r.userId)
-    await next()
-  })
+  app.use(
+    '*',
+    adminGate<{ Variables: { adminId: string } }>({
+      checkAdmin: opts.checkAdmin,
+      refuse,
+      unavailable: { code: 'unknown', message: 'Jellyfin did not answer' },
+      denied: 'Administrators only',
+      onAdmin: (c, id) => c.set('adminId', id),
+    }),
+  )
 
-  async function body(c: Context): Promise<Record<string, unknown> | null> {
-    try {
-      const text = await c.req.text()
-      const v: unknown = text ? JSON.parse(text) : {}
-      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
-    } catch {
-      return null
-    }
-  }
+  // the person page's "Can request content" switch, behind the checks above (personRoutes.ts; security review 16)
+  app.route('/person', createPersonRoutes({ person: opts.person, jellyfinPerson: opts.grant.person, store: opts.store, connection: opts.connection, events: opts.events, now }))
 
   // ---- the connection ----
 
@@ -82,7 +71,7 @@ export function createAccessAdminRoutes(opts: AccessAdminOptions) {
   app.post('/connection/test', async (c) => {
     const lim = keyLimit.hit(c.get('adminId'))
     if (!lim.ok) return refuse(c, 429, 'rate_limited', 'Too many tries', lim.retryAfterS)
-    const b = await body(c)
+    const b = await readJsonObject(c, { empty: {} })
     if (!b || !isPlausibleSeerrKey(b.apiKey)) return answer(c, 200, { ok: false, state: 'bad_key', seerrVersion: null })
     return answer(c, 200, await opts.connection.test(b.apiKey))
   })
@@ -92,7 +81,7 @@ export function createAccessAdminRoutes(opts: AccessAdminOptions) {
     if (!lim.ok) return refuse(c, 429, 'rate_limited', 'Too many tries', lim.retryAfterS)
     if (opts.keys.source() === 'env') return refuse(c, 409, 'env_key', "The key is set in the server's configuration")
     if (!opts.keys.canStore()) return refuse(c, 409, 'not_configured', 'This server cannot keep a key')
-    const b = await body(c)
+    const b = await readJsonObject(c, { empty: {} })
     if (!b || !isPlausibleSeerrKey(b.apiKey)) return refuse(c, 400, 'bad_key', 'Seerr refused this key')
     const t = await opts.connection.test(b.apiKey)
     if (t.state === 'unreachable') return refuse(c, 502, 'unreachable', 'Seerr did not answer')
@@ -158,7 +147,7 @@ export function createAccessAdminRoutes(opts: AccessAdminOptions) {
   app.post('/asks/:id/decline', async (c) => {
     const lim = writeLimit.hit(c.get('adminId'))
     if (!lim.ok) return refuse(c, 429, 'rate_limited', 'Too many requests', lim.retryAfterS)
-    const b = await body(c)
+    const b = await readJsonObject(c, { empty: {} })
     if (!b) return refuse(c, 400, 'invalid', 'Send JSON')
     const reason = cleanNote(b.reason)
     if (reason === false) return refuse(c, 400, 'invalid', 'The reason is too long')
@@ -197,7 +186,7 @@ export function createAccessAdminRoutes(opts: AccessAdminOptions) {
   app.post('/grant', async (c) => {
     const lim = writeLimit.hit(c.get('adminId'))
     if (!lim.ok) return refuse(c, 429, 'rate_limited', 'Too many requests', lim.retryAfterS)
-    const b = await body(c)
+    const b = await readJsonObject(c, { empty: {} })
     const raw = typeof b?.jellyfinUserId === 'string' ? b.jellyfinUserId.replace(/-/g, '').toLowerCase() : ''
     if (!/^[0-9a-f]{32}$/.test(raw)) return refuse(c, 400, 'invalid', 'Not a Jellyfin user id')
     const conn = await opts.connection.current()

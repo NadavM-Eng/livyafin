@@ -1,10 +1,8 @@
 /* Design D's top bar: 64px, wraps; the rule under it; the app's clock keeps its corner. */
 .page {
+  composes: w-column from global;
   container-type: inline-size;
-  display: flex;
-  flex-direction: column;
   gap: 16px;
-  min-width: 0;
   padding-bottom: 24px;
   font-variant-numeric: tabular-nums;
 }
@@ -23,7 +21,7 @@
   /* the app's clock (fixed at the window's top end, AppShell --shell-clock-reserve from the edge) keeps its own column:
      the page sits 40px in (shell 16 + admin layout 24), so the bar stops 144px earlier, plus a 24px gap */
   padding-inline-end: max(0rem, calc(var(--shell-clock-reserve, 0rem) - 16px));
-  border-bottom: 1PX solid var(--admin-grid);
+  border-bottom: 1PX solid var(--web-grid);
 }
 
 .parent {
@@ -33,7 +31,7 @@
 }
 
 .parentLink {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   color: var(--c-on-surface-variant);
   text-decoration: none;
   border-radius: 4px;
@@ -49,7 +47,7 @@
 
 .parentLink:focus-visible {
   border-radius: 2px;
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
 }
 
@@ -60,7 +58,7 @@
 /* the chevron is the text character ›, which right-to-left text already shows mirrored: no flip here */
 
 .title {
-  composes: big from './AdminType.module.css';
+  composes: w-big from global;
   min-width: 0;
   margin: 0;
   margin-inline-end: 12px;
@@ -70,7 +68,7 @@
 }
 
 .sub {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   min-width: 0;
   margin: 0;
   color: var(--c-on-surface-variant);

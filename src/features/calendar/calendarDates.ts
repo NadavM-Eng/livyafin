@@ -1,19 +1,12 @@
 // Local-day arithmetic of the calendar: day keys, the first day of the week, the range each view shows and the padded range it fetches.
 import type { CalendarView } from './types'
+import { addDays, addMonths, dayKey, startOfDay } from '../../lib/localDay'
 
 /** 0 = Sunday … 6 = Saturday (as `Date.getDay()`). */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
 
 /** Days the Agenda view shows from its anchor day (the plugin's agenda length). */
 export const AGENDA_DAYS = 30
-
-/** `YYYY-MM-DD` of the local calendar day of `d`. */
-export function dayKey(d: Date): string {
-  const y = d.getFullYear()
-  const m = d.getMonth() + 1
-  const day = d.getDate()
-  return `${String(y).padStart(4, '0')}-${m < 10 ? '0' : ''}${m}-${day < 10 ? '0' : ''}${day}`
-}
 
 /** Local midnight of a `YYYY-MM-DD` key; Invalid Date when the key does not parse. */
 export function fromDayKey(key: string): Date {
@@ -22,24 +15,9 @@ export function fromDayKey(key: string): Date {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
 }
 
-/** Local midnight of the day of `d`. */
-export function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
-
 /** Last millisecond of the local day of `d`. */
 export function endOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999)
-}
-
-/** `n` calendar days later at local midnight. Calendar arithmetic, not 24-hour steps, so a DST change never skips or repeats a day. */
-export function addDays(d: Date, n: number): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
-}
-
-/** First day of the month `n` months later (the day of month is not kept, so 31 January + 1 is 1 February). */
-export function addMonths(d: Date, n: number): Date {
-  return new Date(d.getFullYear(), d.getMonth() + n, 1)
 }
 
 /** Local midnight of the first day of the week that holds `d`. */

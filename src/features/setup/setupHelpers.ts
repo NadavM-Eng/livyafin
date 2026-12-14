@@ -1,15 +1,21 @@
+import { noHover } from '../../lib/media'
 import type { TFunction } from 'i18next'
+import { getAppConfig } from '../../api/config'
 import { SessionError } from '../../api/session'
+import { ltr } from '../../lib/bidi'
+import { hostOf } from '../../lib/url'
 
-/** Only same-app relative paths are accepted as post-login redirect targets. */
 /**
  * True for a user the server lists as having no password (`GET /Users/Public`: `HasPassword` false).
- * Only an explicit `false` counts: a server that does not say is treated as asking for one.
+ * Only an explicit `false` counts: a server that does not say is treated as asking for one. Jellyfin 12 answers true
+ * for everyone (UserDto.cs, v12.4), so there this is always false and the sign-in page goes on this browser's own
+ * memory of an empty sign-in instead (SavedUser.emptyPassword, signInPeople.ts).
  */
 export function hasNoPassword(user: { HasPassword?: boolean | null }): boolean {
   return user.HasPassword === false
 }
 
+/** Only same-app relative paths are accepted as post-login redirect targets. */
 export function safeNext(raw: string | null | undefined): string | null {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/setup')) return null
   // Browsers read "/\host" as "//host": a backslash in the path, or anything off this origin, is refused.
@@ -21,6 +27,11 @@ export function safeNext(raw: string | null | undefined): string | null {
     return null
   }
   return raw
+}
+
+/** What the sign-up and reset pages call the server: its saved name, else this site's, else its address. */
+export function serverLabel(server: { name?: string | null; url: string }): string {
+  return server.name ?? getAppConfig().serverName ?? hostOf(server.url)
 }
 
 const issueKey: Record<string, string> = {
@@ -48,7 +59,7 @@ function triedLines(t: TFunction, err: SessionError, heading = t('web_error_trie
     // Upstream lists only the first issue of each address (SwitchServerViewModel.kt:226-245).
     const first = a.issues[0]
     // The address is a left-to-right token: isolated, so an RTL line keeps its trailing slash in place.
-    return `\u2066${a.address}\u2069 - ${first ? t(issueKey[first] ?? first) : String(null)}`
+    return `${ltr(a.address)} - ${first ? t(issueKey[first] ?? first) : String(null)}`
   })
   return `${heading}\n${lines.join('\n')}`
 }
@@ -100,6 +111,6 @@ export function fieldNeedsCentering(top: number, height: number, viewport: numbe
  * upstream; touch-only devices (no hover) get none, because there is no focus to show there (same rule as Home).
  */
 export function focusInitialCard(container: HTMLElement | null) {
-  if (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches) return
+  if (noHover()) return
   container?.querySelector<HTMLElement>('[data-card-surface]')?.focus({ preventScroll: true })
 }

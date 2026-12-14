@@ -74,7 +74,7 @@ shell's `installModalityTracking`):
   `:where()` keeps specificity unchanged.
 
 An overlay's opener keeps its focused look while the overlay is open, as on the TV where the window behind a
-dialog keeps its focus: `Dialog` and `DropdownMenu` mark it with `data-focus-held` (`holdFocusLook`), and the
+dialog keeps its focus: `Dialog` and the web kit's `Menu` mark it with `data-focus-held` (`holdFocusLook`), and the
 focus-look rules read `:is(:focus-visible, [data-focus-held])`. Components with their own focus look that open
 dialogs should do the same.
 

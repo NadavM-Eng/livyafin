@@ -29,7 +29,7 @@ Caddy configuration without touching the Caddy that is running.
 | `TRUST_PROXY` | optional | Default `true`: believe `X-Forwarded-Proto/-Host/-For` from Caddy/nginx (needed so cookies get `Secure` over HTTPS). Set `false` if the app is exposed directly with no proxy in front. |
 | `HSTS` | optional | Default `true`: send `Strict-Transport-Security` on HTTPS requests. |
 | `CSP_EXTRA_ORIGINS` | optional | Extra origins (space/comma separated) the app may connect to, e.g. a second Jellyfin address. |
-| `MAX_BODY_MB` / `SEERR_TIMEOUT_SECONDS` | optional | Seerr proxy limits. Defaults `10` and `30`. |
+| `SEERR_TIMEOUT_SECONDS` | optional | Time limit of a call to Seerr. Default `30`. |
 | `ACCESS_LOG` | optional | `true` logs one line per request (paths only, never query strings). |
 | `DIST_DIR` | optional | Folder with the built app. Default: the `dist` folder next to `server/` (the Docker image sets `/app/dist`). |
 

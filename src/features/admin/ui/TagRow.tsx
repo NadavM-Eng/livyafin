@@ -1,8 +1,8 @@
 // A row's tag list in design D's quiet style: the tags as text (each removable), "None" when empty, and "Add tag" that opens a small field (Enter adds, Escape closes).
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RowAction, RowValue } from './FormRow'
-import { TextInput } from './TextInput'
+import { RowAction, RowValue } from '../../../ui/web/FormRow'
+import { TextInput } from '../../../ui/web/TextInput'
 import styles from './TagRow.module.css'
 
 export type TagRowProps = {

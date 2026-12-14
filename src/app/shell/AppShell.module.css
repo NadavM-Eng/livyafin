@@ -23,13 +23,13 @@
   --shell-back-reserve: 48px;
 }
 
-/* Page area: padding start 64 + 8 = 72dp, end 16dp. Owner request: the open drawer lies over the page
+/* Page area: padding start rail + 8dp (the rail keeps the admin size, NavDrawer.module.css), end 16dp. Owner request: the open drawer lies over the page
    (NavDrawer.module.css) instead of pushing it 160dp aside as on the TV, so the page never moves. */
 .content {
   position: relative;
   z-index: 1;
   min-height: 100dvh;
-  padding-inline: 72px 16px;
+  padding-inline: calc(var(--shell-rail-width, 64px) + 8px) 16px;
   outline: none;
 }
 

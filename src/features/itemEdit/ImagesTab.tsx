@@ -1,11 +1,10 @@
 // The Images tab: every kind of picture the title can have, with its stored pictures (move, delete), upload from disk, and download from the providers.
 import type { BaseItemDto, ImageType } from '@jellyfin/sdk/lib/generated-client/models'
 import { useMutation } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApi } from '../../api/session'
 import { toast } from '../../app/toast'
-import { Button, ConfirmDialog } from '../../ui'
 import { ImageCard } from './ImageCard'
 import { cleanForUpload, sniffFile } from './imageUpload'
 import { imageTypesFor, imagesOfType, keepsOrder, movedIndex } from './imageModel'
@@ -13,6 +12,9 @@ import styles from './ItemEdit.module.css'
 import { deleteImage, moveImage, uploadImage } from './itemEditApi'
 import { RemoteImagesDialog } from './RemoteImagesDialog'
 import { useImageInfos, useRefreshAfterEdit } from './useItemEdit'
+import { useFilePicker } from '../../ui/lib/useFilePicker'
+import { WebButton } from '../../ui/web/WebButton'
+import { Confirm } from '../../ui/web/Confirm'
 
 const MAX_UPLOAD = 20 * 1024 * 1024
 
@@ -22,7 +24,6 @@ export function ImagesTab({ item }: { item: BaseItemDto }) {
   const id = item.Id ?? ''
   const infos = useImageInfos(id)
   const refresh = useRefreshAfterEdit(id)
-  const picker = useRef<HTMLInputElement>(null)
   const [uploadFor, setUploadFor] = useState<ImageType | null>(null)
   const [remoteFor, setRemoteFor] = useState<ImageType | null>(null)
   const [toDelete, setToDelete] = useState<{ type: ImageType; index: number | null | undefined } | null>(null)
@@ -64,22 +65,12 @@ export function ImagesTab({ item }: { item: BaseItemDto }) {
     }
   }
 
+  const picker = useFilePicker('image/jpeg,image/png,image/webp,image/gif', (file) => void onFile(file))
   const all = infos.data ?? []
   const types = imageTypesFor(item.Type, all)
   return (
     <>
-      <input
-        ref={picker}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        className={styles.hidden}
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={(e) => {
-          void onFile(e.target.files?.[0])
-          e.target.value = ''
-        }}
-      />
+      <input {...picker.props} />
       {infos.isPending && <p className={styles.note}>{t('web_item_edit_loading')}</p>}
       {infos.isError && <p className={styles.warn}>{t('web_item_edit_load_failed')}</p>}
       {infos.data &&
@@ -110,22 +101,23 @@ export function ImagesTab({ item }: { item: BaseItemDto }) {
                 </div>
               )}
               <div className={styles.row}>
-                <Button
+                <WebButton
+                  kind="default"
                   disabled={upload.isPending}
                   onClick={() => {
                     setUploadFor(type)
-                    picker.current?.click()
+                    picker.open()
                   }}
                 >
                   {t('web_item_edit_upload')}
-                </Button>
-                <Button onClick={() => setRemoteFor(type)}>{t('web_item_edit_from_providers')}</Button>
+                </WebButton>
+                <WebButton kind="default" onClick={() => setRemoteFor(type)}>{t('web_item_edit_from_providers')}</WebButton>
               </div>
             </section>
           )
         })}
       {remoteFor && <RemoteImagesDialog itemId={id} type={remoteFor} onClose={() => setRemoteFor(null)} />}
-      <ConfirmDialog
+      <Confirm
         open={toDelete != null}
         title={t('web_item_edit_image_delete_title')}
         body={toDelete ? t('web_item_edit_image_delete_body', { p1: t(`web_item_edit_image_${toDelete.type}`) }) : ''}

@@ -72,8 +72,16 @@ const CASES: Case[] = [
     next: (c) => String(Number(c.MaxCastMembers) + 1),
     stored: (c) => String(c.MaxCastMembers),
     save: submit,
-    // the image sizes come from the plugin's own API path, through the bridge
-    shows: async (f) => expect.poll(() => f.locator('#selectPosterSize option').count()).toBeGreaterThan(1),
+    shows: async (f) => {
+      // the image sizes come from the plugin's own API path, through the bridge
+      await expect.poll(() => f.locator('#selectPosterSize option').count()).toBeGreaterThan(1)
+      // Jellyfin 12's page also lists the TV libraries (ApiClient.getVirtualFolders, answered with names only); without
+      // it the page stopped filling its fields half-way, and a save would have written them empty
+      if ((await f.locator('#missingEpisodeLibraries').count()) > 0) {
+        await expect(f.locator('#missingEpisodeLibraries .missingEpisodeLibrary, #missingEpisodeLibraries .fieldDescription').first()).toBeVisible()
+        await expect(f.locator('#maxCrewMembers')).not.toHaveValue('')
+      }
+    },
   },
   {
     name: 'Fanart',

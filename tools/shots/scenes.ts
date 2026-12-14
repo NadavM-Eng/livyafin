@@ -7,17 +7,47 @@
 // `path` may be a function that looks real ids up through the Jellyfin client (return null to skip the scene
 // when the server has no such item). `prepare` runs after the page settled; the settle check runs again after it.
 // Full field list: ./types.ts (Scene). Helpers for common interactions are at the top of this file.
-import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import type { JfClient } from './jellyfin.ts'
 import { adminScenes } from './scenes/admin.ts'
 import { calendarScenes } from './scenes/calendar.ts'
 import { requestScenes } from './scenes/requests.ts'
+import { fixtureDiscover, routeFixturePosters, seerrInBrowser } from './seerrInBrowser.ts'
 import { homeRowsLoaded, tvScenes } from './tvScenes.ts'
 import type { Scene, SceneCtx } from './types.ts'
 import { uiPattern as P, uiText as T } from './uiText.ts'
 
 // ------------------------------------------------------------------ interaction helpers
+
+/** Settings > Profile: opens "Change picture" (and, with `place`, chooses an invented picture; nothing is ever saved). */
+async function openPictureDialog(page: Page, place: boolean) {
+  await page.locator('[data-pref-id="WebChangePicture"] button, [data-pref-id="WebChangePicture"] [role="button"]').first().click({ timeout: 8000 })
+  await page.locator('[data-account-dialog="picture"]').waitFor({ state: 'visible', timeout: 8000 })
+  if (!place) return
+  // a wide invented picture (a gradient with a dot), drawn in the page so no file is needed
+  const b64 = await page.evaluate(async () => {
+    const c = document.createElement('canvas')
+    c.width = 900
+    c.height = 600
+    const x = c.getContext('2d')!
+    const g = x.createLinearGradient(0, 0, 900, 600)
+    g.addColorStop(0, '#2a9d8f')
+    g.addColorStop(1, '#e9c46a')
+    x.fillStyle = g
+    x.fillRect(0, 0, 900, 600)
+    x.fillStyle = '#264653'
+    x.beginPath()
+    x.arc(450, 280, 150, 0, Math.PI * 2)
+    x.fill()
+    const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), 'image/png'))
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    let bin = ''
+    for (const v of bytes) bin += String.fromCharCode(v)
+    return btoa(bin)
+  })
+  await page.locator('[data-account-dialog="picture"] input[type=file]').setInputFiles({ name: 'invented.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') })
+  await page.locator('[data-account-picture-crop]').waitFor({ state: 'visible', timeout: 8000 })
+}
 
 /** Focusable things in the page content, excluding the nav drawer / header chrome. */
 const CONTENT = '[data-focusable]:not(nav *):not(aside *):not(header *):not([data-nav-drawer] *)'
@@ -193,12 +223,6 @@ export async function mockLiveTvWrites(page: Page, opts: { schedule?: boolean } 
 
 const idOr = (item: { Id: string } | null | undefined, make: (id: string) => string) => (item ? make(item.Id) : null)
 
-/** Detail pages: a movie / box set by exact title (test-server fixtures). */
-async function byName(jf: JfClient, type: string, name: string) {
-  const r = await jf.items({ includeItemTypes: type, searchTerm: name, limit: 5 })
-  return r.find((i) => i.Name === name) ?? null
-}
-
 /** Clicks a button of a detail page's button row by index (negative = from the end). */
 async function clickDetailButton(page: Page, index: number, row = '[data-focus-key="detail-play-buttons"]') {
   const buttons = page.locator(`${row} [role=toolbar] > *`)
@@ -214,7 +238,7 @@ async function scrollPageToEnd(page: Page) {
 
 /** Series overview of the test server's Orbital Drift at [season, episode] numbers (null: no ids in the URL). */
 async function orbitalEpisode(jf: JfClient, at: [number, number] | null): Promise<string | null> {
-  const series = await byName(jf, 'Series', 'Orbital Drift')
+  const series = await jf.byName('Series', 'Orbital Drift')
   if (!series) return null
   if (!at) return `/series/${series.Id}`
   const eps = await jf.items({ parentId: series.Id, includeItemTypes: 'Episode', recursive: true })
@@ -247,7 +271,9 @@ function browseScenes(): Scene[] {
   const pickLayout = async (page: Page, ctx: SceneCtx, layout: number) => {
     await openViewOptions(page, ctx)
     await page.getByText(T(ctx.lang, 'layout'), { exact: true }).click()
-    await page.getByRole('menuitem', { name: T(ctx.lang, 'view_options_types', layout), exact: true }).click()
+    // a choice: a radio in the web kit's list (a mouse), a plain row in the TV's (a finger)
+    const name = T(ctx.lang, 'view_options_types', layout)
+    await page.getByRole('menuitemradio', { name, exact: true }).or(page.getByRole('menuitem', { name, exact: true })).first().click()
     await page.keyboard.press('Escape')
   }
   // the sort button is named after the current sort (Name)
@@ -354,78 +380,24 @@ function playerScene(name: string, prepare: (page: Page, ctx: SceneCtx) => Promi
   }
 }
 
-/** Seerr test-account credentials (the account /dev/login uses), read from .env.local; never logged. */
-function seerrCreds(): { username: string; password: string } | null {
-  try {
-    const env = Object.fromEntries(
-      readFileSync('.env.local', 'utf8')
-        .split(/\r?\n/)
-        .filter((l) => l.includes('='))
-        .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]),
-    )
-    return env.TEST_JELLYFIN_USER && env.TEST_JELLYFIN_PASSWORD ? { username: env.TEST_JELLYFIN_USER, password: env.TEST_JELLYFIN_PASSWORD } : null
-  } catch {
-    return null
-  }
-}
-
 /**
- * Discover needs a signed-in Seerr user. Signs the browser in to Seerr (through the dev proxy) with the limited test
- * account, records the link for the current Jellyfin user the way linkSeerr() does, and reloads. Every Seerr write
- * other than the sign-in is answered locally (a request "succeeds" without reaching Seerr); the route stays on the page.
+ * A Discover scene on the invented titles (tools/shots/requestFixtures.ts), answered in the browser: no request ever
+ * reaches a Seerr, and one that would is refused. Then an optional interaction.
  */
-async function linkSeerrForShots(page: Page) {
-  await page.route('**/seerr-proxy/api/v1/**', (route) => {
-    const req = route.request()
-    if (req.method() === 'GET' || /\/auth\/jellyfin$/.test(req.url())) return route.continue()
-    const body = /\/request$/.test(req.url())
-      ? JSON.stringify({ id: 999999, status: 1, createdAt: '2025-01-01T00:00:00.000Z', updatedAt: '2025-01-01T00:00:00.000Z', is4k: false })
-      : '{}'
-    return route.fulfill({ status: req.method() === 'POST' ? 201 : 200, contentType: 'application/json', body })
-  })
-  const creds = seerrCreds()
-  if (!creds) throw new Error('no Seerr test credentials in .env.local')
-  const linked = await page.evaluate(async (c) => {
-    const login = await fetch('/seerr-proxy/api/v1/auth/jellyfin', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: c.username, password: c.password }),
-      credentials: 'include',
-    })
-    if (!login.ok) return `login ${login.status}`
-    const me = (await (await fetch('/seerr-proxy/api/v1/auth/me', { credentials: 'include' })).json()) as { id: number }
-    // the signed-in user is the persisted "most recent" one (the crawler signs in through /dev/login)
-    const raw = JSON.parse(localStorage.getItem('wholphin.session.v1') ?? '{}') as {
-      state?: { mostRecent?: { serverId?: string | null; userId?: string | null } }
-    }
-    const cur = raw.state?.mostRecent
-    if (!cur?.serverId || !cur.userId) return 'no session'
-    // no local helper functions in here: tsx would wrap them in __name(), which does not exist in the page
-    const key = `${cur.serverId.replace(/-/g, '').toLowerCase()}:${cur.userId.replace(/-/g, '').toLowerCase()}`
-    const links = JSON.parse(localStorage.getItem('wholphin.seerr.links.v1') ?? '{}') as Record<string, unknown>
-    links[key] = { method: 'jellyfin', username: c.username, seerrUserId: me.id, linkedAt: Date.now() }
-    localStorage.setItem('wholphin.seerr.links.v1', JSON.stringify(links))
-    return 'ok'
-  }, creds)
-  if (linked !== 'ok') throw new Error(`Seerr link failed: ${linked}`)
-  await page.reload({ waitUntil: 'domcontentloaded' })
-  await page.locator('[data-focus-key^="discover:"], main h1, main h2').first().waitFor({ state: 'visible', timeout: 15000 })
-}
-
-/** A Discover scene: link Seerr, then an optional interaction. */
 function discoverScene(name: string, path: string, then?: (page: Page, ctx: SceneCtx) => Promise<void>, extra: Partial<Scene> = {}): Scene {
   return {
     name,
     group: 'discover',
     path,
     extraWaitMs: 1000,
-    // Seerr links available titles to the Jellyfin it is configured with (the real server): signed in to the test
-    // server, those posters and logos would 404. Run with --server real (read-only: requests are answered locally).
-    servers: ['real'],
-    // titles without Rotten Tomatoes data answer 404 on /ratings; the UI ignores it like upstream
-    allow: [/404 GET \/seerr-proxy\/api\/v1\/(movie|tv)\/\d+\/ratings/],
+    // ratings and other titles are not answered (the UI ignores a 404 there like upstream); the test server has no
+    // Jellyfin Enhanced plugin, so the Calendar's probe answers 404
+    allow: [/404 GET \/wh-api\/seerr\//, /JellyfinEnhanced/],
     prepare: async (page, ctx) => {
-      await linkSeerrForShots(page)
+      await routeFixturePosters(page)
+      await seerrInBrowser(page, fixtureDiscover(ctx.lang))
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await page.locator('[data-focus-key^="discover:"], main h1, main h2').first().waitFor({ state: 'visible', timeout: 15000 })
       if (then) await then(page, ctx)
     },
     ...extra,
@@ -503,7 +475,7 @@ const BASE_SCENES: Scene[] = [
     path: '/setup/servers',
     prepare: async (page, ctx) => {
       await clickByText(page, P(ctx.lang, 'add_server', { match: 'contains', i: true }))
-      await page.locator('[role=dialog] input').first().fill('http://192.168.10.50:8096')
+      await page.locator('[role=dialog] input').first().fill('http://192.0.2.50:8096')
     },
   },
   { name: 'setup-server-list', group: 'setup', auth: 'saved', path: '/setup/servers' },
@@ -515,6 +487,25 @@ const BASE_SCENES: Scene[] = [
     prepare: async (page) => {
       await page.locator('[data-focus-group] [data-focusable]').first().click()
       await page.waitForURL(/\/setup\/users/, { timeout: 5000 })
+    },
+  },
+  {
+    // "Who's watching?" with 16 people (the server's public list is mocked), so the "Type a name" box shows.
+    name: 'setup-who-many',
+    group: 'setup',
+    auth: 'saved',
+    path: '/setup/servers',
+    prepare: async (page) => {
+      const names = ['Avery', 'Blake', 'Casey', 'Dana', 'Eli', 'Frankie', 'Gal', 'Harper', 'Ira', 'Jordan', 'Kai', 'Lee', 'Morgan', 'Noa', 'Oren', 'Peri']
+      const users = names.map((Name, i) => ({ Name, Id: `0000000000000000000000000000${String(i + 10).padStart(4, '0')}`, HasPassword: i % 3 !== 0, HasConfiguredPassword: i % 3 !== 0, PrimaryImageTag: null }))
+      await page.route(/\/Users\/Public/, (route) =>
+        route.request().method() === 'OPTIONS'
+          ? route.fulfill({ status: 204, headers: { ...CORS, 'access-control-allow-methods': '*' } })
+          : route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(users) }),
+      )
+      await page.locator('[data-focus-group] [data-focusable]').first().click()
+      await page.waitForURL(/\/setup\/users/, { timeout: 5000 })
+      await page.locator('[data-name-filter]').waitFor({ state: 'visible', timeout: 5000 })
     },
   },
   {
@@ -723,7 +714,7 @@ const BASE_SCENES: Scene[] = [
   { name: 'search-japanese', group: 'search', path: `/search?q=${q('の')}`, servers: ['test'] },
   { name: 'favorites', group: 'browse', path: '/favorites' },
   {
-    // ItemGridState contract of src/features/browse/data/gridRequestKinds.ts ("View more" of a Recently added row)
+    // ItemGridState contract of src/api/library/gridRequestKinds.ts ("View more" of a Recently added row)
     name: 'grid',
     group: 'browse',
     path: '/grid',
@@ -769,9 +760,9 @@ const BASE_SCENES: Scene[] = [
   // ---- detail pages, part 1 (src/features/detail): interaction scenes. Named test-server items are looked up
   // by title and skipped (null) on a server without them; selectors are structural so --rtl runs work too.
   itemScene('item-movie-scrolled', (jf) => jf.movie(), { prepare: (page) => scrollPageToEnd(page) }),
-  itemScene('item-movie-tracks', (jf) => byName(jf, 'Movie', 'Multi Track Showcase')),
-  itemScene('item-movie-tracks-more-menu', (jf) => byName(jf, 'Movie', 'Multi Track Showcase'), { prepare: (page) => clickDetailButton(page, -1) }),
-  itemScene('item-movie-tracks-subtitles', (jf) => byName(jf, 'Movie', 'Multi Track Showcase'), {
+  itemScene('item-movie-tracks', (jf) => jf.byName('Movie', 'Multi Track Showcase')),
+  itemScene('item-movie-tracks-more-menu', (jf) => jf.byName('Movie', 'Multi Track Showcase'), { prepare: (page) => clickDetailButton(page, -1) }),
+  itemScene('item-movie-tracks-subtitles', (jf) => jf.byName('Movie', 'Multi Track Showcase'), {
     prepare: async (page) => {
       await clickDetailButton(page, -1)
       // menu: Play / Resume…, Choose Audio, Choose Subtitles, …
@@ -780,15 +771,15 @@ const BASE_SCENES: Scene[] = [
       await ((await byText.count()) ? byText.first() : items.nth(2)).click()
     },
   }),
-  itemScene('item-movie-tracks-media-info', (jf) => byName(jf, 'Movie', 'Multi Track Showcase'), {
+  itemScene('item-movie-tracks-media-info', (jf) => jf.byName('Movie', 'Multi Track Showcase'), {
     prepare: async (page) => {
       await page.locator('main header [role=button]').first().click()
     },
   }),
-  itemScene('item-movie-versions', (jf) => byName(jf, 'Movie', 'Elephants Dream')),
-  itemScene('item-movie-versions-dialog', (jf) => byName(jf, 'Movie', 'Elephants Dream'), { prepare: (page) => clickDetailButton(page, 1) }),
-  itemScene('item-movie-chapters', (jf) => byName(jf, 'Movie', 'Chapter Marathon'), { prepare: (page) => scrollPageToEnd(page) }),
-  itemScene('item-movie-trailer-extras', (jf) => byName(jf, 'Movie', 'Big Buck Bunny'), { prepare: (page) => scrollPageToEnd(page) }),
+  itemScene('item-movie-versions', (jf) => jf.byName('Movie', 'Elephants Dream')),
+  itemScene('item-movie-versions-dialog', (jf) => jf.byName('Movie', 'Elephants Dream'), { prepare: (page) => clickDetailButton(page, 1) }),
+  itemScene('item-movie-chapters', (jf) => jf.byName('Movie', 'Chapter Marathon'), { prepare: (page) => scrollPageToEnd(page) }),
+  itemScene('item-movie-trailer-extras', (jf) => jf.byName('Movie', 'Big Buck Bunny'), { prepare: (page) => scrollPageToEnd(page) }),
   itemScene('item-movie-add-to-playlist', (jf) => jf.movie(), {
     prepare: async (page) => {
       await clickDetailButton(page, -1)
@@ -813,7 +804,7 @@ const BASE_SCENES: Scene[] = [
   }),
   itemScene('item-person-scrolled', (jf) => jf.person(), { prepare: (page) => scrollPageToEnd(page) }),
   // ---- detail fixes (wave 3b): extras group grid, chooser over the menu, box-set filter and focused-item header.
-  itemScene('item-movie-extras-group-grid', (jf) => byName(jf, 'Movie', 'Big Buck Bunny'), {
+  itemScene('item-movie-extras-group-grid', (jf) => jf.byName('Movie', 'Big Buck Bunny'), {
     prepare: async (page) => {
       const group = page.locator('[data-focus-key^="extras:"]').filter({ hasText: /\d/ }).last()
       await group.scrollIntoViewIfNeeded()
@@ -821,7 +812,7 @@ const BASE_SCENES: Scene[] = [
       await page.waitForURL(/\/grid$/, { timeout: 5000 }).catch(() => {})
     },
   }),
-  itemScene('item-movie-tracks-audio-over-menu', (jf) => byName(jf, 'Movie', 'Multi Track Showcase'), {
+  itemScene('item-movie-tracks-audio-over-menu', (jf) => jf.byName('Movie', 'Multi Track Showcase'), {
     prepare: async (page) => {
       await clickDetailButton(page, -1)
       // Choose Audio keeps the menu open underneath (upstream dismissOnClick = false)
@@ -867,12 +858,12 @@ const BASE_SCENES: Scene[] = [
   },
   // ---- detail pages, part 2: series details and series overview (src/features/detail/series). Named items are the
   // test server's Orbital Drift (Specials, missing S02E03, an unaired S03E05); skipped on a server without it.
-  itemScene('item-series-orbital', (jf) => byName(jf, 'Series', 'Orbital Drift')),
-  itemScene('item-series-scrolled', (jf) => byName(jf, 'Series', 'Orbital Drift'), { prepare: (page) => scrollPageToEnd(page) }),
-  itemScene('item-series-watched-confirm', (jf) => byName(jf, 'Series', 'Orbital Drift'), {
+  itemScene('item-series-orbital', (jf) => jf.byName('Series', 'Orbital Drift')),
+  itemScene('item-series-scrolled', (jf) => jf.byName('Series', 'Orbital Drift'), { prepare: (page) => scrollPageToEnd(page) }),
+  itemScene('item-series-watched-confirm', (jf) => jf.byName('Series', 'Orbital Drift'), {
     prepare: (page) => clickDetailButton(page, 2, '[data-focus-key="series-buttons"]'),
   }),
-  itemScene('item-series-season-menu', (jf) => byName(jf, 'Series', 'Orbital Drift'), {
+  itemScene('item-series-season-menu', (jf) => jf.byName('Series', 'Orbital Drift'), {
     prepare: async (page) => {
       await page.locator('[data-focus-key^="series-seasons"] [data-card-surface]').nth(1).click({ button: 'right' })
     },
@@ -1105,33 +1096,34 @@ const BASE_SCENES: Scene[] = [
       await page.reload()
     },
   },
-  // Without a Seerr sign-in Discover shows the sign-in gate; the other Discover scenes sign in first (real Seerr,
-  // limited test account, read-only: every Seerr write is answered locally).
-  { name: 'discover-gate', group: 'discover', path: '/discover', allowEmpty: true },
+  // Without Request content on the site Discover says it is not set up; the other Discover scenes answer Seerr in the
+  // browser with invented titles.
+  { name: 'discover-gate', group: 'discover', path: '/discover', allowEmpty: true, allow: [/JellyfinEnhanced/] },
   discoverScene('discover', '/discover'),
   discoverScene('discover-card-hover', '/discover', (page) => page.locator('[data-focus-key^="discover:"]').nth(1).hover()),
   discoverScene('discover-row-2', '/discover', (page) => focusRow(page, 2)),
   discoverScene('discover-more', '/discover/more/trending'),
-  discoverScene('discover-item', '/discover/movie/603'),
-  // an obscure series (tmdb tv 1) that is not in the library
-  discoverScene('discover-tv', '/discover/tv/1'),
-  // tmdb 2 ("Ariel", 1988) is not in the library, so Request is offered. The simple flow submits as soon as the
-  // request is chosen; the POST is answered by linkSeerrForShots, never by Seerr.
-  discoverScene('discover-request', '/discover/movie/2', async (page, ctx) => {
+  // "Harbor Kings": asked for, waiting for approval
+  discoverScene('discover-item', '/discover/movie/9004'),
+  // "Harbor Lights": a show nobody asked for
+  discoverScene('discover-tv', '/discover/tv/9002'),
+  // "The Harbor at Night" is not in the library, so Request is offered. The simple flow submits as soon as the
+  // request is chosen; the POST is answered in the browser, never by Seerr.
+  discoverScene('discover-request', '/discover/movie/9001', async (page, ctx) => {
     await page.getByRole('button', { name: P(ctx.lang, 'request', { i: true }) }).first().click({ timeout: 8000 })
-    await page.waitForTimeout(800)
+    await page.locator('[data-request-notice="done"]').waitFor({ timeout: 8000 })
   }),
-  // a series request always opens the seasons dialog (RequestSeasonsDialog); Submit is answered locally
-  discoverScene('discover-tv-request', '/discover/tv/1', async (page, ctx) => {
+  // a series request opens Request content's seasons dialog (the one request flow); the request is answered locally
+  discoverScene('discover-tv-request', '/discover/tv/9002', async (page, ctx) => {
     await page.getByRole('button', { name: P(ctx.lang, 'request', { i: true }) }).first().click({ timeout: 8000 })
-    await page.locator('[role=dialog]').first().waitFor({ state: 'visible', timeout: 8000 })
+    await page.locator('[data-request-seasons]').waitFor({ state: 'visible', timeout: 8000 })
   }),
-  discoverScene('discover-tv-request-submitted', '/discover/tv/1', async (page, ctx) => {
+  // All seasons, then "Request 4 seasons": the dialog closes and the notice offers Undo
+  discoverScene('discover-tv-request-submitted', '/discover/tv/9002', async (page, ctx) => {
     await page.getByRole('button', { name: P(ctx.lang, 'request', { i: true }) }).first().click({ timeout: 8000 })
-    const dialog = page.locator('[role=dialog]').first()
-    await dialog.getByText(P(ctx.lang, 'select_all', { match: 'contains', i: true })).first().click({ timeout: 8000 })
-    await dialog.getByRole('button', { name: P(ctx.lang, 'submit', { i: true }) }).click({ timeout: 8000 })
-    await dialog.waitFor({ state: 'hidden', timeout: 8000 })
+    await page.locator('[data-request-season="all"]').click({ timeout: 8000 })
+    await page.locator('[data-request-action="seasons-submit"]').click({ timeout: 8000 })
+    await page.locator('[data-request-notice="done"]').waitFor({ timeout: 8000 })
   }),
   discoverScene(
     'discover-requests-tab',
@@ -1139,12 +1131,13 @@ const BASE_SCENES: Scene[] = [
     async (page, ctx) => {
       await page.getByRole('tab', { name: P(ctx.lang, 'request', { match: 'contains', i: true }) }).first().click({ timeout: 5000 })
     },
-    { allowEmpty: true }, // the test account has no requests
   ),
 
   // ---- settings (fullscreen) ----
   { name: 'settings', group: 'settings', path: '/settings' },
   { name: 'settings-topic-profile', group: 'settings', path: '/settings/topic/profile' },
+  { name: 'settings-picture-dialog', group: 'settings', path: '/settings/topic/profile', servers: ['test'], prepare: (page) => openPictureDialog(page, false) },
+  { name: 'settings-picture-dialog-placed', group: 'settings', path: '/settings/topic/profile', servers: ['test'], prepare: (page) => openPictureDialog(page, true) },
   { name: 'settings-topic-interface', group: 'settings', path: '/settings/topic/interface' },
   { name: 'settings-topic-home', group: 'settings', path: '/settings/topic/home' },
   { name: 'settings-topic-playback', group: 'settings', path: '/settings/topic/playback' },
@@ -1237,7 +1230,6 @@ const BASE_SCENES: Scene[] = [
   playerScene('play-sheet-speed', playerSheet('settings', 'playback_speed')),
   playerScene('play-sheet-scale', playerSheet('settings', 'video_scale')),
   playerScene('play-sheet-bitrate', playerSheet('settings', 'max_bitrate')),
-  playerScene('play-sheet-delay', playerSheet('settings', 'subtitle_delay')),
   playerScene('play-sheet-captions', playerSheet('subtitles')),
   playerScene('play-sheet-audio', playerSheet('audio')),
   playerScene('play-shortcuts', async (page, ctx) => {
@@ -1379,7 +1371,6 @@ const BASE_SCENES: Scene[] = [
 
   // ---- dev + errors ----
   { name: 'not-found', group: 'misc', path: '/this/route/does/not/exist' },
-  { name: 'dev-gallery', group: 'misc', auth: 'out', path: '/dev/gallery' },
 ]
 
 /** Every scene: the app's own states, then the Android TV reference states (compare mode only, see ./tvScenes.ts). */

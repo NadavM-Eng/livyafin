@@ -1,4 +1,5 @@
 {
+  "web_admin_kit_cancel": "Cancel",
   "web_admin_kit_saving_one": "Saving {{count}} change…",
   "web_admin_kit_saving_other": "Saving {{count}} changes…",
   "web_admin_kit_saving_generic": "Saving…",
@@ -23,7 +24,5 @@
   "web_admin_kit_picture_wrong": "{{p1}} is not a picture. Choose a JPEG, PNG or WebP.",
   "web_admin_kit_fields_need_fixing_one": "1 field needs fixing",
   "web_admin_kit_fields_need_fixing_other": "{{count}} fields need fixing",
-  "web_admin_kit_fields_need_fixing_tail": "before you can save",
-  "web_admin_kit_show_password": "Show password",
-  "web_admin_kit_hide_password": "Hide password"
+  "web_admin_kit_fields_need_fixing_tail": "before you can save"
 }

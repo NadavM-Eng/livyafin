@@ -2,36 +2,41 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { setParam } from '../../../lib/url'
 import { nav } from '../../../app/nav'
-import { notice } from '../ui/notices'
+import { copyWithNotice } from '../ui/notices'
 import { getDeviceId } from '../../../api/session'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { Confirm } from '../../../ui/web/Confirm'
 import { useDeviceList } from '../api/activity'
 import { useSessions } from '../api/queries'
 import { useStatsUsers } from '../api/statsQueries'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { normaliseId, shortNumber } from '../overview/statsModel'
-import { useNow } from '../overview/useNow'
 import { isForbiddenError } from '../shell/gate'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { adminWhen } from '../ui/adminWhen'
 import { AdminForbidden } from '../ui/AdminForbidden'
 import { Avatar } from '../ui/Avatar'
 import { DangerStrip } from '../ui/DangerStrip'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { DashPage } from '../ui/PageBar'
 import { Panel } from '../ui/Panel'
-import { Select } from '../ui/Select'
+import { Select } from '../../../ui/web/Select'
 import { StatTile, StatTiles, TileIcon } from '../ui/StatTile'
 import { ColumnsMenu } from '../ui/ColumnsMenu'
 import { DataTable, useDataTable, useSortedRows, type TableColumn } from '../ui/DataTable'
-import { RowMenu, rowMenuKeys, useRowContextMenu, type RowMenuItem } from '../ui/RowMenu'
-import { TextInput } from '../ui/TextInput'
+import { RowMenu, rowMenuKeys, useRowContextMenu, type RowMenuItem } from '../../../ui/web/RowMenu'
 import { CleanDevicesDialog, RenameDeviceDialog } from './DeviceDialogs'
 import { removeDeviceBody, reportRemoval, useRemoveDevices } from './deviceMutations'
+import tableCss from '../ui/tableTools.module.css'
 import styles from './Devices.module.css'
 import { DevicesBar } from './DevicesBar'
 import { byShow, filterDevices, isRecent, isStale, peopleOnDevice, readDeviceShow, STALE_DAYS, toDeviceRows, type DeviceRow, type DeviceShow } from './devicesModel'
+import { useNow } from '../../../lib/useNow'
+import { normaliseId } from '../api/ids'
+import { BlockEmpty } from '../ui/BlockStates'
+import { blockState } from '../ui/blockState'
+import { shortNumber } from '../ui/shortNumber'
+import { SearchField } from '../../../ui/web/SearchField'
+import { useShown } from '../ui/useShown'
 
 /** Rows shown at first and added by "Show more". */
 const DEVICES_PAGE = 30
@@ -42,10 +47,10 @@ export default function DevicesPage() {
   const devices = useDeviceList()
   const sessions = useSessions()
   const users = useStatsUsers()
-  const now = useNow()
+  const now = useNow(30_000)
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
-  const [shown, setShown] = useState(DEVICES_PAGE)
+  const shown = useShown(DEVICES_PAGE)
   const [renaming, setRenaming] = useState<DeviceRow | null>(null)
   const [removing, setRemoving] = useState<DeviceRow | null>(null)
   const [cleaning, setCleaning] = useState(false)
@@ -63,11 +68,7 @@ export default function DevicesPage() {
         id: 'copy',
         label: t('web_admin_devices_menu_copy_id'),
         icon: 'copy',
-        run: () =>
-          void navigator.clipboard.writeText(r.id).then(
-            () => notice(t('web_admin_devices_id_copied')),
-            () => notice(t('web_admin_server_copy_failed'), { kind: 'error' }),
-          ),
+        run: () => copyWithNotice(r.id, t('web_admin_devices_id_copied')),
       },
       ...(r.own ? [] : [{ id: 'remove', label: t('web_admin_devices_menu_remove'), icon: 'trash' as const, shortcut: 'Del', danger: true, run: () => setRemoving(r) }]),
     ],
@@ -81,7 +82,7 @@ export default function DevicesPage() {
   const list = useMemo(() => byShow(filterDevices(rows, query, userId, app), show, now), [rows, query, userId, app, show, now])
   const apps = useMemo(() => [...new Set(rows.map((r) => r.app).filter(Boolean))].sort(), [rows])
   const columns = useMemo((): TableColumn<DeviceRow>[] => {
-    const ago = (ms: number) => lastUsed(ms, now, lang)
+    const ago = (ms: number) => adminWhen(ms, now, lang)
     return [
       {
         id: 'device',
@@ -135,16 +136,16 @@ export default function DevicesPage() {
         align: 'end',
         cell: (r) =>
           r.own ? (
-            <span className={styles.rowActions}>
+            <span className={tableCss.rowActions}>
               <span className={styles.muted}>{t('web_admin_devices_this_device')}</span>
               <RowMenu items={menuItems(r)} label={t('web_admin_devices_row_menu_for', { p1: r.name })} />
             </span>
           ) : (
-            <span className={styles.rowActions}>
-              <button type="button" className={styles.rowAction} onClick={() => setRenaming(r)} data-focusable data-admin-device-action="rename">
+            <span className={tableCss.rowActions}>
+              <button type="button" className={tableCss.rowAction} onClick={() => setRenaming(r)} data-focusable data-admin-device-action="rename">
                 {t('web_admin_devices_rename')}
               </button>
-              <button type="button" className={`${styles.rowAction} ${styles.danger}`} onClick={() => setRemoving(r)} data-focusable data-admin-device-action="remove">
+              <button type="button" className={`${tableCss.rowAction} ${tableCss.danger}`} onClick={() => setRemoving(r)} data-focusable data-admin-device-action="remove">
                 {t('web_admin_devices_remove')}
               </button>
               <RowMenu items={menuItems(r)} label={t('web_admin_devices_row_menu_for', { p1: r.name })} />
@@ -155,17 +156,6 @@ export default function DevicesPage() {
   }, [t, now, lang, menuItems])
   const table = useDataTable('devices', t('web_admin_devices_all'), columns, { id: 'used', desc: true })
   const sortedList = useSortedRows(table, list)
-  const setParam = (key: string, value: string | null) =>
-    setParams(
-      (prev) => {
-        const out = new URLSearchParams(prev)
-        if (value) out.set(key, value)
-        else out.delete(key)
-        return out
-      },
-      { replace: true },
-    )
-
   if (devices.isError && isForbiddenError(devices.error)) {
     return (
       <DashPage name="devices">
@@ -182,8 +172,8 @@ export default function DevicesPage() {
   // the tiles filter the list, as on Users; the same tile again shows everything
   const tile = (s: DeviceShow) => ({
     onClick: () => {
-      setParam('show', s === 'all' || s === show ? null : s)
-      setShown(DEVICES_PAGE)
+      setParam(setParams, 'show', s === 'all' || s === show ? null : s)
+      shown.reset()
     },
     pressed: show === s,
   })
@@ -194,71 +184,57 @@ export default function DevicesPage() {
     <DashPage name="devices">
       <DevicesBar
         end={
-          <AdminButton kind="text" onClick={() => setCleaning(true)} data-admin-action="clean-devices">
+          <WebButton kind="text" onClick={() => setCleaning(true)} data-admin-action="clean-devices">
             <LineIcon name="trash" />
             {t('web_admin_devices_clean_title')}
-          </AdminButton>
+          </WebButton>
         }
       />
       <StatTiles label={t('web_admin_devices_tiles')}>
-        <StatTile name="devices" icon={<TileIcon>{ICONS.devices}</TileIcon>} value={num(rows.length)} caption={t('web_admin_devices_tile_devices')} {...tile('all')} />
-        <StatTile name="active" icon={<TileIcon>{ICONS.play}</TileIcon>} value={num(active)} caption={t('web_admin_devices_tile_active')} {...tile('active')} />
-        <StatTile name="recent" icon={<TileIcon>{ICONS.clock}</TileIcon>} value={num(recent)} caption={t('web_admin_devices_tile_recent')} {...tile('recent')} />
-        <StatTile name="stale" icon={<TileIcon>{ICONS.blocked}</TileIcon>} value={num(stale)} caption={t('web_admin_devices_tile_stale', { count: STALE_DAYS })} {...tile('stale')} />
+        <StatTile name="devices" icon={<TileIcon name="devices" />} value={num(rows.length)} caption={t('web_admin_devices_tile_devices')} {...tile('all')} />
+        <StatTile name="active" icon={<TileIcon name="playCircle" />} value={num(active)} caption={t('web_admin_devices_tile_active')} {...tile('active')} />
+        <StatTile name="recent" icon={<TileIcon name="time" />} value={num(recent)} caption={t('web_admin_devices_tile_recent')} {...tile('recent')} />
+        <StatTile name="stale" icon={<TileIcon name="block" />} value={num(stale)} caption={t('web_admin_devices_tile_stale', { count: STALE_DAYS })} {...tile('stale')} />
       </StatTiles>
       <Panel
         name="devices"
         title={t('web_admin_devices_all')}
         end={
-          <div className={styles.filters} role="group" aria-label={t('web_admin_devices_filters')}>
-            <span className={styles.search}>
-              <LineIcon name="search" className={styles.searchIcon} />
-              <TextInput
-                value={query}
-                onChange={(v) => {
-                  setQuery(v)
-                  setShown(DEVICES_PAGE)
-                }}
-                label={t('web_admin_devices_search')}
-                placeholder={t('web_admin_devices_search')}
-                width={220}
-                className={styles.searchInput}
-                name="search"
-              />
-            </span>
+          <div className={tableCss.filters} role="group" aria-label={t('web_admin_devices_filters')}>
+            <SearchField
+              value={query}
+              onChange={(v) => {
+                setQuery(v)
+                shown.reset()
+              }}
+              label={t('web_admin_devices_search')}
+              width={220}
+            />
             <Select
               value={userId ?? ''}
-              onChange={(v) => setParam('user', v || null)}
+              onChange={(v) => setParam(setParams, 'user', v || null)}
               options={[{ value: '', label: t('web_admin_devices_people_plain') }, ...(users.data ?? []).map((u) => ({ value: u.id, label: u.name }))]}
               label={t('web_admin_devices_person')}
               width={200}
               name="person"
             />
-            <Select value={app ?? ''} onChange={(v) => setParam('app', v || null)} options={[{ value: '', label: t('web_admin_devices_apps_all') }, ...apps.map((a) => ({ value: a, label: a }))]} label={t('web_admin_devices_app')} width={200} name="app" />
+            <Select value={app ?? ''} onChange={(v) => setParam(setParams, 'app', v || null)} options={[{ value: '', label: t('web_admin_devices_apps_all') }, ...apps.map((a) => ({ value: a, label: a }))]} label={t('web_admin_devices_app')} width={200} name="app" />
             <ColumnsMenu table={table} />
           </div>
         }
       >
-        {devices.isError && !devices.data ? (
-          <BlockError onRetry={() => void devices.refetch()} />
-        ) : !devices.data ? (
-          <BlockLoading />
-        ) : list.length === 0 ? (
+        {blockState(devices) ?? (list.length === 0 ? (
           <BlockEmpty text={t('web_admin_devices_none_match_devices')} icon="search" />
         ) : (
-          <div className={styles.tableBlock}>
-            <DataTable table={table} rows={sortedList.slice(0, shown)} rowKey={(r) => `${r.id}|${r.userId ?? ''}`} rowProps={(r) => ({ 'data-admin-device': r.id, onContextMenu: (e) => context.open(e, menuItems(r)), onKeyDown: (e) => rowMenuKeys(e, menuItems(r)) })} rowMenu={(r) => ({ items: menuItems(r), label: t('web_admin_devices_row_menu_for', { p1: r.name }) })} />
+          <div className={tableCss.tableBlock}>
+            <DataTable table={table} rows={sortedList.slice(0, shown.count)} rowKey={(r) => `${r.id}|${r.userId ?? ''}`} rowProps={(r) => ({ 'data-admin-device': r.id, onContextMenu: (e) => context.open(e, menuItems(r)), onKeyDown: (e) => rowMenuKeys(e, menuItems(r)) })} rowMenu={(r) => ({ items: menuItems(r), label: t('web_admin_devices_row_menu_for', { p1: r.name }) })} />
             {context.menu}
-            <div className={styles.footer}>
-              <span>{t('web_admin_devices_shown', { p1: Math.min(shown, list.length), p2: list.length })}</span>
-              {shown < list.length && (
-                <AdminButton kind="text" onClick={() => setShown((s) => s + DEVICES_PAGE)} data-admin-more="devices">
-                  {t('web_admin_devices_more', { count: Math.min(DEVICES_PAGE, list.length - shown) })}
-                </AdminButton>
-              )}
+            <div className={tableCss.footer}>
+              <span>{t('web_admin_devices_shown', { p1: Math.min(shown.count, list.length), p2: list.length })}</span>
+              {shown.moreButton(list.length, (count) => t('web_admin_devices_more', { count }), { 'data-admin-more': 'devices' })}
             </div>
           </div>
-        )}
+        ))}
       </Panel>
       <DangerStrip
         name="sign-out-others"
@@ -271,12 +247,11 @@ export default function DevicesPage() {
       />
       <RenameDeviceDialog device={renaming} onClose={() => setRenaming(null)} />
       <CleanDevicesDialog open={cleaning} rows={rows} now={now} onClose={() => setCleaning(false)} />
-      <AdminConfirm
+      <Confirm
         open={removing != null}
         tone="danger"
         title={t('web_admin_devices_remove_title', { p1: removing?.name ?? '' })}
         body={removing ? removeDeviceBody(removing.name, peopleOnDevice(rows, removing.id), i18n.language) : ''}
-        cancelLabel={t('web_admin_users_cancel')}
         confirmLabel={t('web_admin_devices_remove_device')}
         onCancel={() => setRemoving(null)}
         onConfirm={() => {
@@ -285,12 +260,11 @@ export default function DevicesPage() {
           if (r) remove.mutate([r.id], { onSuccess: (result) => reportRemoval(result, t('web_admin_devices_removed', { p1: r.name })) })
         }}
       />
-      <AdminConfirm
+      <Confirm
         open={signOutAll}
         tone="danger"
         title={t('web_admin_devices_sign_out_confirm_title', { count: others.length })}
         body={t('web_admin_devices_sign_out_confirm_body', { count: others.length, p1: new Set(others.map((o) => o.userId ?? o.userName ?? o.id)).size })}
-        cancelLabel={t('web_admin_users_cancel')}
         confirmLabel={t('web_admin_devices_sign_out_confirm', { count: others.length })}
         onCancel={() => setSignOutAll(false)}
         onConfirm={() => {
@@ -303,37 +277,4 @@ export default function DevicesPage() {
       />
     </DashPage>
   )
-}
-
-/** When a device was last used, in the admin's one way of saying when (ui/adminWhen). */
-export function lastUsed(ms: number, now: number, lang: string): string {
-  return adminWhen(ms, now, lang)
-}
-
-const ICONS = {
-  devices: (
-    <>
-      <rect x="2" y="4" width="15" height="11" rx="1.5" />
-      <path d="M6 19h7M9.5 15v4" />
-      <rect x="17" y="9" width="5" height="10" rx="1" />
-    </>
-  ),
-  play: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M10 8.5l5 3.5-5 3.5z" />
-    </>
-  ),
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  blocked: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M5.6 5.6l12.8 12.8" />
-    </>
-  ),
 }

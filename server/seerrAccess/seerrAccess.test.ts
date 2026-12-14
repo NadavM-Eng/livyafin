@@ -1,11 +1,13 @@
 // End-to-end tests of Request content without a Seerr sign-in, against a Seerr stand-in and a Jellyfin stand-in (never the real servers or key): who acts as whom, the allowlist, our own ownership checks, asks and approvals.
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../app.ts'
 import { loadConfig } from '../config.ts'
-import { createSeerrStandIn, type StandInOptions } from './seerrStandIn.ts'
+import { isSharedAccount } from '../qcPopup/userCheck.ts'
+import { createSeerrStandIn, STAND_IN_FOUND_FILM, type StandInOptions } from './seerrStandIn.ts'
+import { createSeerrServerMode } from './serverMode.ts'
 
 // a made-up key for the stand-in only
 const KEY = 'standInKey0000000000000000000000'
@@ -14,7 +16,8 @@ const JF = 'http://jellyfin-standin:8096'
 const HOST = 'app.example'
 
 const hex = (pair: string) => pair.repeat(16)
-type JfUser = { token: string; Id: string; Name: string; HasPassword: boolean; admin?: boolean; disabled?: boolean }
+/** `selfEdit` false: the administrator switched off "Can change their own name and password" (a shared account). */
+type JfUser = { token: string; Id: string; Name: string; HasPassword: boolean; admin?: boolean; disabled?: boolean; selfEdit?: boolean }
 const P = {
   owner: { token: 'o'.repeat(32), Id: hex('b2'), Name: 'Owner', HasPassword: true, admin: true },
   noa: { token: 'n'.repeat(32), Id: hex('a1'), Name: 'Noa', HasPassword: true },
@@ -24,8 +27,11 @@ const P = {
   dup: { token: 'u'.repeat(32), Id: hex('e5'), Name: 'Dup', HasPassword: true },
   adv: { token: 'v'.repeat(32), Id: hex('07'), Name: 'Adv', HasPassword: true },
   off: { token: 'x'.repeat(32), Id: hex('99'), Name: 'Off', HasPassword: true, disabled: true },
+  shared: { token: 's'.repeat(32), Id: hex('5a'), Name: 'Shared', HasPassword: true, selfEdit: false },
 } satisfies Record<string, JfUser>
 const JF_USERS: JfUser[] = Object.values(P)
+/** The Jellyfin stand-in answers as 12 does: HasPassword true for every account (UserDto.cs, v12.4). */
+let answerAs12 = false
 
 const ADMIN = 2
 const REQUEST = 32
@@ -41,6 +47,8 @@ function standInUsers(): StandInOptions['users'] {
     { id: 4, jellyfinUserId: P.dup.Id, displayName: 'Dup', email: 'dup1@example.test', permissions: REQUEST },
     { id: 5, jellyfinUserId: P.dup.Id.toUpperCase(), displayName: 'Dup2', email: 'dup2@example.test', permissions: REQUEST },
     { id: 6, jellyfinUserId: P.adv.Id, displayName: 'Adv', email: 'adv@example.test', permissions: REQUEST | REQUEST_ADVANCED },
+    // a shared account that got a Seerr user with Request before its switch went off: only our guard stands in the way
+    { id: 7, jellyfinUserId: P.shared.Id, displayName: 'Shared', email: 'shared@example.test', permissions: REQUEST },
   ]
 }
 
@@ -65,7 +73,12 @@ function setup(o: { envKey?: boolean; defaultPermissions?: number } = {}) {
       const token = /Token="([^"]+)"/.exec(new Headers(init?.headers).get('authorization') ?? '')?.[1]
       const me = JF_USERS.find((u) => u.token === token)
       if (!me) return new Response('', { status: 401 })
-      const dto = (u: JfUser) => ({ Id: u.Id, Name: u.Name, HasPassword: u.HasPassword, Policy: { IsAdministrator: u.admin === true, IsDisabled: u.disabled === true } })
+      const dto = (u: JfUser) => ({
+        Id: u.Id,
+        Name: u.Name,
+        HasPassword: answerAs12 ? true : u.HasPassword,
+        Policy: { IsAdministrator: u.admin === true, IsDisabled: u.disabled === true, EnableUserPreferenceAccess: u.selfEdit !== false },
+      })
       if (url.pathname === '/Users/Me') return Response.json(dto(me))
       const m = /^\/Users\/([0-9a-f]{32})$/.exec(url.pathname)
       if (m) {
@@ -109,7 +122,7 @@ function setup(o: { envKey?: boolean; defaultPermissions?: number } = {}) {
     return { status: res.status, headers: res.headers, json: json as Record<string, unknown> & unknown[], text }
   }
   const seerrCalls = (path: string) => seerr.state.calls.filter((c) => c.path === `/api/v1${path}`)
-  return { app, seerr, call, seerrCalls, dataDir, jfCalls }
+  return { app, seerr, call, seerrCalls, dataDir, jfCalls, env }
 }
 
 let s: ReturnType<typeof setup>
@@ -118,6 +131,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  answerAs12 = false
 })
 
 describe('acting for a viewer', () => {
@@ -150,6 +164,29 @@ describe('acting for a viewer', () => {
     expect(reqs[0].requestedBy).toEqual({ id: 1, displayName: 'Owner', avatar: expect.any(String) as string })
   })
 
+  it('asks Jellyfin fresh before refusing "no password": a password set a moment ago counts at once, a guest stays refused', async () => {
+    const guest: JfUser = { ...P.guest, token: 'k'.repeat(32) }
+    JF_USERS.push(guest)
+    try {
+      const ask = () => s.call(guest, 'GET', '/wh-api/seerr/auth/me')
+      expect((await ask()).json.code).toBe('no_password')
+      expect((await s.call(guest, 'GET', '/wh-api/seerr-access/mine')).json.code).toBe('not_eligible')
+      guest.HasPassword = true
+      expect((await ask()).json.code).not.toBe('no_password')
+      expect((await s.call(guest, 'GET', '/wh-api/seerr-access/mine')).json.code).not.toBe('not_eligible')
+    } finally {
+      JF_USERS.pop()
+    }
+  })
+
+  it('limits /mine per address before it asks Jellyfin', async () => {
+    const before = s.jfCalls.length
+    let last = 0
+    for (let i = 0; i < 125; i++) last = (await s.call(P.noa, 'GET', '/wh-api/seerr-access/mine', undefined, { 'x-forwarded-for': '10.9.9.9' })).status
+    expect(last).toBe(429)
+    expect(s.jfCalls.length - before).toBeLessThan(125)
+  })
+
   it('refuses a person with no Seerr account, a guest without a password, a disabled account and a person linked twice', async () => {
     expect((await s.call(P.dana, 'GET', '/wh-api/seerr/auth/me')).json.code).toBe('no_seerr_account')
     const g = await s.call(P.guest, 'GET', '/wh-api/seerr/auth/me')
@@ -178,6 +215,24 @@ describe('acting for a viewer', () => {
     expect(s.seerr.state.calls.length).toBe(before)
   })
 
+  it('searches with spaces, a "+", Hebrew and an apostrophe: Seerr gets each percent-encoded (its validator refuses a bare "+") and finds the title', async () => {
+    // what the code before the fix sent: Seerr (and the stand-in) refuse it
+    const old = await s.seerr.app.request('/api/v1/search?query=harbor+of+glass', { headers: { 'x-api-key': KEY } })
+    expect([old.status, ((await old.json()) as { message: string }).message]).toEqual([400, "Parameter 'query' must be url encoded. Its value may not contain reserved characters."])
+    const he = encodeURIComponent
+    for (const [query, sent] of [
+      ['harbor of glass', 'harbor%20of%20glass'],
+      ['C+ +', 'C%2B%20%2B'],
+      ['אסקימו לימון', `${he('אסקימו')}%20${he('לימון')}`],
+      ["Hunter's (Treasure)!", 'Hunter%27s%20%28Treasure%29%21'],
+    ]) {
+      const r = await s.call(P.noa, 'GET', `/wh-api/seerr/search?query=${encodeURIComponent(query)}`)
+      expect(r.status, query).toBe(200)
+      expect(s.seerrCalls('/search').at(-1)?.query).toBe(`?query=${sent}`)
+      expect(r.json.results).toEqual([expect.objectContaining({ id: STAND_IN_FOUND_FILM, title: query })])
+    }
+  })
+
   it('checks each route’s query: unknown keys left out, bad or oversized values refused', async () => {
     await s.call(P.noa, 'GET', '/wh-api/seerr/search?query=dune&page=2&evil=1')
     expect(s.seerrCalls('/search').at(-1)?.query).toBe('?query=dune&page=2')
@@ -202,7 +257,7 @@ describe('acting for a viewer', () => {
     expect((await s.call(P.noa, 'POST', '/wh-api/seerr/request', { mediaType: 'book', mediaId: 1 })).status).toBe(400)
   })
 
-  it('lets a viewer delete or edit only their own request (Seerr itself lets anyone delete a waiting one)', async () => {
+  it('lets a viewer delete only their own request (Seerr itself lets anyone delete a waiting one)', async () => {
     expect((await s.call(P.noa, 'DELETE', '/wh-api/seerr/request/10')).status).toBe(403)
     // allowed to see everyone's requests is not allowed to delete them: our own check, not Seerr's
     s.seerr.state.users.find((u) => u.id === 2)!.permissions = REQUEST | REQUEST_VIEW
@@ -210,13 +265,13 @@ describe('acting for a viewer', () => {
     expect([del.status, del.json.code]).toEqual([403, 'not_own'])
     expect(s.seerr.state.calls.some((c) => c.method === 'DELETE')).toBe(false)
     expect((await s.call(P.noa, 'DELETE', '/wh-api/seerr/request/11')).status).toBe(204)
-    // the edit's kind comes from the stored request: "tv" on a film is not believed
-    s.seerr.state.requests.push({ id: 20, type: 'movie', status: 1, requestedById: 2, tmdbId: 5 })
-    await s.call(P.noa, 'PUT', '/wh-api/seerr/request/20', { mediaType: 'tv', rootFolder: '/x', seasons: [1] })
-    const put = s.seerr.state.calls.filter((c) => c.method === 'PUT').at(-1)
-    expect(put?.body).toEqual({ mediaType: 'movie', seasons: [1] })
-    // no longer waiting: the owner of it may not edit
-    expect((await s.call(P.adv, 'PUT', '/wh-api/seerr/request/13', { seasons: [1] })).json.code).toBe('not_own')
+  })
+
+  it('has no edit: PUT on a request is not available here and asks Seerr nothing (one request flow, 2026-12-11)', async () => {
+    const before = s.seerr.state.calls.length
+    const put = await s.call(P.noa, 'PUT', '/wh-api/seerr/request/11', { mediaType: 'movie', seasons: [1] })
+    expect([put.status, put.json.code]).toEqual([404, 'not_found'])
+    expect(s.seerr.state.calls.length).toBe(before)
   })
 
   it('refuses writes from other sites and without JSON', async () => {
@@ -267,7 +322,7 @@ describe('the connection check', () => {
   it('reports CSRF protection, keeps reads and stops writes', async () => {
     s.seerr.state.csrfProtection = true
     const conn = await s.call(P.owner, 'GET', '/wh-api/seerr-access/admin/connection?check=1')
-    expect(conn.json).toMatchObject({ state: 'csrf_on', configured: true, source: 'env', seerrVersion: '3.1.0', keyUser: 'Owner', address: SEERR, seerrUsers: 6, duplicateLinks: 1 })
+    expect(conn.json).toMatchObject({ state: 'csrf_on', configured: true, source: 'env', seerrVersion: '3.1.0', keyUser: 'Owner', address: SEERR, seerrUsers: 7, duplicateLinks: 1 })
     expect((await s.call(P.noa, 'GET', '/wh-api/seerr/movie/603')).status).toBe(200)
     expect((await s.call(P.noa, 'POST', '/wh-api/seerr/request', { mediaType: 'movie', mediaId: 1 })).json.code).toBe('csrf_on')
   })
@@ -294,6 +349,24 @@ describe('the connection check', () => {
   it('lets only real administrators in (IsAdministrator true), not the viewer check', async () => {
     expect((await s.call(P.noa, 'GET', '/wh-api/seerr-access/admin/connection')).status).toBe(403)
     expect((await s.call(P.noa, 'GET', '/wh-api/seerr-access/admin/asks')).status).toBe(403)
+  })
+
+  it('keeps the person switch behind the same check: no token and a non-administrator are refused (security review 16, P1)', async () => {
+    const noaPerms = () => s.seerr.state.users.find((u) => u.id === 2)?.permissions
+    const before = noaPerms()
+    for (const who of [null, P.noa]) {
+      expect((await s.call(who, 'GET', `/wh-api/seerr-access/admin/person/${P.noa.Id}`)).status).toBeGreaterThanOrEqual(401)
+      const r = await s.call(who, 'POST', `/wh-api/seerr-access/admin/person/${P.noa.Id}/revoke`, {})
+      expect([401, 403]).toContain(r.status)
+    }
+    expect((await s.call(P.noa, 'POST', `/wh-api/seerr-access/admin/person/${P.noa.Id}/revoke`, {})).status).toBe(403)
+    expect(noaPerms()).toBe(before)
+    // the owner: read, then revoke only the request bits
+    const read = await s.call(P.owner, 'GET', `/wh-api/seerr-access/admin/person/${P.noa.Id}`)
+    expect(read.json).toMatchObject({ state: 'can_request', seerrUserId: 2 })
+    const off = await s.call(P.owner, 'POST', `/wh-api/seerr-access/admin/person/${P.noa.Id}/revoke`, {})
+    expect(off.json).toMatchObject({ state: 'cannot_request' })
+    expect(noaPerms()).toBe(0)
   })
 })
 
@@ -357,5 +430,179 @@ describe('asking for access', () => {
     const rows = (await s.call(P.owner, 'GET', '/wh-api/seerr-access/admin/asks?state=approved')).json as unknown as Array<Record<string, unknown>>
     expect(rows).toEqual([expect.objectContaining({ jellyfinUserId: P.dana.Id, name: 'Dana', reason: 'granted', state: 'approved', granted: expect.objectContaining({ imported: true }) as unknown })])
     expect(s.seerr.state.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/settings/permissions'))).toEqual([])
+  })
+})
+
+describe('shared accounts (security review 14, J1): no password, or "Can change their own name and password" off', () => {
+  it('reads Jellyfin 10.11 answers, where HasPassword is real', () => {
+    expect(isSharedAccount({ HasPassword: true, Policy: { EnableUserPreferenceAccess: true } })).toBe(false)
+    expect(isSharedAccount({ HasPassword: false, Policy: { EnableUserPreferenceAccess: true } })).toBe(true)
+    expect(isSharedAccount({ HasPassword: true, Policy: { EnableUserPreferenceAccess: false } })).toBe(true)
+    expect(isSharedAccount({ HasPassword: false, Policy: { EnableUserPreferenceAccess: false } })).toBe(true)
+  })
+
+  it('reads Jellyfin 12 answers, where HasPassword is always true: the switch alone decides', () => {
+    // a password-less account on 12 looks like any other until the administrator turns the switch off
+    expect(isSharedAccount({ HasPassword: true, Policy: { EnableUserPreferenceAccess: true } })).toBe(false)
+    expect(isSharedAccount({ HasPassword: true, Policy: { EnableUserPreferenceAccess: false } })).toBe(true)
+  })
+
+  it('counts anything missing or odd as shared', () => {
+    for (const u of [null, undefined, {}, { HasPassword: true }, { HasPassword: true, Policy: null }, { HasPassword: true, Policy: {} }, { HasPassword: 'true', Policy: { EnableUserPreferenceAccess: true } }, { HasPassword: true, Policy: { EnableUserPreferenceAccess: 1 } }]) {
+      expect(isSharedAccount(u as Parameters<typeof isSharedAccount>[0])).toBe(true)
+    }
+  })
+
+  for (const as12 of [false, true]) {
+    it(`${as12 ? 'Jellyfin 12' : 'Jellyfin 10.11'}: a shared account with a password and a Seerr user never acts, never asks and is never granted`, async () => {
+      answerAs12 = as12
+      const before = s.seerr.state.calls.length
+      for (const [m, p] of [
+        ['GET', '/wh-api/seerr/auth/me'],
+        ['GET', '/wh-api/seerr/search?query=matrix'],
+        ['POST', '/wh-api/seerr/request'],
+      ] as const) {
+        const r = await s.call(P.shared, m, p, m === 'POST' ? { mediaType: 'movie', mediaId: 603 } : undefined)
+        expect([r.status, r.json.code]).toEqual([403, 'no_password'])
+      }
+      for (const m of ['GET', 'DELETE'] as const) expect((await s.call(P.shared, m, '/wh-api/seerr-access/mine')).json.code).toBe('not_eligible')
+      expect((await s.call(P.shared, 'POST', '/wh-api/seerr-access/ask', {})).json.code).toBe('not_eligible')
+      expect((await s.call(P.owner, 'POST', '/wh-api/seerr-access/admin/grant', { jellyfinUserId: P.shared.Id })).json.code).toBe('not_eligible')
+      // Seerr is never asked anything as or about the shared account
+      expect(s.seerr.state.calls.slice(before).filter((c) => c.apiUser === '7' || JSON.stringify(c.body ?? null).includes(P.shared.Id))).toEqual([])
+      expect((await s.call(P.owner, 'GET', '/wh-api/seerr-access/admin/count')).json).toEqual({ waiting: 0 })
+    })
+  }
+
+  it('Jellyfin 10.11: a password-less account is refused even with the switch on', async () => {
+    expect(P.guest).not.toHaveProperty('selfEdit')
+    expect((await s.call(P.guest, 'GET', '/wh-api/seerr/auth/me')).json.code).toBe('no_password')
+    expect((await s.call(P.guest, 'POST', '/wh-api/seerr-access/ask', {})).json.code).toBe('not_eligible')
+    expect((await s.call(P.owner, 'POST', '/wh-api/seerr-access/admin/grant', { jellyfinUserId: P.guest.Id })).json.code).toBe('not_eligible')
+  })
+
+  it('Jellyfin 12: a password-less account with the switch on is no longer told apart (the owner switches it off)', async () => {
+    answerAs12 = true
+    // the guard lets it through; what stops it here is that it has no Seerr user
+    expect((await s.call(P.guest, 'GET', '/wh-api/seerr/auth/me')).json.code).toBe('no_seerr_account')
+    const guest: JfUser = P.guest
+    guest.selfEdit = false
+    try {
+      // writes, asks and grants ask Jellyfin fresh (a read may go on the answer cached a minute ago, as before)
+      expect((await s.call(P.guest, 'POST', '/wh-api/seerr/request', { mediaType: 'movie', mediaId: 603 })).json.code).toBe('no_password')
+      expect((await s.call(P.guest, 'POST', '/wh-api/seerr-access/ask', {})).json.code).toBe('not_eligible')
+      expect((await s.call(P.owner, 'POST', '/wh-api/seerr-access/admin/grant', { jellyfinUserId: P.guest.Id })).json.code).toBe('not_eligible')
+    } finally {
+      delete guest.selfEdit
+    }
+  })
+
+  it('asks Jellyfin fresh before refusing: the switch turned on a moment ago counts at once, turned off counts for every write', async () => {
+    const shared: JfUser = { ...P.shared, token: 'q'.repeat(32) }
+    JF_USERS.push(shared)
+    try {
+      // cached as shared, then the administrator turns the switch on: the next read is not refused
+      expect((await s.call(shared, 'GET', '/wh-api/seerr/auth/me')).json.code).toBe('no_password')
+      shared.selfEdit = true
+      const ok = await s.call(shared, 'GET', '/wh-api/seerr/auth/me')
+      expect([ok.status, ok.json.id]).toEqual([200, 7])
+      // now cached as personal; the switch goes off: a write asks Jellyfin fresh and is refused at once
+      shared.selfEdit = false
+      const w = await s.call(shared, 'POST', '/wh-api/seerr/request', { mediaType: 'movie', mediaId: 603 })
+      expect([w.status, w.json.code]).toEqual([403, 'no_password'])
+      expect((await s.call(shared, 'POST', '/wh-api/seerr-access/ask', {})).json.code).toBe('not_eligible')
+    } finally {
+      JF_USERS.pop()
+    }
+  })
+})
+
+describe('accounts left without a password, on our own list (Jellyfin 12 no longer says which)', () => {
+  it('puts the person on the list at their own word, and refuses them everywhere until an administrator takes them off', async () => {
+    answerAs12 = true
+    expect((await s.call(P.guest, 'GET', '/wh-api/seerr/auth/me')).json.code).toBe('no_seerr_account')
+    expect((await s.call(P.guest, 'POST', '/wh-api/seerr-access/no-password', {})).status).toBe(204)
+    expect((await s.call(P.guest, 'GET', '/wh-api/seerr/auth/me')).json.code).toBe('no_password')
+    expect((await s.call(P.guest, 'POST', '/wh-api/seerr-access/ask', {})).json.code).toBe('not_eligible')
+    expect((await s.call(P.owner, 'POST', '/wh-api/seerr-access/admin/grant', { jellyfinUserId: P.guest.Id })).json.code).toBe('not_eligible')
+    expect(s.seerrCalls('/user/import-from-jellyfin')).toEqual([])
+    const list = (await s.call(P.owner, 'GET', '/wh-api/seerr-access/admin/no-password')).json
+    expect(list).toEqual([expect.objectContaining({ jellyfinUserId: P.guest.Id, name: 'Guest' })])
+    // only an administrator takes someone off
+    expect((await s.call(P.guest, 'DELETE', `/wh-api/seerr-access/admin/no-password/${P.guest.Id}`)).status).toBe(403)
+    expect((await s.call(P.owner, 'DELETE', `/wh-api/seerr-access/admin/no-password/${P.guest.Id}`)).status).toBe(204)
+    expect((await s.call(P.guest, 'GET', '/wh-api/seerr/auth/me')).json.code).toBe('no_seerr_account')
+  })
+
+  it('stops someone whose Requests tick came before they chose no password', async () => {
+    answerAs12 = true
+    expect((await s.call(P.owner, 'POST', '/wh-api/seerr-access/admin/grant', { jellyfinUserId: P.dana.Id })).status).toBe(200)
+    expect((await s.call(P.dana, 'GET', '/wh-api/seerr/auth/me')).status).toBe(200)
+    await s.call(P.dana, 'POST', '/wh-api/seerr-access/no-password', {})
+    const before = s.seerr.state.calls.length
+    const r = await s.call(P.dana, 'POST', '/wh-api/seerr/request', { mediaType: 'movie', mediaId: 603 })
+    expect([r.status, r.json.code]).toEqual([403, 'no_password'])
+    expect(s.seerr.state.calls.length).toBe(before)
+  })
+
+  it('keeps the list across a restart, and refuses a mark from someone Jellyfin does not know', async () => {
+    await s.call(P.tom, 'POST', '/wh-api/seerr-access/no-password', {})
+    expect(JSON.parse(readFileSync(join(s.dataDir, 'no-password.json'), 'utf8')).data.marks).toEqual([expect.objectContaining({ jellyfinUserId: P.tom.Id })])
+    expect((await s.call({ ...P.tom, token: 'w'.repeat(32) }, 'POST', '/wh-api/seerr-access/no-password', {})).status).toBe(401)
+  })
+
+  it('leaves only pictures on the old Seerr proxy, so nobody signs in to Seerr itself past these checks', async () => {
+    const before = s.seerr.state.calls.length
+    const login = await s.app.request('/seerr-proxy/api/v1/auth/jellyfin', { method: 'POST', headers: { host: HOST, 'content-type': 'application/json' }, body: JSON.stringify({ username: 'Guest', password: '' }) })
+    // pictures are GET and HEAD only: a POST is refused before its path is even looked at
+    expect(login.status).toBe(405)
+    expect((await s.app.request('/seerr-proxy/api/v1/auth/me', { headers: { host: HOST } })).status).toBe(404)
+    expect(s.seerr.state.calls.length).toBe(before)
+  })
+})
+
+describe("the sign-up Requests tick, given at the end of sign-up with the person's own read (security review 17, S1)", () => {
+  /** Request content on its own data folder (so the app's store is not shared), with the stand-ins of setup(). */
+  function tickMode(noPassword: (id: string) => boolean = () => false) {
+    const cfg = loadConfig({ ...s.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'ww-tick-')) })
+    const mode = createSeerrServerMode(cfg, { noPassword })!
+    // nothing written yet: no file, no rows
+    const asks = () => (existsSync(join(cfg.dataDir!, 'seerr-access.json')) ? (JSON.parse(readFileSync(join(cfg.dataDir!, 'seerr-access.json'), 'utf8')) as { data: { asks: Array<Record<string, unknown>> } }).data.asks : [])
+    return { mode, asks }
+  }
+  const tick = { jellyfinUserId: P.dana.Id, name: 'Dana', by: P.owner.Id }
+  const own = (who: JfUser) => `MediaBrowser Client="Wholphin Web", Token="${who.token}"`
+
+  it("imports the person as their own read allows, and records it as given by the administrator who ticked", async () => {
+    const t = tickMode()
+    expect(await t.mode.afterSignupDone(tick, own(P.dana))).toBe('granted')
+    expect(s.seerrCalls('/user/import-from-jellyfin').map((c) => [c.body, c.apiUser])).toEqual([[{ jellyfinUserIds: [P.dana.Id] }, '1']])
+    expect(t.asks()).toEqual([expect.objectContaining({ jellyfinUserId: P.dana.Id, reason: 'granted', state: 'approved', decidedBy: P.owner.Id })])
+  })
+
+  it("never uses someone else's sign-in, or none: the tick waits for an administrator instead, once", async () => {
+    const t = tickMode()
+    expect(await t.mode.afterSignupDone(tick, own(P.noa))).toBe('queued')
+    expect(await t.mode.afterSignupDone(tick, undefined)).toBe('queued')
+    expect(s.seerrCalls('/user/import-from-jellyfin')).toEqual([])
+    expect(t.asks()).toEqual([expect.objectContaining({ jellyfinUserId: P.dana.Id, reason: 'granted', state: 'waiting', decidedBy: null })])
+  })
+
+  it('gives nothing to someone left without a password, or to a shared account, and queues nothing for them', async () => {
+    const listed = tickMode((id) => id === P.dana.Id)
+    const before = s.seerr.state.calls.length
+    expect(await listed.mode.afterSignupDone(tick, own(P.dana))).toBe('skipped')
+    expect(s.seerr.state.calls.length).toBe(before)
+    const shared = tickMode()
+    expect(await shared.mode.afterSignupDone({ ...tick, jellyfinUserId: P.shared.Id }, own(P.shared))).toBe('not_eligible')
+    expect(s.seerrCalls('/user/import-from-jellyfin')).toEqual([])
+    expect(listed.asks()).toEqual([])
+  })
+
+  it('waits for an administrator when Seerr cannot be trusted or reached right now', async () => {
+    s.seerr.state.ignoreApiUser = true
+    const t = tickMode()
+    expect(await t.mode.afterSignupDone(tick, own(P.dana))).toBe('queued')
+    expect(s.seerrCalls('/user/import-from-jellyfin')).toEqual([])
   })
 })

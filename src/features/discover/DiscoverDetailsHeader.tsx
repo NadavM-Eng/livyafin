@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DiscoverRating } from '../../api/seerr'
+import { isolate } from '../../lib/bidi'
 import { usePrefs } from '../../stores/preferences'
 import { Dialog, OverviewText, QuickDetails, TitleOrLogo } from '../../ui'
 import styles from './DiscoverDetails.module.css'
-import { isolate } from './seerrText'
 
 export type DiscoverDetailsHeaderProps = {
   title: string | null

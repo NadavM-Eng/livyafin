@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '../../app/toast'
 import { setUserProtection, useSessionStore } from '../../stores/session'
-import { ChoicePreference } from './ChoicePreference'
-import { ClickPreference } from './ClickPreference'
-import { SetPinFlow } from './SetPinFlow'
+import { ChoicePreference } from '../../ui/prefs/ChoicePreference'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
+import { SetPinFlow } from '../common/pin/SetPinFlow'
 
 const OPTIONS = ['none', 'require_pin_code', 'require_login'] as const
 
@@ -57,7 +57,7 @@ export function ProfileProtectionPreference({ id, title, showChangePin }: { id: 
             apply(null, false)
             setFlow(null)
           }}
-          onClose={() => setFlow(null)}
+          onDismiss={() => setFlow(null)}
         />
       )}
     </>

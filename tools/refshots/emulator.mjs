@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Android TV emulator management for reference screenshots.
-// Usage: node tools/refshots/emulator.mjs <create|start|stop|install|status> [--window] [--wipe]
+// Usage: node tools/refshots/emulator.mjs <create|start|stop|install|status> [--download-image] [--wipe]
+// Always headless and silent (-no-window -no-audio): the development machine is in use.
 import {
-  ADB, AVD_HOME, AVD_NAME, EMULATOR, EMU_PORT, IMAGE, OUT, PKG, SDK, SERIAL,
-  adb, adbShell, env, fs, path, run, sdkCmdlineTool, sleep, spawn,
+  AVD_HOME, AVD_NAME, EMULATOR, IMAGE, OUT, PKG, SDK,
+  adb, booted, env, fs, path, run, running, sdkCmdlineTool, sh, spawn, startEmulator, stopEmulator,
 } from './common.mjs';
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -17,7 +18,7 @@ function apkPath() {
 }
 
 function accelCheck() {
-  const r = run(EMULATOR(), ['-accel-check']);
+  const r = run(EMULATOR, ['-accel-check']);
   return { ok: /usable|available/i.test(r.stdout + r.stderr) && r.status === 0, text: (r.stdout + r.stderr).trim() };
 }
 
@@ -27,6 +28,11 @@ async function create() {
   if (!acc.ok) { console.error('Hardware acceleration unavailable; refusing to continue (enable Windows Hypervisor Platform).'); process.exit(2); }
   fs.mkdirSync(AVD_HOME, { recursive: true });
   if (!fs.existsSync(path.join(SDK, ...IMAGE.split(';')))) {
+    // a download needs the owner's yes first, so it never starts without the flag
+    if (!flags.has('--download-image')) {
+      console.error(`System image ${IMAGE} is not installed. Installing it downloads about 1.5 GB (about 8.5 GB on disk). Ask the owner first, then run: node tools/refshots/emulator.mjs create --download-image`);
+      process.exit(2);
+    }
     log('installing', IMAGE, '(~1.5 GB download, ~8.5 GB on disk)');
     const sdkm = sdkCmdlineTool('sdkmanager');
     await new Promise((res) => {
@@ -57,50 +63,29 @@ async function create() {
   log('AVD ready at', path.join(AVD_HOME, AVD_NAME + '.avd'));
 }
 
-function running() {
-  const r = run(ADB(), ['devices']);
-  return new RegExp(SERIAL + '\\s+device').test(r.stdout || '');
-}
-function booted() {
-  const r = run(ADB(), ['-s', SERIAL, 'shell', 'getprop', 'sys.boot_completed']);
-  return (r.stdout || '').trim() === '1';
-}
-
 async function start() {
-  if (running() && booted()) { log('already running'); return; }
-  const args = ['-avd', AVD_NAME, '-port', String(EMU_PORT), '-no-audio', '-no-boot-anim', '-no-snapshot', '-gpu', 'swiftshader_indirect', '-memory', '2048'];
-  if (!flags.has('--window')) args.push('-no-window');
-  if (flags.has('--wipe')) args.push('-wipe-data');
-  fs.mkdirSync(OUT, { recursive: true });
-  const logFd = fs.openSync(path.join(OUT, 'emulator.log'), 'a');
-  const child = spawn(EMULATOR(), args, { detached: true, stdio: ['ignore', logFd, logFd], env: env(), windowsHide: true });
-  child.unref();
-  log('launched pid', child.pid, '- waiting for boot (first boot can take several minutes)');
-  const t0 = Date.now();
-  while (Date.now() - t0 < 15 * 60 * 1000) {
-    await sleep(5000);
-    if (running() && booted()) break;
-  }
-  if (!booted()) { console.error('boot timeout; see', path.join(OUT, 'emulator.log')); process.exit(1); }
-  await sleep(3000);
+  if (booted()) { log('already running'); return; }
+  // a first boot can take several minutes
+  const seconds = await startEmulator({
+    avd: AVD_NAME,
+    logFile: path.join(OUT, 'emulator.log'),
+    args: flags.has('--wipe') ? ['-wipe-data'] : [],
+    bootMinutes: 15,
+    log,
+  });
   // disable animations (stable screenshots) and keep the screen on
-  for (const k of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) adbShell(`settings put global ${k} 0`);
-  adbShell('settings put system screen_off_timeout 2147483647');
-  adbShell('svc power stayon true');
-  log('booted in', Math.round((Date.now() - t0) / 1000), 's;', adbShell('wm size').trim().replace(/\n/g, ' '), adbShell('wm density').trim().replace(/\n/g, ' '));
+  for (const k of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) sh(`settings put global ${k} 0`);
+  sh('settings put system screen_off_timeout 2147483647');
+  sh('svc power stayon true');
+  log('booted in', seconds, 's;', sh('wm size').replace(/\n/g, ' '), sh('wm density').replace(/\n/g, ' '));
 }
 
-function stop() {
-  if (running()) { run(ADB(), ['-s', SERIAL, 'emu', 'kill']); log('kill sent'); }
-  else log('not running');
-}
+const stop = () => stopEmulator({ avdDir: path.join(AVD_HOME, AVD_NAME + '.avd'), log });
 
 function install() {
   const apk = apkPath();
   if (!apk) { console.error('No APK in refshots/out/apk. Run: gh release download -R damontecres/Wholphin --pattern "Wholphin-x86_64.apk" -D refshots/out/apk'); process.exit(1); }
-  const r = adb(['install', '-r', '-g', apk]);
-  log((r.stdout + r.stderr).trim());
-  if (r.status !== 0) process.exit(1);
+  log(adb(['install', '-r', '-g', apk], { timeout: 5 * 60_000 }).trim());
 }
 
 function status() {
@@ -108,16 +93,16 @@ function status() {
   const out = {
     accel: acc.ok, avdHome: AVD_HOME, avdExists: fs.existsSync(path.join(AVD_HOME, AVD_NAME + '.avd')),
     imageInstalled: fs.existsSync(path.join(SDK, ...IMAGE.split(';'))), apk: apkPath() || null,
-    running: running(), booted: running() && booted(),
+    running: running(), booted: booted(),
   };
   if (out.booted) {
-    out.size = adbShell('wm size').trim(); out.density = adbShell('wm density').trim();
-    out.wholphinInstalled = /package:/.test(adbShell(`pm list packages ${PKG}`));
-    out.version = (adbShell(`dumpsys package ${PKG} | grep versionName`).match(/versionName=(\S+)/) || [])[1] || null;
+    out.size = sh('wm size'); out.density = sh('wm density');
+    out.wholphinInstalled = /package:/.test(sh(`pm list packages ${PKG}`));
+    out.version = (sh(`dumpsys package ${PKG} | grep versionName`, { allowFail: true }).match(/versionName=(\S+)/) || [])[1] || null;
   }
   console.log(JSON.stringify(out, null, 2));
 }
 
 const table = { create, start, stop, install, status };
-if (!table[cmd]) { console.error('usage: emulator.mjs <create|start|stop|install|status> [--window] [--wipe]'); process.exit(1); }
+if (!table[cmd]) { console.error('usage: emulator.mjs <create|start|stop|install|status> [--download-image] [--wipe]'); process.exit(1); }
 await table[cmd]();

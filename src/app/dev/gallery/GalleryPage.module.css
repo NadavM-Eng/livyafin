@@ -1,0 +1,81 @@
+/* The dev gallery page: a heading with the contents, then one section per kind of component. */
+.page {
+  min-height: 100vh;
+  padding: 24px clamp(12px, 3vw, 48px) 96px;
+  background: var(--c-background);
+  color: var(--c-on-background);
+  /* a component wider than a phone is cut at the edge (and seen to be), not made into a sideways-scrolling page */
+  overflow-x: clip;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-end: 16px;
+}
+
+.title {
+  composes: t-headlineSmall from global;
+  margin: 0;
+}
+
+.lead {
+  composes: t-bodyMedium from global;
+  margin: 0;
+  color: var(--c-on-surface-variant);
+}
+
+.contents {
+  composes: t-labelLarge from global;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.contents a {
+  color: var(--c-primary);
+}
+
+.section {
+  padding-block-start: 24px;
+}
+
+.sectionTitle {
+  composes: t-titleLarge from global;
+  margin: 0;
+  padding-block-end: 8px;
+  border-block-end: 2px solid var(--c-primary);
+}
+
+/* the gallery's own buttons (Open, a notice of each kind): plain, so they are not mistaken for a kit's */
+.opener {
+  composes: t-labelMedium from global;
+  padding: 6px 12px;
+  border: 1PX dashed var(--c-on-surface-variant);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--c-on-surface);
+  cursor: pointer;
+}
+
+.dialogTitle {
+  composes: t-titleLarge from global;
+  margin: 0 0 8px;
+}
+
+.dialogButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-block-start: 16px;
+}
+
+/* one icon column, the same width in every set */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+}

@@ -1,7 +1,7 @@
 // Tests of the editor's draft: reading a title, writing it back, empty fields, dates and which fields a kind of title shows.
-import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
+import type { BaseItemDto, MetadataField } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
-import { cleanList, dateOnly, dayToIso, draftOf, isDirty, itemOfDraft, showsField } from './metadataModel'
+import { cleanList, dateOnly, dayToIso, draftOf, isDirty, itemOfDraft, lockedFieldsAfter, showsField } from './metadataModel'
 
 const movie: BaseItemDto = {
   Id: 'm1',
@@ -30,14 +30,33 @@ describe('dates', () => {
 })
 
 describe('draft round trip', () => {
-  it('writes back what it read and leaves the other fields alone', () => {
+  it('sends back, unchanged, the fields the server overwrites but the editor does not show', () => {
+    const episode: BaseItemDto = { Type: 'Episode', Name: 'E', AirsBeforeSeasonNumber: 2, OriginalLanguage: 'ja', AspectRatio: '16:9', ProductionLocations: ['JP'] }
+    const out = itemOfDraft(episode, draftOf(episode))
+    expect(out).toMatchObject({ AirsBeforeSeasonNumber: 2, OriginalLanguage: 'ja', AspectRatio: '16:9', ProductionLocations: ['JP'] })
+    expect('AirsAfterSeasonNumber' in out).toBe(false)
+  })
+  it('sends nothing the server does not read (Jellyfin 12.4 refuses a whole title with trickplay)', () => {
+    const withTrickplay = { ...movie, Trickplay: { src: { 320: { Width: 320 } } }, MediaSources: [{ Id: 'src' }] } as BaseItemDto
+    const out = itemOfDraft(withTrickplay, draftOf(withTrickplay))
+    expect(Object.keys(out)).not.toContain('Trickplay')
+    expect(Object.keys(out)).not.toContain('MediaSources')
+    expect(Object.keys(out)).not.toContain('Path')
+    expect(Object.keys(out)).not.toContain('Id')
+  })
+  it('keeps the time of an unchanged day and saves a changed day at midnight UTC', () => {
+    const added: BaseItemDto = { Type: 'Series', Name: 'S', DateCreated: '2024-03-05T17:42:10.1234567Z' }
+    expect(itemOfDraft(added, draftOf(added)).DateCreated).toBe('2024-03-05T17:42:10.1234567Z')
+    const d = { ...draftOf(added), dateCreated: '2024-03-06' }
+    expect(itemOfDraft(added, d).DateCreated).toBe('2024-03-06T00:00:00.000Z')
+  })
+  it('writes back what it read', () => {
     const out = itemOfDraft(movie, draftOf(movie))
-    expect(out.Path).toBe('/x/y.mkv')
     expect(out.Name).toBe('Test Film')
     expect(out.Genres).toEqual(['Drama'])
     expect(out.Studios).toEqual([{ Name: 'Studio A' }])
     expect(out.People).toEqual([{ Name: 'Ann', Type: 'Actor', Role: 'Lead' }])
-    expect(out.PremiereDate).toBe('2020-05-17T00:00:00.000Z')
+    expect(out.PremiereDate).toBe('2020-05-17T00:00:00.0000000Z')
     expect(out.ProviderIds).toEqual({ Imdb: 'tt1', Tmdb: '5' })
     expect(out.CommunityRating).toBe(7.5)
     expect(isDirty(movie, draftOf(movie))).toBe(false)
@@ -75,4 +94,11 @@ describe('fields per kind', () => {
   it('lists are trimmed and unique', () => {
     expect(cleanList([' a ', 'A', '', 'b'])).toEqual(['a', 'b'])
   })
+})
+
+it('keeps a locked field the editor does not list when a tick changes', () => {
+  // a field a newer server adds has no box here: ticking Genres must not unlock it
+  const newer = 'Tagline' as MetadataField
+  expect(lockedFieldsAfter([newer, 'Name'], ['Name', 'Genres'])).toEqual([newer, 'Name', 'Genres'])
+  expect(lockedFieldsAfter([newer, 'Name'], [])).toEqual([newer])
 })

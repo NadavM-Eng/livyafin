@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { letterAtY, letterByShare, letterRects } from './letterAt'
+import { letterAtRects, letterByShare, letterRects } from './letterAt'
 
 /** A picker box whose letters stand 15px apart from y = 100 (14px buttons, 1px gaps). */
 function box(letters: string) {
@@ -14,24 +15,24 @@ function box(letters: string) {
   return el
 }
 
-describe('letterAtY (sliding a finger along the letter column)', () => {
+describe('letterAtRects (sliding a finger along the letter column)', () => {
   it('is the letter under the finger', () => {
     const b = box('#ABC')
-    expect(letterAtY(b, 100)).toBe('#')
-    expect(letterAtY(b, 120)).toBe('A')
-    expect(letterAtY(b, 149)).toBe('C')
+    expect(letterAtRects(letterRects(b), 100)).toBe('#')
+    expect(letterAtRects(letterRects(b), 120)).toBe('A')
+    expect(letterAtRects(letterRects(b), 149)).toBe('C')
   })
 
   it('takes the nearest letter in a gap and beyond either end', () => {
     const b = box('#ABC')
-    expect(letterAtY(b, 114.4)).toBe('#')
-    expect(letterAtY(b, 114.6)).toBe('A')
-    expect(letterAtY(b, 20)).toBe('#')
-    expect(letterAtY(b, 900)).toBe('C')
+    expect(letterAtRects(letterRects(b), 114.4)).toBe('#')
+    expect(letterAtRects(letterRects(b), 114.6)).toBe('A')
+    expect(letterAtRects(letterRects(b), 20)).toBe('#')
+    expect(letterAtRects(letterRects(b), 900)).toBe('C')
   })
 
   it('is null for an empty column', () => {
-    expect(letterAtY(document.createElement('div'), 10)).toBeNull()
+    expect(letterAtRects(letterRects(document.createElement('div')), 10)).toBeNull()
   })
 })
 

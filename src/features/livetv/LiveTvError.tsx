@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { ErrorMessage, TextButton } from '../../ui'
-import { sendAppLogs } from '../settings/sendAppLogs'
+import { sendAppLogs } from '../common/sendAppLogs'
 
 type Props = { message?: string | null; error?: unknown; className?: string }
 

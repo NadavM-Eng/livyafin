@@ -1,40 +1,52 @@
-/* Pager (components sheet K-Tables): "Rows per page" and its drop-down at the start, the count in the middle, quiet Previous (with a chevron) and Next at the end. */
+/* Pager (components sheet K-Tables, design D): rows per page at the start, the count in the middle, quiet Previous and Next at the end; on a phone the count goes on its own line above. */
 .pager {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
+  composes: w-secondary from global;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1PX solid var(--web-grid);
+  color: var(--c-on-surface-variant);
 }
 
 .size {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: inline-flex;
   align-items: center;
+  gap: 12px;
+  color: var(--c-on-surface);
+  white-space: nowrap;
+}
+
+.size > button {
+  min-inline-size: 80px;
+}
+
+.text {
+  text-align: center;
 }
 
 .buttons {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  justify-content: flex-end;
+  margin-inline-end: -14px;
 }
 
-.muted {
-  composes: secondary from './AdminType.module.css';
-  color: var(--c-on-surface-variant);
-}
+@container (max-width: 40rem) {
+  .pager {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
 
-.back {
-  inline-size: 18px;
-  block-size: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
+  .text {
+    flex: 1 0 100%;
+    order: -1;
+    text-align: start;
+  }
 
-:global([dir='rtl']) .back {
-  transform: scaleX(-1);
+  .buttons {
+    margin-inline-start: auto;
+  }
 }

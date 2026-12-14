@@ -1,6 +1,7 @@
 // Subtitle style (upstream SubtitlePreferences, W/ui/preferences/subtitle/SubtitleSettings.kt) as CSS for DOM-rendered
 // cues. Used by the settings preview and meant for the player's text-cue renderer: `subtitleStyleFor(prefs, isHdrVideo)`.
 import type { CSSProperties } from 'react'
+import { rgba } from '../../lib/color'
 import { dpCss } from '../../theme/scale'
 import {
   PREFERENCE_DEFAULTS,
@@ -49,14 +50,6 @@ export function subtitleStyleFor(p: Preferences, hdrVideo = false): SubtitleStyl
 
 /** Upstream's defaults (resetSubtitles()). */
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = subtitleStyleFor(PREFERENCE_DEFAULTS)
-
-/** `combine(color, opacity)`: floor(opacity/100*255) as alpha over the RGB (alpha bits of the stored color ignored). */
-export function rgba(hex: string, opacity: number): string {
-  const m = /^#?([0-9a-f]{6})/i.exec(hex.trim())
-  const rgb = m ? parseInt(m[1], 16) : 0xffffff
-  const a = Math.floor((opacity / 100) * 255) / 255
-  return `rgb(${(rgb >> 16) & 255} ${(rgb >> 8) & 255} ${rgb & 255} / ${a.toFixed(3)})`
-}
 
 /**
  * Outline stroke width in dp: `edgeThickness / 2` (calculateEdgeSize, written into SubtitlePainter.outlineWidth by

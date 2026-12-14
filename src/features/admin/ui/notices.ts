@@ -1,6 +1,9 @@
 // The admin pages' notices (components sheet K-Popups): success, info, warning, error and working; newest on top, at most three; success and info close after 5 s (the timer pauses while hovered or focused), errors, working notices and anything with an action stay until closed.
+import i18next from 'i18next'
 import { create } from 'zustand'
-import { ADMIN_NOTICE_MS } from './notice'
+
+/** How long a success or info notice stays: five seconds, as the design asks. */
+const ADMIN_NOTICE_MS = 5000
 
 export type NoticeKind = 'ok' | 'info' | 'warn' | 'error' | 'working'
 
@@ -49,4 +52,12 @@ export function addNotice(list: readonly Notice[], item: Notice, replace?: numbe
 
 export function closeNotice(id: number) {
   useNotices.setState((s) => ({ list: s.list.filter((n) => n.id !== id) }))
+}
+
+/** Copies `text` to the clipboard, then says `done` (or that copying failed). */
+export function copyWithNotice(text: string, done: string): void {
+  void navigator.clipboard.writeText(text).then(
+    () => notice(done),
+    () => notice(i18next.t('web_admin_server_copy_failed'), { kind: 'error' }),
+  )
 }

@@ -12,14 +12,17 @@ interface Keys {
 }
 
 test.describe('Server page', () => {
-  test('shows its panels, the versions and the disks', { tag: [TAG.admin] }, async ({ app }) => {
+  test('shows its panels, the versions and the disks', { tag: [TAG.admin] }, async ({ app, adminApi }) => {
+    // the server's own version, whatever it is (10.11.x, 12.x)
+    const { Version } = await adminApi.request<{ Version: string }>('GET', '/System/Info/Public')
+    expect(Version).toMatch(/^\d+\.\d+\.\d+/)
     await app.goto('/admin/server')
     const root = app.pageRoot
     await expect(root.getByRole('heading', { level: 1, name: 'Server' })).toBeVisible()
     for (const name of ['General', 'Branding', 'About', 'Paths and storage', 'API keys']) {
       await expect(root.getByRole('heading', { level: 2, name })).toBeVisible()
     }
-    await expect(root.locator('[data-admin-panel="about"]')).toContainText(/10\.\d+\.\d+/)
+    await expect(root.locator('[data-admin-panel="about"]')).toContainText(Version)
     await expect(root.locator('[data-admin-disk]').first()).toBeVisible()
     // no Save bar until something changes
     await expect(root.locator('[data-admin-save-bar]')).toHaveCount(0)

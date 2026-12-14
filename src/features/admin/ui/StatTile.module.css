@@ -17,11 +17,9 @@
 }
 
 .tile {
-  display: flex;
-  flex-direction: column;
+  composes: w-column from global;
   justify-content: center;
   gap: 10px;
-  min-width: 0;
   min-height: 124px;
   padding: 18px 20px;
   border: 0;
@@ -174,11 +172,9 @@
 }
 
 .caption {
-  overflow: hidden;
+  composes: adm-ellipsis from global;
   font-size: 16px;
   line-height: 22px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   color: color-mix(in srgb, var(--fx-white) 90%, transparent);
 }
 

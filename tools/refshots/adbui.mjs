@@ -1,7 +1,7 @@
 // adb-driven UI helpers: keys, screenshots, settle detection, uiautomator tree queries.
 // CLI for exploring by hand:  node tools/refshots/adbui.mjs <dump|texts|key K..|text "..."|shot file>
 import crypto from 'node:crypto';
-import { PKG, adb, adbShell, fs, sleep } from './common.mjs';
+import { PKG, adb, sh, fs, sleep } from './common.mjs';
 
 export const KEYS = {
   up: 19, down: 20, left: 21, right: 22, enter: 66, center: 23, back: 4, home: 3, menu: 82,
@@ -13,13 +13,11 @@ export const KEYS = {
 /** Key sequence log: the scene runner reads and resets this to fill the manifest. */
 export const trail = [];
 
-export function sh(cmd) { return adbShell(cmd); }
-
 export function keyevent(code, { long = false } = {}) {
   const c = typeof code === 'number' ? code : KEYS[code];
   if (c == null) throw new Error('unknown key ' + code);
-  if (long) adbShell(`input keyevent --longpress ${c}`);
-  else adbShell(`input keyevent ${c}`);
+  if (long) sh(`input keyevent --longpress ${c}`);
+  else sh(`input keyevent ${c}`);
 }
 
 /** Press keys. Items: 'down', 'down*3', 'long:enter', 'text:abc', 'wait:500'. */
@@ -35,8 +33,8 @@ export async function press(...seq) {
     // batch repeats into one adb call for speed
     const c = KEYS[m[1]];
     if (c == null) throw new Error('unknown key ' + m[1]);
-    if (long) adbShell(`input keyevent --longpress ${c}`);
-    else adbShell(Array(n).fill(`input keyevent ${c}`).join(' && '));
+    if (long) sh(`input keyevent --longpress ${c}`);
+    else sh(Array(n).fill(`input keyevent ${c}`).join(' && '));
     trail.push(s);
     await sleep(long ? 600 : 180);
   }
@@ -45,12 +43,11 @@ export async function press(...seq) {
 export function inputText(t) {
   // only for non-secret text. %s is a space for `input text`.
   const esc = t.replace(/ /g, '%s').replace(/([&|;<>()$`\\"'*?\[\]{}~#!])/g, '\\$1');
-  adbShell(`input text '${esc.replace(/'/g, '')}'`);
+  sh(`input text '${esc.replace(/'/g, '')}'`);
 }
 
 export function screencap() {
-  const r = adb(['exec-out', 'screencap', '-p'], { binary: true });
-  return r.stdout;
+  return adb(['exec-out', 'screencap', '-p'], { binary: true });
 }
 const hash = (b) => crypto.createHash('md5').update(b).digest('hex');
 
@@ -73,8 +70,8 @@ const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/
 
 export function dump() {
   for (let i = 0; i < 3; i++) {
-    const r = adb(['exec-out', 'uiautomator', 'dump', '/dev/tty']);
-    const xml = (r.stdout || '').toString();
+    // a failed dump is tried again (three times), so it does not throw
+    const xml = String(adb(['exec-out', 'uiautomator', 'dump', '/dev/tty'], { allowFail: true }) || '');
     if (!xml.includes('<hierarchy')) { continue; }
     const nodes = [];
     for (const m of xml.matchAll(/<node ([^>]*?)\/?>/g)) {
@@ -174,15 +171,9 @@ export async function focusOn(q, { maxSteps = 40, dirs, drawer = false } = {}) {
   return false;
 }
 
-export function currentActivity() {
-  const o = adbShell('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"');
-  return o.trim().split('\n')[0] || '';
-}
-export function appRunning() { return /\d+/.test(adbShell(`pidof ${PKG}`)); }
-
 export function restartApp() {
-  adbShell(`am force-stop ${PKG}`);
-  adbShell(`am start -n ${PKG}/.MainActivity`);
+  sh(`am force-stop ${PKG}`);
+  sh(`am start -n ${PKG}/.MainActivity`);
 }
 
 if (process.argv[1] && /adbui.mjs$/.test(process.argv[1])) {

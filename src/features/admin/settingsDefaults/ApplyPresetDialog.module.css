@@ -7,18 +7,18 @@
 }
 
 .lead {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
 }
 
 .table {
-  composes: primary from '../ui/AdminType.module.css';
+  composes: w-primary from global;
   inline-size: 100%;
   border-collapse: collapse;
 }
 
 .th {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   padding-block: 0 6px;
   color: var(--c-on-surface-variant);
   text-align: start;
@@ -52,7 +52,7 @@
 }
 
 .note {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   padding: 10px 12px;
   border-radius: 8px;

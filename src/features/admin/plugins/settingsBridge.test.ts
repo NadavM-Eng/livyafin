@@ -16,6 +16,9 @@ describe('plugin settings bridge', () => {
     expect(refusal({ op: 'updatePluginConfiguration', pluginId: '170a157fac6c437aabddca9c25cebd39', config: {} }, fanart)).toBeNull()
     expect(refusal({ op: 'getPage', name: 'fanartjs' }, fanart)).toBeNull()
     expect(refusal({ op: 'getUsers' }, fanart)).toBeNull()
+    // the library list only for pages that need it (TMDb on Jellyfin 12)
+    expect(refusal({ op: 'getVirtualFolders' }, fanart)).not.toBeNull()
+    expect(refusal({ op: 'getVirtualFolders' }, allowanceFor('b8715ed1-6c47-4528-9ad3-f72deb539cd4', []))).toBeNull()
   })
   it('refuses other plugins, server settings and API paths that are not listed', () => {
     expect(refusal({ op: 'getPluginConfiguration', pluginId: '5c53438191a343cb907a35aa02eb9d2c' }, fanart)).not.toBeNull()
@@ -79,6 +82,8 @@ describe('the bridge path check (security review HIGH-1)', () => {
     expect(parseCall({ op: 'nope' })).toBeNull()
     expect(parseCall(null)).toBeNull()
     expect(parseCall({ op: 'getUsers' })).toEqual({ op: 'getUsers' })
+    // extra fields are dropped: the call carries nothing
+    expect(parseCall({ op: 'getVirtualFolders', path: 'Library/VirtualFolders' })).toEqual({ op: 'getVirtualFolders' })
     expect(() => allowanceFor('__proto__', [])).not.toThrow()
     expect(allowanceFor('__proto__', []).api).toEqual([])
   })

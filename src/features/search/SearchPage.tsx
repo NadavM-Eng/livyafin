@@ -1,15 +1,19 @@
+import { isPlayKey } from '../common/itemKinds'
+import { mediaMatches } from '../../lib/media'
 import type { BaseItemDto, BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { useSession } from '../../api/session'
 import { clearBackdrop } from '../../app/backdrop'
-import { nav } from '../../app/nav'
+import { itemDestination, nav } from '../../app/nav'
 import { mayTakeInitialFocus } from '../../app/shell/shellFocus'
 import { moveFocus } from '../../app/spatialNav'
 import { useScrollRestore } from '../../app/useScrollRestore'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
+import { setParam } from '../../lib/url'
 import { getPref, setPref, usePrefs } from '../../stores/preferences'
 import { TabRow, lastInput, lastPointerType } from '../../ui'
-import { itemHref, useCardContext } from '../common/cardAdapters'
+import { useCardContext } from '../common/cardAdapters'
 import { hasTvAccess, useLibraries } from '../common/libraries'
 import { useLinkClick } from '../common/links'
 import { useItemContextMenu } from '../common/useItemContextMenu'
@@ -17,11 +21,11 @@ import { useTranslate } from '../common/useTranslate'
 import { SearchCombinedDiscover } from './SearchCombinedDiscover'
 import { SearchCombinedResults } from './SearchCombinedResults'
 import { SearchDiscoverRow } from './SearchDiscoverRow'
-import { getSearchProgramHandler, useActiveDiscoverProvider } from './searchExtensions'
+import { useActiveDiscoverProvider } from './searchExtensions'
 import { SearchHeader } from './SearchHeader'
 import styles from './SearchPage.module.css'
 import { SearchRowResult } from './SearchRowResult'
-import { determineSearchableTypes, isProgramType, searchCardKind, searchTypeTitleKey } from './searchTypes'
+import { determineSearchableTypes, searchCardKind, searchTypeTitleKey } from './searchTypes'
 import { SearchTypeOptionsDialog } from './SearchTypeOptionsDialog'
 import { SearchViewOptionsDialog } from './SearchViewOptionsDialog'
 import { useCombinedResults, useDiscoverResults, useTypeResults, type SearchResult } from './useSearchResults'
@@ -66,9 +70,11 @@ function SearchContent() {
   const { voice, state: voiceState, partial } = useVoiceInput(locale)
 
   const [text, setText] = useState(() => params.get('q') ?? '')
-  // The searched query. A deep link or Back shows its results at once (upstream waits 750 ms here too).
-  const [query, setQuery] = useState(text)
-  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // The searched query: the typed text 750 ms after the last keystroke; a deep link or Back shows its results at once
+  // (upstream waits 750 ms here too). Enter and the voice result search at once, until the next settled text.
+  const settled = useDebouncedValue(text, SEARCH_DEBOUNCE_MS)
+  const [now, setNow] = useState<{ q: string; over: string } | null>(null)
+  const query = now && now.over === settled ? now.q : settled
   const [focusResults, setFocusResults] = useState(false)
   const [viewOptions, setViewOptions] = useState(false)
   const [typeOptions, setTypeOptions] = useState(false)
@@ -78,15 +84,7 @@ function SearchContent() {
   const setTab = (k: 'library' | 'discover') => {
     if (k === tab) return
     const state: TypingState = { searchTyping: true }
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (k === 'discover') next.set('tab', k)
-        else next.delete('tab')
-        return next
-      },
-      { replace: true, preventScrollReset: true, state },
-    )
+    setParam(setParams, 'tab', k === 'discover' ? k : null, { preventScrollReset: true, state })
   }
   const inputRef = useRef<HTMLInputElement | null>(null)
   const scrollEl = useRef<HTMLDivElement | null>(null)
@@ -95,25 +93,8 @@ function SearchContent() {
 
   useEffect(() => clearBackdrop(), [])
 
-  // Debounced search of the typed text; Enter / the voice result search at once (and cancel this).
-  useEffect(() => {
-    if (text === query) return
-    debounce.current = setTimeout(() => {
-      debounce.current = null
-      setQuery(text)
-    }, SEARCH_DEBOUNCE_MS)
-    return () => {
-      if (debounce.current) clearTimeout(debounce.current)
-      debounce.current = null
-    }
-    // query is read only to skip a no-op timer
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text])
-
   const searchNow = (q: string) => {
-    if (debounce.current) clearTimeout(debounce.current)
-    debounce.current = null
-    setQuery(q)
+    setNow({ q, over: settled })
     setFocusResults(q.trim() !== '')
   }
 
@@ -122,15 +103,7 @@ function SearchContent() {
   useEffect(() => {
     if (urlQ === text) return
     const state: TypingState = { searchTyping: true }
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (text) next.set('q', text)
-        else next.delete('q')
-        return next
-      },
-      { replace: true, preventScrollReset: true, state },
-    )
+    setParam(setParams, 'q', text, { preventScrollReset: true, state })
     // urlQ is only compared
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, setParams])
@@ -143,7 +116,7 @@ function SearchContent() {
     if (!input) return
     input.setAttribute('data-focus-default', '')
     if (navType === 'POP' && !mayTakeInitialFocus()) return
-    const touchFirst = matchMedia('(hover: none) and (pointer: coarse)').matches
+    const touchFirst = mediaMatches('(hover: none) and (pointer: coarse)')
     if (lastInput() !== 'keyboard' && (touchFirst || lastPointerType() === 'touch' || lastPointerType() === 'pen')) return
     const a = document.activeElement
     if (!a || a === document.body || !a.closest('[data-page-root]')) input.focus({ preventScroll: true })
@@ -175,6 +148,7 @@ function SearchContent() {
     for (const { key, r } of ordered) {
       if (!r || r.status === 'searching') return
       if (r.status === 'success' && r.items.length > 0) {
+        // eslint-disable-next-line react/set-state-in-effect -- a one-shot flag, cleared beside the DOM focus this effect exists for; no loop
         setFocusResults(false)
         const a = document.activeElement
         const inHeader = !a || a === document.body || !!a.closest('[data-search-header]')
@@ -191,15 +165,7 @@ function SearchContent() {
 
   // ---- actions ----
   const onClickItem = (item: BaseItemDto) => (e: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => {
-    if (isProgramType(item.Type)) {
-      const handler = getSearchProgramHandler()
-      if (handler) {
-        e.preventDefault()
-        handler(item, (p) => void navigate(p))
-        return
-      }
-    }
-    linkClick(itemHref(item))(e)
+    linkClick(itemDestination(item))(e)
   }
 
   const onToggleType = (type: BaseItemKind) => {
@@ -209,7 +175,7 @@ function SearchContent() {
 
   // Play key on a combined-grid card (CardGrid onClickPlay -> Destination.Playback).
   const onResultsKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'MediaPlayPause' && e.key !== 'MediaPlay') return
+    if (!isPlayKey(e, false)) return
     const id = (e.target as HTMLElement).closest<HTMLElement>('[data-search-item]')?.dataset.searchItem
     if (id) {
       e.preventDefault()
@@ -278,7 +244,7 @@ function SearchContent() {
             menu={menu}
             restoreKey={`${restoreBase}:combined`}
             getScrollElement={() => scrollEl.current}
-            hrefFor={itemHref}
+            hrefFor={itemDestination}
             onClickItem={onClickItem}
           />
         )}
@@ -307,7 +273,7 @@ function SearchContent() {
                   ctx={ctx}
                   menu={menu}
                   restoreKey={`${restoreBase}:${type}`}
-                  hrefFor={itemHref}
+                  hrefFor={itemDestination}
                   onClickItem={onClickItem}
                 />
               )

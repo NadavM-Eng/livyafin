@@ -9,7 +9,8 @@ import { toast } from '../../../app/toast'
 import type { Translate } from '../../../lib/format'
 import { findLibrary, useLibraries, type Library } from '../../common/libraries'
 import { homeSettingsKey, useHomeSettings } from '../data/useHomeData'
-import { SUPPORTED_HOME_PAGE_SETTINGS_VERSION, type HomeRowConfig, type HomeRowViewOptions } from '../model/homeRowConfig'
+import { SUPPORTED_HOME_PAGE_SETTINGS_VERSION, type HomeRowConfig } from '../model/homeRowConfig'
+import { type HomeRowViewOptions } from '../../common/rowViewOptions'
 import { applyPreset, createDefaultRows, type HomeRowPresets } from '../model/homeRowPresets'
 import {
   serverPluginQuery,
@@ -35,10 +36,10 @@ import {
 } from './editorModel'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import type { CollectionType } from '@jellyfin/sdk/lib/generated-client/models'
+import { errorMessage } from '../../../lib/errors'
 
 type Working = { rows: EditorRow[]; nextId: number; source: HomeSettingsSource; original: HomeRowConfig[] }
 
-const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 export type HomeSettingsEditor = ReturnType<typeof useHomeSettingsEditor>
 
@@ -97,7 +98,7 @@ export function useHomeSettingsEditor(t: Translate) {
     try {
       await fn()
     } catch (err) {
-      toast(t('web_home_settings_error', { p1: errMsg(err) }), { long: true })
+      toast(t('web_home_settings_error', { p1: errorMessage(err) }), { long: true })
     } finally {
       setBusy(false)
     }
@@ -185,7 +186,7 @@ export function useHomeSettingsEditor(t: Translate) {
         commit('LOCAL')
         return true
       } catch (err) {
-        toast(t('web_error_saving', { p1: errMsg(err) }), { long: true })
+        toast(t('web_error_saving', { p1: errorMessage(err) }), { long: true })
         return false
       }
     },
@@ -197,7 +198,7 @@ export function useHomeSettingsEditor(t: Translate) {
         commit('SERVER_PROFILE')
         return true
       } catch (err) {
-        toast(t('web_error_saving', { p1: errMsg(err) }), { long: true })
+        toast(t('web_error_saving', { p1: errorMessage(err) }), { long: true })
         return false
       }
     },

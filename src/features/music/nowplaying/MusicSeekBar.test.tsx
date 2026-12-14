@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { MUSIC_QUEUE_EMPTY, useMusicQueue } from '../../../stores/musicQueue'
 import { MusicSeekBar } from './MusicSeekBar'
 
 // jsdom has no pointer capture
@@ -16,7 +18,8 @@ describe('the Now Playing seek bar under the mouse', () => {
   // with the page's selection over the bar (select all: the page has titles and lyrics) the browser dragged the
   // selection away instead: the pointer events ended in a pointercancel and the cursor showed "not allowed"
   it('while the mouse is down on it, no drag-and-drop and no text selection begins, on the bar or beside it', () => {
-    render(<MusicSeekBar positionMs={5_000} durationMs={20_000} bufferedMs={10_000} onSeek={() => {}} onInteract={() => {}} stepBackMs={10_000} stepForwardMs={30_000} />)
+    useMusicQueue.setState({ ...MUSIC_QUEUE_EMPTY, positionMs: 5_000, durationMs: 20_000, bufferedMs: 10_000 })
+    render(<MusicSeekBar onSeek={() => {}} onInteract={() => {}} stepBackMs={10_000} stepForwardMs={30_000} />)
     const bar = document.querySelector<HTMLElement>('[role="slider"]')!
     const beside = document.body.appendChild(document.createElement('p'))
     const refused = (type: string, on: Element) => !on.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))
@@ -37,5 +40,14 @@ describe('the Now Playing seek bar under the mouse', () => {
     // and the press itself always was: it is what moves focus to the bar
     expect(refused('mousedown', bar)).toBe(false)
     beside.remove()
+  })
+
+  it('follows the playing position from the music store by itself (Now Playing does not pass it down)', () => {
+    useMusicQueue.setState({ ...MUSIC_QUEUE_EMPTY, positionMs: 5_000, durationMs: 20_000 })
+    render(<MusicSeekBar onSeek={() => {}} onInteract={() => {}} stepBackMs={10_000} stepForwardMs={30_000} />)
+    const bar = document.querySelector<HTMLElement>('[role="slider"]')!
+    expect(bar.getAttribute('aria-valuetext')).toBe('0:05')
+    act(() => useMusicQueue.setState({ positionMs: 7_000 }))
+    expect(bar.getAttribute('aria-valuetext')).toBe('0:07')
   })
 })

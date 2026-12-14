@@ -65,7 +65,10 @@ New route: `/wh-api/seerr/*`. The old `/seerr-proxy` stays, for images and for t
 1. **Who is asking.** The app's own Jellyfin `Authorization` header, checked against Jellyfin's `/Users/Me`, with the answer cached 60 s.
    - Writes check it fresh, skipping the cache (S4).
    - Disabled accounts are refused.
-   - **M4:** an account without a password (`HasPassword` not true: a shared guest) is refused with `no_password`. It never acts in Seerr, never asks, and is never imported.
+   - **M4, review 14 J1:** a shared account is refused with `no_password`. It never acts in Seerr, never asks, and is never imported. An account counts as shared when:
+     - it has no password (`HasPassword` not true, which only Jellyfin 10.11 reports truthfully);
+     - or an administrator switched off "Can change their own name and password";
+     - or it is on our own list of accounts left without a password (section 4c; Jellyfin 12).
 2. **Which Seerr account (M6).** The Seerr account whose `jellyfinUserId` matches the viewer's Jellyfin id, compared as lowercase 32 hex characters.
    - **Exactly one** match acts.
    - No match: `403 no_seerr_account`, and nothing is sent to Seerr.
@@ -148,11 +151,18 @@ These are the designer's boards, RQ-Access and RQ-No-Permission.
 **Admin routes,** behind the admin check:
 - `GET /admin/count` and `GET /admin/asks?state=`;
 - `POST /admin/asks/:id/approve`, `POST /admin/asks/:id/decline { reason? }`, `DELETE /admin/asks/:id` (decided asks only);
-- `POST /admin/grant { jellyfinUserId }`: the sign-up approval's "Requests" tick.
-  - It makes the same writes, under the same rules (M4, M6, M7), as an approval, for an account the administrator has just made. It is not limited to non-administrators.
+- `POST /admin/grant { jellyfinUserId }`: request access given directly (the admin panel's "Can request content" switch).
+  - It makes the same writes, under the same rules (M4, M6, M7), as an approval. It is not limited to non-administrators.
   - Every grant is stored as an approved row with reason `granted`, the administrator's id and the time, so the list shows everyone who got access through us and who gave it.
-  - The admin panel sends the Id from Jellyfin's create-user answer, never from the form, and only once the account exists.
-  - If the grant fails, the sign-up still stands, and the panel says the requests were not granted, with a way to try again.
+- **The sign-up approval's "Requests" tick** is given when the person finishes setting up, not at approval (security review 17, S1). Someone who then leaves the account without a password never gets it.
+  - At approval the panel sends `requests: true`, and the sign-up record keeps which administrator ticked it (sign-ups only, never resets). Nothing is granted then.
+  - The finish sends `done` with the person's own Jellyfin sign-in. On the approved-to-done step, which happens once, our server hands the tick to Request content in the background; the person never waits on Seerr.
+  - Request content then:
+    - skips anyone on the no-password list;
+    - reads the person with their own sign-in (`GET /Users/Me`): the Id must be the one recorded at approval, and the same rules apply (disabled, shared, the list);
+    - makes the same import and request-permission writes, and records an approved `granted` row decided by the administrator who ticked.
+  - If it can't be done then (no or another person's sign-in, Seerr not ready, a Seerr error), a waiting `granted` row goes in the administrator's list, to approve later with their own read (M7). A person who isn't eligible gets no row.
+  - A tick on a sign-up that is never finished gives nothing.
 - `GET /admin/events`: a live stream with the same shape as the sign-up queue's. It is its own stream, because either feature can be off.
 
 **Errors** are `{ code, message }`: `not_configured`, `unreachable`, `bad_key`, `csrf_on`, `jellyfin_login_off`, `unsafe`, `user_gone`, `not_eligible`, `account_conflict`, `too_soon`, `too_many`, plus the usual ones.
@@ -183,13 +193,31 @@ Approving someone who can already request writes nothing.
   - approvals and the sign-up "Requests" tick are refused with the same code;
   - asking for access still works, because it writes nothing to Seerr.
 
+## 4c. Accounts left without a password (Jellyfin 12)
+
+Jellyfin 12 reports `HasPassword` true for every account, so it no longer tells anyone which accounts have no password. Our server keeps its own list: `server/noPasswordList.ts`, stored in `DATA_DIR/no-password.json`.
+
+- **When the list runs:** whenever sign-up or Request content is configured, whether or not Request content is switched on and whether or not its Seerr key works (security review 17, M1). `/config.json` then says `noPasswordList: true`.
+- **Who goes on it:** our sign-up and password-reset finish step. When the person chooses "Continue without one", the app first puts them on the list (`POST /wh-api/seerr-access/no-password`, with their own sign-in), and only then empties the password. If that fails, the finish stops and can be done again.
+  - The list only restricts, so the person's own word is enough.
+  - The app skips the list only when the server's version is known to be older than 12, since 10.11 says so itself.
+- **What it does:** people on the list are refused everywhere request access is decided: acting in Seerr, asking, approving, the sign-up "Requests" tick, and the admin panel's "Can request content" switch.
+  - The tick runs before the person picks a password, so someone ticked who then chooses none is stopped when they act through our server.
+- **Who takes them off:** only an administrator (`GET` and `DELETE /wh-api/seerr-access/admin/no-password[/:id]`), once they know the person has a password now. Our server can't see a password being set.
+- **Covered elsewhere:** accounts that Admin › Add user makes without a password, or whose password an administrator removes, get the switch "Can change their own name and password" turned off, which marks them shared.
+- **Not covered, so the owner acts:**
+  - Accounts made without a password in Jellyfin's own dashboard on 12, which nothing reports.
+  - Accounts that were already without a password before the upgrade to 12.
+  - For both, before Request content is switched on, an administrator turns off "Can change their own name and password".
+
 ## 5. Keeping today's manual Connect
 
 - **Server mode off:** everything is as today.
 - **Server mode on:**
   - the Connect form is not offered;
   - the app sends no Seerr key and no Seerr cookie, only the person's Jellyfin sign-in, to our own server;
-  - a person who had linked by hand simply goes through the server.
+  - a person who had linked by hand simply goes through the server;
+  - the old `/seerr-proxy` keeps only Seerr's pictures. Its API path would also pass Seerr's own "sign in with Jellyfin", which lets an account without a password into Seerr past every check of ours.
 
 ## 6. Tests
 

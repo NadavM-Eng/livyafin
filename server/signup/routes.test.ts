@@ -1,11 +1,10 @@
-// @vitest-environment node
 // Tests of /wh-api/signup over HTTP: the public form with a real (tiny) proof of work, the approval and reset paths with a fake Jellyfin admin check, what is stored on disk, restarts, limits and refusals.
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/sha'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defaultSignupSettings, type SignupData } from '../../src/api/signup/engine.ts'
 import type { SignupRow, SignupSettings } from '../../src/api/signup/types.ts'
 import { createApp } from '../app.ts'
@@ -33,7 +32,7 @@ const fakeJellyfin = (async (_u: string | URL | Request, init?: RequestInit) => 
   return new Response('', { status: 401 })
 }) as typeof fetch
 
-function makeServer(opts: { dir?: string; limits?: SignupRouteDeps['limits']; now?: () => number; events?: SignupRouteDeps['events']; checkAdmin?: SignupRouteDeps['checkAdmin'] } = {}) {
+function makeServer(opts: { dir?: string; limits?: SignupRouteDeps['limits']; now?: () => number; events?: SignupRouteDeps['events']; checkAdmin?: SignupRouteDeps['checkAdmin']; afterDone?: SignupRouteDeps['afterDone'] } = {}) {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'ww-signup-'))
   const secrets = createSignupSecrets(Buffer.alloc(32, 3))
   const store = openJsonStore<SignupData>({ dir, name: 'signup.json', init: () => ({ settings: defaultSignupSettings(), requests: [] }), revive: reviveSignupData })
@@ -49,6 +48,7 @@ function makeServer(opts: { dir?: string; limits?: SignupRouteDeps['limits']; no
     now: opts.now,
     limits: { form: 100, formDay: 100, formAll: 100, ...opts.limits },
     events: opts.events,
+    afterDone: opts.afterDone,
   })
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const h: Record<string, string> = { host: HOST, ...headers }
@@ -288,6 +288,25 @@ describe('/wh-api/signup: administrators', () => {
     expect(again.file()).not.toContain('"oneTimePassword":"v1.')
   })
 
+  it("hands the Requests tick on once, at done, with the person's own sign-in, never at approval (security review 17, S1)", async () => {
+    const ticks: unknown[] = []
+    const s = makeServer({ afterDone: async (tick, authorization) => void ticks.push([tick, authorization]) })
+    await open(s, { open: true })
+    const ticket = (await s.call('POST', '/', form(await solved(s)))).json?.ticket as string
+    const [row] = (await s.call('GET', '/admin/requests?state=pending', undefined, s.admin)).json as unknown as SignupRow[]
+    await s.call('POST', `/admin/requests/${row.id}/begin`, { username: 'Dana K' }, s.admin)
+    expect((await s.call('POST', `/admin/requests/${row.id}/approve`, { jellyfinUserId: 'jf-1', oneTimePassword: OTP, presets: [], requests: 'yes' }, s.admin)).status).toBe(400)
+    expect((await s.call('POST', `/admin/requests/${row.id}/approve`, { jellyfinUserId: 'jf-1', oneTimePassword: OTP, presets: [], requests: true }, s.admin)).status).toBe(200)
+    expect(ticks).toEqual([])
+    const person = { authorization: 'MediaBrowser Client="Wholphin Web", Token="person-token-000000000"' }
+    // two dones at once still hand on one tick (security review 18, C1)
+    const both = await Promise.all([s.call('POST', '/done', { ticket }, person), s.call('POST', '/done', { ticket }, person)])
+    expect(both.map((r) => r.status)).toEqual([204, 204])
+    expect((await s.call('POST', '/done', { ticket }, person)).status).toBe(204)
+    await vi.waitFor(() => expect(ticks).toHaveLength(1))
+    expect(ticks).toEqual([[{ jellyfinUserId: 'jf-1', name: 'Dana K', by: ADMIN_ID }, person.authorization]])
+  })
+
   it('gives a second administrator 409 lease_taken through the same server', async () => {
     const s = makeServer()
     await open(s)
@@ -316,6 +335,19 @@ describe('/wh-api/signup: administrators', () => {
     await s.call('POST', `/admin/requests/${row.id}/progress`, { jellyfinUserId: 'jf-gil' }, s.admin)
     await s.call('POST', `/admin/requests/${row.id}/approve`, { jellyfinUserId: 'jf-gil', oneTimePassword: OTP, presets: [] }, s.admin)
     expect((await s.call('POST', '/claim', { ticket })).json).toEqual({ username: 'Gil', oneTimePassword: OTP })
+  })
+
+  it('never hands on a Requests tick for a password reset (security review 18, C3)', async () => {
+    const ticks: unknown[] = []
+    const s = makeServer({ afterDone: async (tick) => void ticks.push(tick) })
+    await open(s)
+    const ticket = (await s.call('POST', '/reset', { username: 'Gil', language: 'en', note: 'Call me', deviceId: 'dev-1', deviceName: 'Edge', altcha: await solved(s), website: '', elapsedMs: 6000 })).json?.ticket as string
+    const [row] = (await s.call('GET', '/admin/requests', undefined, s.admin)).json as unknown as SignupRow[]
+    await s.call('POST', `/admin/requests/${row.id}/begin`, { username: 'gil' }, s.admin)
+    expect((await s.call('POST', `/admin/requests/${row.id}/approve`, { jellyfinUserId: 'jf-gil', oneTimePassword: OTP, presets: [], requests: true }, s.admin)).status).toBe(200)
+    expect((await s.call('POST', '/done', { ticket }, { authorization: 'MediaBrowser Token="person-token-000000000"' })).status).toBe(204)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(ticks).toEqual([])
   })
 
   it('lets the person ask for a new link once it expired, and renews it on the same ticket', async () => {

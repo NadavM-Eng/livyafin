@@ -1,33 +1,30 @@
 // The admin Transcoding page under Playback (board P-Transcoding): hardware acceleration with the settings each kind supports, audio, subtitles and fonts beside tone mapping, encoding, throttling and segments, and paths; one draft of the encoding configuration with the Save/Discard bar, asking first when the acceleration changes.
+import form from '../../../ui/web/DialogForm.module.css'
 import type { DeinterlaceMethod, DownMixStereoAlgorithms, EncoderPreset, EncodingOptions, HardwareAccelerationType, TonemappingAlgorithm, TonemappingMode, TonemappingRange } from '@jellyfin/sdk/lib/generated-client/models'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { nav } from '../../../app/nav'
-import { notice } from '../ui/notices'
 import { useApi } from '../../../api/session'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { Confirm } from '../../../ui/web/Confirm'
 import { playbackKeys, savePlayback, useEncodingConfig } from '../api/playback'
 import { useFolderFetchers } from '../api/server'
-import { describeAdminError } from '../api/useAdminMutation'
 import { useDraft } from '../api/useDraft'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
-import { isForbiddenError } from '../shell/gate'
-import { AdminForbidden } from '../ui/AdminForbidden'
-import { CheckList } from '../ui/CheckList'
+import { useDraftSave } from '../api/useDraftSave'
+import { CheckList } from '../../../ui/web/CheckList'
 import { FolderBrowser } from '../ui/FolderBrowser'
-import { FormRow, RowAction, RowValue, SwitchRow } from '../ui/FormRow'
-import { NumberField } from '../ui/NumberField'
+import { FormRow, RowAction, RowValue, SwitchRow } from '../../../ui/web/FormRow'
+import { NumberField } from '../../../ui/web/NumberField'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelColumns } from '../ui/Panel'
 import { SaveBar } from '../ui/SaveBar'
-import { Select } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
-import serverStyles from '../server/Server.module.css'
+import { Select } from '../../../ui/web/Select'
+import { TextInput } from '../../../ui/web/TextInput'
 import styles from './Playback.module.css'
 import { lowerFirst } from './PlaybackPage'
 import { codecsFor, HW_NAMES, HW_TYPES, hwType, shown, THREAD_CHOICES } from './playbackModel'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { pageGate } from '../ui/pageGate'
 
 const ALGORITHMS: readonly TonemappingAlgorithm[] = ['none', 'clip', 'linear', 'gamma', 'reinhard', 'hable', 'mobius', 'bt2390']
 const MODES: readonly TonemappingMode[] = ['auto', 'max', 'rgb', 'lum', 'itp']
@@ -42,30 +39,14 @@ export default function TranscodingPage() {
   const qc = useQueryClient()
   const encoding = useEncodingConfig()
   const draft = useDraft<EncodingOptions>(encoding.data)
+  const { saving, error: saveError, save: saveDraft } = useDraftSave(draft)
   const folders = useFolderFetchers()
-  const [saving, setSaving] = useState(false)
-  // why the last save failed (the Save bar's "failed" state, K-Tables); cleared by the next try
-  const [saveError, setSaveError] = useState<string | null>(null)
   const [confirmHw, setConfirmHw] = useState(false)
   const [browse, setBrowse] = useState<null | 'TranscodingTempPath' | 'FallbackFontPath'>(null)
 
   const bar = <PageBar title={t('web_admin_playback_transcoding')} parent={{ label: t('web_admin_playback_title'), to: nav.admin.playback() }} />
-  if (encoding.isError && isForbiddenError(encoding.error)) {
-    return (
-      <DashPage name="transcoding">
-        {bar}
-        <AdminForbidden />
-      </DashPage>
-    )
-  }
-  if (!encoding.data || !draft.value) {
-    return (
-      <DashPage name="transcoding">
-        {bar}
-        {encoding.isError ? <BlockError onRetry={() => void encoding.refetch()} /> : <BlockLoading />}
-      </DashPage>
-    )
-  }
+  const gated = pageGate('transcoding', bar, [encoding], !!encoding.data && !!draft.value)
+  if (gated) return gated
 
   const e = draft.value
   const type = hwType(e)
@@ -77,20 +58,11 @@ export default function TranscodingPage() {
   const names = [...changedKeys].map((k) => lowerFirst(label(k)))
   const hwChanged = changed('HardwareAccelerationType')
 
-  const save = async () => {
-    setSaving(true)
-    setSaveError(null)
-    try {
+  const save = () =>
+    saveDraft(async () => {
       await savePlayback(api, [], draft.changes)
       await qc.invalidateQueries({ queryKey: playbackKeys.encoding() })
-      draft.reset()
-      notice(t('web_admin_playback_saved'))
-    } catch (err) {
-      setSaveError(describeAdminError(err))
-    } finally {
-      setSaving(false)
-    }
-  }
+    }, t('web_admin_playback_saved'))
 
   const sw = (k: keyof EncodingOptions, opts: { indent?: boolean; help?: boolean } = {}) => (
     <SwitchRow label={label(k)} help={opts.help ? t(`web_admin_playback_enc_${k}_help`) : undefined} checked={!!e[k]} onChange={(v) => setE(k, v as never)} changed={changed(k)} indent={opts.indent} field={k} />
@@ -248,12 +220,11 @@ export default function TranscodingPage() {
         dirty={draft.dirty}
         changeCount={changedKeys.size}
         names={names}
-        saving={saving}
         onSave={() => (hwChanged ? setConfirmHw(true) : void save())}
         onDiscard={draft.reset}
         blocker={draft.blocker}
       />
-      <AdminConfirm
+      <Confirm
         open={confirmHw}
         title={t('web_admin_playback_hw_confirm_title')}
         icon="warn"
@@ -263,7 +234,6 @@ export default function TranscodingPage() {
           p3: t('web_admin_playback_hw_none'),
         })}
         marker="admin-hw-confirm"
-        cancelLabel={t('web_admin_users_cancel')}
         confirmLabel={t('web_admin_kit_save')}
         onCancel={() => setConfirmHw(false)}
         onConfirm={() => {
@@ -279,11 +249,10 @@ export default function TranscodingPage() {
             <dd>{['H.264', ...(e.AllowHevcEncoding ? ['HEVC'] : []), ...(e.AllowAv1Encoding ? ['AV1'] : [])].join(', ')}</dd>
           </dl>
         )}
-      </AdminConfirm>
-      <AdminDialog open={browse != null} onClose={() => setBrowse(null)} label={t('web_admin_server_choose_folder')} size="wide">
+      </Confirm>
+      <WebDialog open={browse != null} onClose={() => setBrowse(null)} title={t('web_admin_server_choose_folder')} size="wide">
         {browse && (
-          <div className={serverStyles.dialog}>
-            <h2 className={serverStyles.dialogTitle}>{t('web_admin_server_choose_folder')}</h2>
+          <div className={form.form}>
             <FolderBrowser
               fetchDirectory={folders.fetchDirectory}
               fetchDrives={folders.fetchDrives}
@@ -297,7 +266,7 @@ export default function TranscodingPage() {
             />
           </div>
         )}
-      </AdminDialog>
+      </WebDialog>
     </DashPage>
   )
 }

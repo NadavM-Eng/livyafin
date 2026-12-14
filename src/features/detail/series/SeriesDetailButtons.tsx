@@ -1,22 +1,23 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
-import { useApi, useSession } from '../../../api/session'
+import { useApi, useUserId } from '../../../api/session'
 import { useNav } from '../../../app/nav'
 import { toast } from '../../../app/toast'
-import { ConfirmDialog, ExpandableButton, FaIcon, MaterialIcon, PlayButtons } from '../../../ui'
+import { ExpandableButton, FaIcon, MaterialIcon, PlayButtons } from '../../../ui'
+import { DeleteConfirm } from '../../common/DeleteConfirm'
 import { resumeMs } from '../../common/itemMenu'
 import { useItemActions } from '../../common/useItemActions'
 import { useTranslate } from '../../common/useTranslate'
+import { DeleteButton, FavoriteButton } from '../common/DetailButtons'
 import buttonStyles from '../common/DetailPlayButtons.module.css'
 import styles from './SeriesDetails.module.css'
-import { TrailerButton } from '../common/TrailerButton'
-import type { Trailer } from '../common/trailers'
-import { findEpisodeToPlay } from './seriesQueries'
-import { mayTakeInitialFocus } from '../../../app/shell'
+import { TrailerButton } from '../../common/TrailerButton'
+import type { Trailer } from '../../common/trailers'
+import { findEpisodeToPlay } from '../../common/episodeToPlay'
+import { focusOnArrival } from '../../../app/shell'
 import { SeriesDiscoverButton } from '../../discover/DetailDiscover'
-
-const RED = 'var(--fx-favorite-active)'
+import { Confirm } from '../../../ui/web/Confirm'
 
 /**
  * The series details button row (W/ui/detail/series/SeriesDetails.kt:386-507), in upstream order: Play (next up,
@@ -38,24 +39,19 @@ export function SeriesDetailButtons({
   const { t } = useTranslate()
   const go = useNav()
   const api = useApi()
-  const userId = useSession()?.user.id
+  const userId = useUserId()
   const actions = useItemActions()
   const [dialog, setDialog] = useState<'watched' | 'delete' | null>(null)
   const [busy, setBusy] = useState(false)
   const playRef = useRef<HTMLElement>(null)
   const id = item.Id ?? ''
   const played = item.UserData?.Played ?? false
-  const favorite = item.UserData?.IsFavorite ?? false
 
   // Play takes the initial keyboard focus (focusRestorer(playFocusRequester) on the row).
   // ...and focus on arrival (SeriesDetails.kt RequestOrRestoreFocus); never on touch, never stealing focus.
   useEffect(() => {
     playRef.current?.setAttribute('data-focus-default', '')
-    if (matchMedia('(hover: none)').matches) return
-    const id = requestAnimationFrame(() => {
-      if (mayTakeInitialFocus()) playRef.current?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(id)
+    return focusOnArrival(() => playRef.current)
   }, [])
 
   const playNextUp = async () => {
@@ -85,22 +81,14 @@ export function SeriesDetailButtons({
             label={played ? t('mark_unwatched') : t('mark_watched')}
             onClick={() => setDialog('watched')}
           />
-          <ExpandableButton
-            icon={<FaIcon name="heart" />}
-            iconKind="fa"
-            iconColor={favorite ? RED : undefined}
-            label={favorite ? t('remove_favorite') : t('add_favorite')}
-            onClick={() => void actions.setFavorite(item, !favorite)}
-          />
+          <FavoriteButton item={item} />
           <TrailerButton trailers={trailers} navigate={(p) => go.to(p)} />
-          {canDelete && (
-            <ExpandableButton icon={<MaterialIcon name="delete" size={24} />} label={t('delete')} destructive onClick={() => setDialog('delete')} />
-          )}
+          {canDelete && <DeleteButton onClick={() => setDialog('delete')} />}
           <SeriesDiscoverButton series={item} />
         </PlayButtons>
       </div>
       {dialog === 'watched' && (
-        <ConfirmDialog
+        <Confirm
           open
           title={item.Name ?? ''}
           body={t(played ? 'mark_entire_series_as_unplayed' : 'mark_entire_series_as_played')}
@@ -115,13 +103,8 @@ export function SeriesDetailButtons({
         />
       )}
       {dialog === 'delete' && (
-        <ConfirmDialog
-          open
-          variant="delete"
-          title={t('delete_item')}
+        <DeleteConfirm
           body={item.Name}
-          cancelLabel={t('cancel')}
-          confirmLabel={t('confirm')}
           onCancel={() => setDialog(null)}
           onConfirm={() => {
             setDialog(null)

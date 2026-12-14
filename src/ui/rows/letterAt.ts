@@ -1,13 +1,5 @@
 // Which letter of the grid's letter column a finger is on (AlphabetPicker: sliding along the column picks letters).
 
-/**
- * The letter whose button spans `y` (CSS px) in the picker, or the nearest one above / below the column; null for
- * an empty picker. A finger between two letters (the 1.1dp gap) gets the one it is closer to.
- */
-export function letterAtY(box: HTMLElement, y: number): string | null {
-  return letterAtRects(letterRects(box), y)
-}
-
 export interface LetterRect {
   l: string
   top: number

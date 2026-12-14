@@ -3,8 +3,8 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { itemDestination, nav } from '../../app/nav'
 import { ticksToMs, type Translate } from '../../lib/format'
-import { FaIcon, MaterialIcon, type DialogItem } from '../../ui'
-import { isPlayableType, isShufflableType } from './itemKinds'
+import { FaIcon, MaterialIcon, type DialogEntry, type DialogItem } from '../../ui'
+import { identifyKindOf, isPlayableType, isShufflableType } from './itemKinds'
 import styles from './itemMenu.module.css'
 import type { ItemMenuHandlers } from './itemMenuHandlers'
 
@@ -46,6 +46,8 @@ export type ItemMenuDeps = {
   requestDelete: (item: BaseItemDto) => void
   /** Opens the "Play with" sub-menu. */
   openPlayWith: (item: BaseItemDto) => void
+  /** Web, administrators (owner, d11): opens the shared Refresh metadata dialog. */
+  requestRefresh?: (item: BaseItemDto) => void
   handlers: ItemMenuHandlers
   /** Closes the menu (after a stream choice is picked in the chooser it opened). */
   closeMenu?: () => void
@@ -59,9 +61,12 @@ export function resumeMs(item: BaseItemDto): number {
   return ticksToMs(item.UserData?.PlaybackPositionTicks ?? 0)
 }
 
-export function buildItemMenu(item: BaseItemDto, opts: ItemMenuOptions, d: ItemMenuDeps): DialogItem[] {
+export function buildItemMenu(item: BaseItemDto, opts: ItemMenuOptions, d: ItemMenuDeps): DialogEntry[] {
   const { t } = d
   const out: DialogItem[] = []
+  // Web (owner, d20): the administrator's entries and Delete go under a line at the end; upstream lists Delete
+  // after Add to playlist and has no Edit / Identify / Refresh
+  const admin: DialogItem[] = []
   const id = item.Id ?? ''
   const played = item.UserData?.Played ?? false
   const favorite = item.UserData?.IsFavorite ?? false
@@ -134,16 +139,6 @@ export function buildItemMenu(item: BaseItemDto, opts: ItemMenuOptions, d: ItemM
     })
   }
   out.push({ key: 'addToPlaylist', headline: t('add_to_playlist'), leading: <FaIcon name="list_ul" />, onSelect: () => d.handlers.addToPlaylist(item) })
-  if (d.canDelete) {
-    out.push({
-      key: 'delete',
-      headline: t('delete'),
-      leading: <MaterialIcon name="delete" />,
-      leadingColor: DELETE_RED,
-      keepOpen: true,
-      onSelect: () => d.requestDelete(item),
-    })
-  }
   if (opts.canRemoveContinueWatching && !played && hasPosition) {
     out.push({
       key: 'removeContinueWatching',
@@ -181,9 +176,6 @@ export function buildItemMenu(item: BaseItemDto, opts: ItemMenuOptions, d: ItemM
     // ContextMenu.kt:599 uses the auto-mirrored arrow here, unlike "Go to" (:354)
     out.push({ key: 'goToSeries', headline: t('go_to_series'), leading: <MaterialIcon name="arrow_forward" className={styles.autoMirror} />, onSelect: go(nav.item(item.SeriesId)) })
   }
-  if (d.canEdit && id) {
-    out.push({ key: 'edit', headline: t('web_item_edit_menu'), leading: <MaterialIcon name="settings" />, onSelect: go(nav.itemEdit(id)) })
-  }
   const hasSources = (item.MediaSources?.length ?? 0) > 0
   if (hasSources) {
     out.push({ key: 'mediaInfo', headline: t('media_information'), leading: <MaterialIcon name="info" />, onSelect: () => d.handlers.showMediaInfo(item) })
@@ -207,7 +199,25 @@ export function buildItemMenu(item: BaseItemDto, opts: ItemMenuOptions, d: ItemM
       onSelect: () => d.handlers.sendMediaInfoLog(item),
     })
   }
-  return out
+  if (d.canEdit && id) {
+    admin.push({ key: 'edit', headline: t('web_item_edit_menu'), leading: <MaterialIcon name="settings" />, onSelect: go(nav.itemEdit(id)) })
+    if (identifyKindOf(item.Type)) admin.push({ key: 'identify', headline: t('web_identify_menu'), leading: <MaterialIcon name="search" />, onSelect: go(nav.itemEdit(id, { tab: 'identify' })) })
+    if (d.requestRefresh) {
+      const refresh = d.requestRefresh
+      admin.push({ key: 'refresh', headline: t('web_refresh_menu'), leading: <MaterialIcon name="refresh" />, onSelect: () => refresh(item) })
+    }
+  }
+  if (d.canDelete) {
+    admin.push({
+      key: 'delete',
+      headline: t('delete'),
+      leading: <MaterialIcon name="delete" />,
+      leadingColor: DELETE_RED,
+      keepOpen: true,
+      onSelect: () => d.requestDelete(item),
+    })
+  }
+  return admin.length ? [...out, { kind: 'divider', key: 'adminLine' }, ...admin] : out
 }
 
 /**

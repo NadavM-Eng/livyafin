@@ -1,11 +1,9 @@
 /* Admin layout: fluid, up to 2400px wide, so a 4K window uses its width; the restart line starts at the top edge, the page 32px under it (mockup A2). */
 .layout {
+  composes: w-column from global;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
   width: 100%;
   max-width: 2400px;
-  min-width: 0;
   margin-inline: auto;
   padding: 0 40px 56px;
   color: var(--c-on-surface);

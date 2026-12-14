@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { nav } from '../../app/nav'
 import { signOut } from '../../api/session'
-import { ClickPreference } from './ClickPreference'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
 
 /**
  * Web-only "Sign out" row (upstream has no sign-out UI: a TV stays signed in; a browser may be shared).

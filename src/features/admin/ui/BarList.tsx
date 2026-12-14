@@ -1,7 +1,7 @@
 // A short ranked list of labelled bars (design D: "Most active", "Items by library"): name, a bar against the largest, the number.
 import { useTranslation } from 'react-i18next'
-import { shortNumber } from '../overview/statsModel'
 import styles from './BarList.module.css'
+import { shortNumber } from './shortNumber'
 
 export type BarItem = { key: string; label: string; value: number }
 

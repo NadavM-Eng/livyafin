@@ -1,10 +1,8 @@
 /* The admin Overview in design D (charts): a top bar with filters, four solid tiles, then filled panels on a 12-column grid (3/4/5, 4/5/3, 6/6); container queries make it two columns, then one. */
 .page {
+  composes: w-column from global;
   container: overview / inline-size;
-  display: flex;
-  flex-direction: column;
   gap: 16px;
-  min-width: 0;
   padding-bottom: 24px;
   font-variant-numeric: tabular-nums;
 }
@@ -39,11 +37,11 @@
   /* the app's clock (fixed at the window's top end, AppShell --shell-clock-reserve from the edge) keeps its own column:
      the page sits 40px in (shell 16 + admin layout 24), so the bar stops 144px earlier, plus a 24px gap */
   padding-inline-end: max(0rem, calc(var(--shell-clock-reserve, 0rem) - 16px));
-  border-bottom: 1PX solid var(--admin-grid);
+  border-bottom: 1PX solid var(--web-grid);
 }
 
 .title {
-  composes: big from '../ui/AdminType.module.css';
+  composes: w-big from global;
   margin: 0;
   margin-inline-end: 12px;
   /* 38px line plus 1px above and below: the first row is 40px whether or not controls sit beside it */
@@ -64,7 +62,7 @@
   min-height: 40px;
   padding-block: 0;
   border-radius: 4px;
-  background-color: var(--admin-panel);
+  background-color: var(--web-panel);
   font-size: 16px;
   line-height: 22px;
 }
@@ -94,7 +92,7 @@
 }
 
 .legend {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
@@ -137,16 +135,13 @@
 }
 
 .moreLink {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label w-bare-button from global;
   align-self: flex-start;
   min-height: 32px;
   margin-inline-start: -6px;
   padding: 0 6px;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
   color: var(--c-primary);
-  cursor: pointer;
   outline: none;
 }
 
@@ -162,21 +157,17 @@
 /* ---------- plays by library ---------- */
 
 .libChart {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  composes: adm-stack-8 from global;
 }
 
 .libRows {
+  composes: adm-plain-list from global;
   display: flex;
   flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .libRow {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
   gap: 12px;
@@ -185,9 +176,7 @@
 }
 
 .libName {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  composes: adm-ellipsis from global;
 }
 
 .libTrack {
@@ -216,39 +205,15 @@
 
 /* ---------- SVG charts ---------- */
 
-.chartBox {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
 .chartCaption {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   color: var(--c-on-surface-variant);
-}
-
-.svg {
-  display: block;
-  overflow: visible;
-  /* time runs left to right in every language */
-  direction: ltr;
-}
-
-.axisText {
-  font-size: 16px;
-  fill: var(--c-on-surface-variant);
 }
 
 .bubble {
   fill: var(--c-tertiary);
   fill-opacity: 0.8;
-}
-
-.gridLine {
-  stroke: var(--admin-grid);
-  stroke-width: 1;
 }
 
 .areaTop {
@@ -268,22 +233,10 @@
   stroke-linejoin: round;
 }
 
-.hitArea {
-  fill: transparent;
-}
-
 .lastDot {
   fill: var(--c-tertiary);
-  stroke: var(--admin-panel);
+  stroke: var(--web-panel);
   stroke-width: 2;
-}
-
-.okBar {
-  fill: var(--admin-quiet);
-}
-
-.badBar {
-  fill: var(--c-error);
 }
 
 /* ---------- plays by app ---------- */
@@ -336,18 +289,13 @@
 }
 
 .appLegend {
+  composes: w-column adm-plain-list from global;
   flex: 1 1 160px;
-  display: flex;
-  flex-direction: column;
   gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .appRow {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr) auto;
   gap: 8px;
@@ -361,9 +309,7 @@
 }
 
 .appName {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  composes: adm-ellipsis from global;
 }
 
 .appPercent {
@@ -379,11 +325,9 @@
 }
 
 .stream {
+  composes: w-column from global;
   position: relative;
-  display: flex;
-  flex-direction: column;
   gap: 6px;
-  min-width: 0;
 }
 
 .streamHead {
@@ -396,7 +340,7 @@
 }
 
 .streamWho {
-  composes: heading from '../ui/AdminType.module.css';
+  composes: w-heading from global;
   flex: none;
   max-inline-size: 40%;
   overflow: hidden;
@@ -404,7 +348,7 @@
 }
 
 .streamTitle {
-  composes: primary from '../ui/AdminType.module.css';
+  composes: w-primary from global;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -425,7 +369,7 @@ a.streamTitle:focus-visible {
 }
 
 .streamDetail {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   flex: none;
   max-inline-size: 30%;
   overflow: hidden;
@@ -434,7 +378,7 @@ a.streamTitle:focus-visible {
 }
 
 .streamLine {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -443,14 +387,12 @@ a.streamTitle:focus-visible {
 }
 
 .streamTimes {
+  composes: adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .idleLine {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -461,14 +403,12 @@ a.streamTitle:focus-visible {
 }
 
 .idleText {
+  composes: adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .nowSummary {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -507,14 +447,14 @@ a.streamTitle:focus-visible {
   margin-inline: -8px;
   padding-inline: 8px;
   overflow-y: auto;
-  border-top: 1PX solid var(--admin-grid);
+  border-top: 1PX solid var(--web-grid);
   scrollbar-width: thin;
   scrollbar-color: var(--c-surface-variant) transparent;
   outline: none;
 }
 
 .compact {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: grid;
   grid-template-columns: 10px minmax(0, 0.7fr) minmax(0, 1.6fr) 104px;
   gap: 12px;
@@ -532,16 +472,12 @@ a.streamTitle:focus-visible {
 }
 
 .compactWho {
-  overflow: hidden;
+  composes: adm-ellipsis from global;
   font-weight: 500;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .compactWhat {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  composes: adm-ellipsis from global;
   color: var(--c-on-surface-variant);
   text-decoration: none;
   outline: none;
@@ -606,22 +542,6 @@ a.compactWhat:focus-visible {
 
 /* ---------- attention dialog ---------- */
 
-.attentionDialog {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  box-sizing: border-box;
-  inline-size: 640px;
-  max-inline-size: 100%;
-  padding: 20px;
-  color: var(--c-on-surface);
-}
-
-.dialogButtons {
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* ---------- narrower pages ---------- */
 
 @container overview (max-width: 26rem) {
@@ -656,40 +576,6 @@ a.compactWhat:focus-visible {
 
 /* ---------- chart values on hover, focus or tap ---------- */
 
-.tipArea {
-  position: relative;
-  outline: none;
-  border-radius: 4px;
-  touch-action: manipulation;
-}
-
-.tipArea:focus-visible {
-  box-shadow: 0 0 0 2px var(--c-border);
-}
-
-.tip {
-  composes: secondary from '../ui/AdminType.module.css';
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 20;
-  inline-size: max-content;
-  max-inline-size: min(380px, 100%);
-  box-sizing: border-box;
-  padding: 6px 10px;
-  border: 1PX solid var(--admin-line);
-  border-radius: 4px;
-  background: var(--c-surface-3);
-  color: var(--c-on-surface);
-  box-shadow: 0 4px 16px var(--fx-black-50);
-  white-space: normal;
-  pointer-events: none;
-}
-
-.tipStrong {
-  font-weight: 500;
-}
-
 .tipMuted {
   color: var(--c-on-surface-variant);
 }
@@ -707,7 +593,7 @@ a.compactWhat:focus-visible {
 }
 
 .sizeLegend {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -719,14 +605,6 @@ a.compactWhat:focus-visible {
   border-radius: 50%;
   background: var(--c-tertiary);
   opacity: 0.8;
-}
-
-.guideBand {
-  fill: color-mix(in srgb, var(--c-on-surface) 10%, transparent);
-}
-
-.tipBad {
-  color: var(--c-error);
 }
 
 .slice[data-active] {

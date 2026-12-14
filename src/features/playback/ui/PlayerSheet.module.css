@@ -104,12 +104,6 @@
 }
 
 /* Subtitle delay: TransparentBlack50, 16dp corners, 8dp padding */
-.scrim {
-  background: var(--fx-black-50);
-  border-radius: 16px;
-  padding: 8px;
-}
-
 @keyframes sheet-in {
   from {
     opacity: 0;

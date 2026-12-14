@@ -4,8 +4,8 @@ import { signOut } from '../../api/session'
 import { getServer, setUserProtection, useSessionStore, type SavedUser } from '../../stores/session'
 import { DialogPopup, SelectedDot } from '../../ui'
 import { PinEntryDialog } from './PinEntryDialog'
-import { profileProtectionOf, type ProfileProtection } from './pin'
-import { SetPinFlow } from './SetPinFlow'
+import { profileProtectionOf, type ProfileProtection } from '../common/pin/pin'
+import { SetPinFlow } from '../common/pin/SetPinFlow'
 
 export type ProfileProtectionDialogProps = {
   user: SavedUser

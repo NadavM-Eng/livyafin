@@ -1,7 +1,7 @@
 // Tests for the sign-in page's people list: merging saved and public users, the name filter, the panel's row slot, the lock rule and the type-to-find key rule.
 import { describe, expect, it } from 'vitest'
 import type { SavedUser } from '../../stores/session'
-import { asksForSecret, countTracks, filterPeople, mergeSignInPeople, panelSlot, type SignInPerson } from './signInPeople'
+import { asksForSecret, filterPeople, mergeSignInPeople, panelSlot, type SignInPerson } from './signInPeople'
 import { isTypingKey } from './useTypeToFind'
 
 const A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -37,6 +37,22 @@ describe('mergeSignInPeople', () => {
     expect(out[1].noPassword).toBe(false)
   })
 
+  it('on Jellyfin 12, signs in with one press only people whose last sign-in here worked with an empty password', () => {
+    // 12 lists everyone with a password (UserDto.cs, v12.4)
+    const listed = [
+      { Id: A, HasPassword: true },
+      { Id: B, HasPassword: true },
+      { Id: C, HasPassword: true },
+    ]
+    const here = [saved(A, { emptyPassword: true }), saved(B, { emptyPassword: false }), saved(C)]
+    expect(mergeSignInPeople(here, listed, true).map((p) => p.noPassword)).toEqual([true, false, false])
+    // 10.11 tells the truth: the browser's memory is not used there
+    expect(mergeSignInPeople(here, listed, false).map((p) => p.noPassword)).toEqual([false, false, false])
+    expect(mergeSignInPeople(here, [{ Id: B, HasPassword: false }], false).find((p) => p.id === B)?.noPassword).toBe(true)
+    // a public user never signed in here is asked, whatever the server
+    expect(mergeSignInPeople([], listed, true).every((p) => !p.noPassword)).toBe(true)
+  })
+
   it('normalizes dashed ids and skips entries without one', () => {
     const dashed = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
     const out = mergeSignInPeople([saved(A)], [{ Id: dashed, Name: 'Sam' }, { Name: 'nobody' }])
@@ -59,14 +75,6 @@ describe('filterPeople', () => {
 
   it('returns nothing when no name matches', () => {
     expect(filterPeople(people, 'zz')).toEqual([])
-  })
-})
-
-describe('countTracks', () => {
-  it('counts the columns wider than zero (auto-fit collapses empty ones)', () => {
-    expect(countTracks('120px 120px 120px 0px 0px')).toBe(3)
-    expect(countTracks(' 104px ')).toBe(1)
-    expect(countTracks('none')).toBe(0)
   })
 })
 

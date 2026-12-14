@@ -1,6 +1,7 @@
 // Tests of how the saved quick-action choices are read back from localStorage text.
 import { describe, expect, it } from 'vitest'
-import { parseSavedQuickActions, quickActionsKey } from './quickActionsStore'
+import { userStoreKey } from '../ui/perUserStore'
+import { parseSavedQuickActions } from './quickActionsStore'
 
 describe('parseSavedQuickActions', () => {
   it('reads a map of string lists', () => {
@@ -13,7 +14,7 @@ describe('parseSavedQuickActions', () => {
     expect(parseSavedQuickActions(null)).toEqual({})
   })
   it('keys by server and user', () => {
-    expect(quickActionsKey('srv', 'usr')).toBe('srv:usr')
+    expect(userStoreKey('srv', 'usr')).toBe('srv:usr')
   })
 })
 

@@ -9,6 +9,7 @@
 import type { Locator, Page } from '@playwright/test'
 import type { JellyfinApi } from '../fixtures/api'
 import { TAG, expect, test } from '../fixtures'
+import { pauseAt, rememberTracks, waitForPicture } from '../fixtures/player'
 
 test.use({ channel: 'msedge' })
 // one video at a time
@@ -67,50 +68,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 ${lines.map((text, i) => `Dialogue: 0,${assTime(cueStart(i))},${assTime(cueStart(i) + 3)},Default,,0,0,0,,${text}`).join('\n')}
 `
 
-const norm = (id: string) => id.replace(/-/g, '').toLowerCase()
-
-/** The track choice the player remembers for an item (stores/playbackChoices.ts), written before the app starts. */
-async function rememberTracks(page: Page, api: JellyfinApi, itemId: string, subtitleIndex: number) {
-  const server = await api.get<{ Id: string }>('/System/Info/Public')
-  const key = `wholphin.playbackChoices.v1.${norm(server.Id)}:${norm(api.userId)}`
-  const row = { itemId: norm(itemId), sourceId: norm(itemId), audioIndex: AUDIO, subtitleIndex, updated: Date.now() }
-  await page.addInitScript(
-    ({ key, row }) => {
-      try {
-        const doc = (JSON.parse(localStorage.getItem(key) ?? 'null') as { items?: Record<string, unknown> } | null) ?? { items: {}, stc: {}, delays: {} }
-        doc.items = { ...doc.items, [row.itemId]: row }
-        localStorage.setItem(key, JSON.stringify(doc))
-      } catch {
-        // about:blank has no storage
-      }
-    },
-    { key, row },
-  )
-}
-
 /** Opens the player on the test file with one subtitle track chosen and its content supplied here; resolves once the picture is decoded. */
 async function play(page: Page, api: JellyfinApi, track: number, file: 'js' | 'ass', body: string): Promise<void> {
   const item = await api.findMovie('Multi Track Showcase')
-  await rememberTracks(page, api, item.Id, track)
+  await rememberTracks(page, api, item.Id, { audio: AUDIO, subtitle: track })
   // nothing reaches the server's play state: the reports are answered here
   await page.route(/\/Sessions\/Playing(\/|\?|$)/, (route) => route.fulfill({ status: 204, body: '' }))
   await page.route(new RegExp(`/Subtitles/${track}/\\d+/Stream\\.${file}`, 'i'), (route) =>
     route.fulfill({ status: 200, contentType: file === 'js' ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', body }),
   )
   await page.goto(`/play/${item.Id}`)
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && v.currentTime > 0.5
-  }, null, { timeout: 30_000 })
+  await waitForPicture(page, 0.5)
 }
 
 /** Pauses in the middle of cue `i` (or `offset` seconds away from it), as dragging the seek bar would. */
 async function showCue(page: Page, i: number, offset = 0) {
-  await page.locator('video').evaluate((v: HTMLVideoElement, t) => {
-    v.pause()
-    v.currentTime = t
-  }, cueStart(i) + 1.5 + offset)
-  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => !v.seeking && v.readyState >= 2)).toBe(true)
+  await pauseAt(page, cueStart(i) + 1.5 + offset)
 }
 
 async function leave(page: Page) {

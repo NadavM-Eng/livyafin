@@ -2,16 +2,16 @@
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useApi, useSession } from '../../api/session'
+import { useApi, useUserId } from '../../api/session'
 import { useNav } from '../../app/nav'
 import { toast } from '../../app/toast'
 import { resumeMs } from '../common/itemMenu'
-import { findEpisodeToPlay } from '../detail/series/seriesQueries'
+import { findEpisodeToPlay } from '../common/episodeToPlay'
 
 /** `tmdbId` rides along so the player can offer "Request it" when the file turns out to be gone. */
 export function usePlayTitle(): (type: 'movie' | 'tv', jellyfinId: string, tmdbId: number) => Promise<void> {
   const api = useApi()
-  const userId = useSession()?.user.id
+  const userId = useUserId()
   const go = useNav()
   const { t } = useTranslation()
   return useCallback(

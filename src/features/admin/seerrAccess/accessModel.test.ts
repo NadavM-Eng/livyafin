@@ -1,7 +1,9 @@
 // Tests the Request access queue rules: grouping and order, the badge count, connection state words and tone, the read-only key from the server's configuration, and the error words.
 import { describe, expect, it } from 'vitest'
 import type { AccessRow } from '../../../api/seerrAccess/types'
-import { autoApproveKey, autoApproveShortKey, cleanKey, grantKey, errorKey, groupAsks, keyEditable, stateTone, waitingCount } from './accessModel'
+import en from '../../../i18n/extra/admin/en/seerrAccess.json'
+import he from '../../../i18n/extra/admin/he/seerrAccess.json'
+import { autoApproveKey, autoApproveShortKey, cleanKey, grantKey, reasonKey, errorKey, keyEditable, waitingAsks, stateTone } from './accessModel'
 
 const row = (id: string, state: AccessRow['state'], createdAt: string, decidedAt: string | null = null): AccessRow => ({
   id,
@@ -17,18 +19,15 @@ const row = (id: string, state: AccessRow['state'], createdAt: string, decidedAt
   granted: null,
 })
 
-describe('groupAsks', () => {
-  it('puts the longest waiting first, and the latest decision first', () => {
+describe('waitingAsks', () => {
+  it('keeps the waiting asks, the longest waiting first', () => {
     const rows = [
       row('a', 'waiting', '2026-12-09T10:00:00Z'),
       row('b', 'waiting', '2026-12-08T10:00:00Z'),
       row('c', 'approved', '2026-12-01T10:00:00Z', '2026-12-02T10:00:00Z'),
       row('d', 'declined', '2026-12-01T10:00:00Z', '2026-12-05T10:00:00Z'),
     ]
-    const { waiting, decided } = groupAsks(rows)
-    expect(waiting.map((r) => r.id)).toEqual(['b', 'a'])
-    expect(decided.map((r) => r.id)).toEqual(['d', 'c'])
-    expect(waitingCount(rows)).toBe(2)
+    expect(waitingAsks(rows).map((r) => r.id)).toEqual(['b', 'a'])
   })
 })
 
@@ -80,5 +79,22 @@ describe('decided rows', () => {
     expect(grantKey(null)).toBeNull()
     expect(autoApproveShortKey({ seerrUserId: 1, imported: true, autoApprove: 'movies' })).toBe('web_admin_access_auto_movies_short')
     expect(autoApproveShortKey({ seerrUserId: 1, imported: true, autoApprove: 'none' })).toBeNull()
+  })
+
+  it('have their words in English and Hebrew for every kind (the keys are built, so no string search finds them)', () => {
+    for (const autoApprove of ['all', 'movies', 'tv'] as const) {
+      for (const k of [autoApproveKey({ seerrUserId: 3, imported: false, autoApprove }), autoApproveShortKey({ seerrUserId: 3, imported: false, autoApprove })]) {
+        expect(en, k!).toHaveProperty([k!])
+        expect(he, k!).toHaveProperty([k!])
+      }
+    }
+  })
+})
+
+describe('reasonKey', () => {
+  it('says a sign-up "Requests" tick not given yet apart from one given', () => {
+    expect(reasonKey({ reason: 'granted', state: 'waiting' })).toBe('web_admin_access_reason_granted_waiting')
+    expect(reasonKey({ reason: 'granted', state: 'approved' })).toBe('web_admin_access_reason_granted')
+    expect(reasonKey({ reason: 'no_account', state: 'waiting' })).toBe('web_admin_access_reason_no_account')
   })
 })

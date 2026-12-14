@@ -3,18 +3,18 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { getItemImageUrl } from '../../../api/images'
 import { clearBackdrop } from '../../../app/backdrop'
 import { useSessionStore } from '../../../stores/session'
-import { ExpandableButton, FaIcon, LoadingRow, OverviewText } from '../../../ui'
-import { ITEM_ROW_FIELDS } from '../../common/itemFields'
+import { ExpandableButton, FaIcon, LoadingRow, observeResize, OverviewText } from '../../../ui'
+import { ITEM_ROW_FIELDS } from '../../../api/itemFields'
 import { useItemActions } from '../../common/useItemActions'
 import { useTranslate } from '../../common/useTranslate'
-import { CARD_HEIGHT } from '../../common/viewOptions'
+import { CARD_HEIGHT } from '../../../lib/library/viewOptions'
 import { PosterItemsRow } from '../common/PosterItemsRow'
-import { detailKeys, usePagedItems } from '../common/detailQueries'
-import { personDates } from '../common/detailText'
-import { MediaInfoDialog } from '../common/MediaInfoDialog'
+import { detailKeys, usePagedRequest } from '../common/detailQueries'
+import { personDates } from '../../common/detailText'
+import { MediaInfoDialog } from '../../common/MediaInfoDialog'
 import { useMinuteClock } from '../common/useMinuteClock'
 import styles from './PersonPage.module.css'
-import { mayTakeInitialFocus } from '../../../app/shell'
+import { focusOnArrival } from '../../../app/shell'
 import { DetailDiscoverRow } from '../../discover/DetailDiscover'
 
 /** Pager page size of the filmography rows (PersonViewModel.fetchRow). */
@@ -22,7 +22,7 @@ const PAGE_SIZE = 15
 
 function FilmographyRow({ personId, kind, titleKey, enabled }: { personId: string; kind: BaseItemKind; titleKey: string; enabled: boolean }) {
   const { t } = useTranslate()
-  const paged = usePagedItems(
+  const paged = usePagedRequest(
     [...detailKeys.item(personId), 'filmography', kind],
     enabled
       ? {
@@ -42,10 +42,10 @@ function FilmographyRow({ personId, kind, titleKey, enabled }: { personId: strin
   // and the column's 16dp spacing still applies around the empty item: the placeholder keeps that rhythm.
   if (!enabled) return <div aria-hidden="true" />
   const base = t(titleKey)
-  if (paged.isError && paged.total == null) {
+  if (paged.status === 'error') {
     return <LoadingRow title={base} message={paged.error instanceof Error ? paged.error.message : String(paged.error)} error />
   }
-  if (paged.total == null) return <LoadingRow title={base} message={t('loading')} />
+  if (paged.status === 'pending') return <LoadingRow title={base} message={t('loading')} />
   if (paged.total === 0) return <div aria-hidden="true" />
   const episode = kind === 'Episode'
   return (
@@ -87,24 +87,16 @@ export function PersonPage({ item }: { item: BaseItemDto }) {
 
   // The header takes focus on arrival (PersonPage.kt headerFocusRequester); never on touch, never stealing focus.
   const infoRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (matchMedia('(hover: none)').matches) return
-    const raf = requestAnimationFrame(() => {
-      if (mayTakeInitialFocus()) infoRef.current?.querySelector<HTMLElement>('[data-focusable]')?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [])
+  useEffect(() => focusOnArrival(() => infoRef.current?.querySelector<HTMLElement>('[data-focusable]')), [])
 
   // RoundedCornerShape(10) on the panel: a circular corner of 10% of its shorter side, which CSS cannot express
   // for a box of unknown height (a percent radius is elliptical), so it follows the measured box.
   useEffect(() => {
     const el = infoRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
+    if (!el) return
     const apply = () => el.style.setProperty('--info-radius', `${Math.min(el.offsetWidth, el.offsetHeight) * 0.1}px`)
     apply()
-    const ro = new ResizeObserver(apply)
-    ro.observe(el)
-    return () => ro.disconnect()
+    return observeResize(el, apply)
   }, [])
   // The photo's aspect ratio (width / height) for its circular 10% corners, see PersonPage.module.css.
   const [photoAspect, setPhotoAspect] = useState<number | null>(null)

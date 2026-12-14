@@ -1,0 +1,178 @@
+/* The admin panel's own shared styles, loaded once by AdminLayout: the panel colours, the scrollbars and a few layout patterns (the colours, text sizes and pop-up surface every web page shares are in src/theme/web.css). Modules use the classes with `composes: adm-x from global` (a composed module would be copied into every chunk that composes it). */
+
+:root {
+  /* design D: a bar's empty track, the quiet grey of bars and legends (the colours every web page shares are --web-* in src/theme/web.css) */
+  --admin-track: var(--c-surface-variant);
+  --admin-quiet: color-mix(in srgb, var(--c-on-surface-variant) 64%, var(--c-surface));
+}
+
+/* Scrollbars on admin pages (K-Tables): 6px and dark in every scrolling box, 8px and lighter while hovered or dragged.
+   The bar is 8px wide; a 1px clear edge makes the resting thumb 6px. Chromium and Safari draw them from the -webkit-
+   parts, which they use only while scrollbar-width and scrollbar-color are auto: global.css sets both on every element,
+   so admin boxes put them back to auto; engines without the -webkit- parts get the standard thin bar. In PX: a
+   scrollbar does not follow the interface scale. Every selector is in :where(), so a box that hides its scrollbar
+   with its own class keeps it hidden. */
+:where(html:has([data-admin-layout])),
+:where([data-admin-layout]),
+:where([data-admin-layout] *),
+:where([data-admin-select-list]),
+:where([data-admin-select-list] *) {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :where(html:has([data-admin-layout])),
+  :where([data-admin-layout]),
+  :where([data-admin-layout] *),
+  :where([data-admin-select-list]),
+  :where([data-admin-select-list] *) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--c-surface-variant) transparent;
+  }
+}
+
+:where(html:has([data-admin-layout]))::-webkit-scrollbar,
+:where([data-admin-layout]) ::-webkit-scrollbar,
+:where([data-admin-select-list])::-webkit-scrollbar {
+  inline-size: 8PX;
+  block-size: 8PX;
+  background: transparent;
+}
+
+:where(html:has([data-admin-layout]))::-webkit-scrollbar-thumb,
+:where([data-admin-layout]) ::-webkit-scrollbar-thumb,
+:where([data-admin-select-list])::-webkit-scrollbar-thumb {
+  border: 1PX solid transparent;
+  border-radius: 4PX;
+  background: var(--c-surface-variant) padding-box;
+}
+
+:where(html:has([data-admin-layout]))::-webkit-scrollbar-thumb:hover,
+:where(html:has([data-admin-layout]))::-webkit-scrollbar-thumb:active,
+:where([data-admin-layout]) ::-webkit-scrollbar-thumb:hover,
+:where([data-admin-layout]) ::-webkit-scrollbar-thumb:active,
+:where([data-admin-select-list])::-webkit-scrollbar-thumb:hover,
+:where([data-admin-select-list])::-webkit-scrollbar-thumb:active {
+  border-width: 0;
+  background: var(--web-field-hover);
+}
+
+:where(html:has([data-admin-layout]))::-webkit-scrollbar-track,
+:where(html:has([data-admin-layout]))::-webkit-scrollbar-corner,
+:where([data-admin-layout]) ::-webkit-scrollbar-track,
+:where([data-admin-layout]) ::-webkit-scrollbar-corner,
+:where([data-admin-select-list])::-webkit-scrollbar-track,
+:where([data-admin-select-list])::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Layout patterns many admin modules share (compose them; the module keeps whatever else the element needs). */
+.adm-stack-8 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* the buttons of a dialog or form, at the end */
+.adm-buttons-end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* one line, cut with "…" */
+.adm-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A quiet link in a panel ("All plays", "Transcoding"): the label size (compose w-label too) in the primary colour, underlined under the pointer and on keyboard focus. */
+.adm-head-link {
+  color: var(--c-primary);
+  text-decoration: none;
+  border-radius: 4px;
+  outline: none;
+}
+
+.adm-head-link:hover,
+.adm-head-link:focus-visible {
+  text-decoration: underline;
+}
+
+.adm-head-link:focus-visible {
+  box-shadow: 0 0 0 2px var(--c-border);
+}
+
+/* A list of whole-row links with a side column (Users, Libraries; board P-Users, P-Libraries). Each page sets its own
+   columns on the head and the rows, and its own keyboard focus. */
+.adm-list-count {
+  color: var(--c-on-surface-variant);
+  white-space: nowrap;
+}
+
+.adm-list-side {
+  grid-column: span 4;
+  gap: 16px;
+}
+
+.adm-list-head,
+.adm-list-row {
+  display: grid;
+  gap: 0 16px;
+  align-items: center;
+}
+
+.adm-list-head {
+  padding-bottom: 8px;
+  border-bottom: 1PX solid var(--web-grid);
+  color: var(--c-on-surface-variant);
+}
+
+.adm-list-row {
+  min-height: 52px;
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: 4px;
+  color: var(--c-on-surface);
+  text-decoration: none;
+  outline: none;
+}
+
+.adm-list-row:hover {
+  background: color-mix(in srgb, var(--c-on-surface) 6%, transparent);
+}
+
+.adm-list-chevron {
+  color: var(--c-on-surface-variant);
+  text-align: end;
+}
+
+/* the chevron is the text character ›, which right-to-left text already shows mirrored: no flip here */
+
+@container (max-width: 66rem) {
+  .adm-list-side {
+    grid-column: span 12;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 40rem) {
+  .adm-list-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* a phone: each row says what its columns are */
+  .adm-list-head {
+    display: none;
+  }
+}

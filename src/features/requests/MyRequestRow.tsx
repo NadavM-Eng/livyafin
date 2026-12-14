@@ -1,33 +1,26 @@
 // A row of "Your requests": the title (its details load per row), "Film · 2024" or "Show · Season 2", the date asked, the request's status, and Cancel request or Play.
+import { useState } from 'react'
 import { useTranslate } from '../common/useTranslate'
-import {
-  fromMovie,
-  fromTv,
-  jellyfinIdOf,
-  RequestStatus,
-  useSeerrImageContext,
-  yearOfDate,
-  type MediaRequest,
-  type MovieDetails,
-  type TvDetails,
-} from '../../api/seerr'
-import { discoveredItemHref, itemDestinationHref } from '../discover/links'
-import { useTitleDetails } from './requestQueries'
-import { requestRowState, requestSeasonNumbers } from './requestStatus'
-import { filmLine, formatRequestDate, requestedSeasonsLine } from './requestText'
+import { fromTitle, jellyfinIdOf, type MediaRequest, RequestStatus, useSeerrImageContext, useTitleDetails, yearOfDate } from '../../api/seerr'
+import { discoveredItemHref, itemDestinationHref } from '../common/requests/links'
+import { requestRowState, requestSeasonNumbers } from '../common/requests/requestStatus'
+import { filmLine, formatRequestDate, requestedSeasonsLine } from '../common/requests/requestText'
+import { useNearScreen } from './useNearScreen'
 import { useRequestsUi } from './requestsUi'
 import { RowButton } from './RowButton'
-import { StatusLine } from './StatusLine'
+import { StatusLine } from '../common/requests/StatusLine'
 import { TitleRow } from './TitleRow'
-import { titleKey } from './useRequestFlow'
+import { titleKey } from '../common/requests/useRequestFlow'
 
 export function MyRequestRow({ request, type, id }: { request: MediaRequest; type: 'movie' | 'tv'; id: number }) {
   const { t } = useTranslate()
   const ui = useRequestsUi()
   const ctx = useSeerrImageContext()
-  const details = useTitleDetails(type, id)
+  // details only for rows within a screen of being seen (50 rows would ask 50 times on open)
+  const [rowEl, setRowEl] = useState<HTMLDivElement | null>(null)
+  const details = useTitleDetails(type, id, { enabled: useNearScreen(rowEl) })
   const data = details.data
-  const item = data ? (type === 'movie' ? fromMovie(ctx, data as MovieDetails) : fromTv(ctx, data as TvDetails)) : null
+  const item = data ? fromTitle(ctx, type, data) : null
   const jellyfinId = jellyfinIdOf(request.media) ?? item?.jellyfinItemId ?? null
   const key = titleKey(type, id)
   // the title's own details, once loaded, know best whether it is still in the library (also found again under a new id)
@@ -46,6 +39,7 @@ export function MyRequestRow({ request, type, id }: { request: MediaRequest; typ
 
   return (
     <TitleRow
+      ref={setRowEl}
       variant="request"
       rowKey={key}
       posterUrl={item?.posterUrl ?? null}
@@ -58,7 +52,7 @@ export function MyRequestRow({ request, type, id }: { request: MediaRequest; typ
         <RowButton
           action={row.action}
           busy={ui.flow.busy.has(key)}
-          onRequest={(is4k) => void ui.flow.requestFilm(ref, is4k)}
+          onRequest={(is4k) => void ui.flow.requestFilm(ref, { is4k })}
           onSeasons={() =>
             ui.openSeasons({ id, title, posterUrl: item?.posterUrl ?? null, year: yearOfDate(item?.releaseDate) })
           }

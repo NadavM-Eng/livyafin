@@ -15,7 +15,9 @@ import { getAuthenticationApi } from '@jellyfin/sdk/lib/utils/api/authentication
 import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
 import { getSystemApi } from '@jellyfin/sdk/lib/utils/api/system-api'
 import { getUserApi } from '@jellyfin/sdk/lib/utils/api/user-api'
-import { isUuid, normalizeId } from '../lib/ids'
+import { APP_NAME } from '../lib/buildInfo'
+import { errorMessage, httpStatus } from '../lib/errors'
+import { isUuid, normalizeId, randomId } from '../lib/ids'
 import { readString, writeString } from '../lib/storage'
 import {
   getServer,
@@ -51,11 +53,6 @@ export const QUICK_CONNECT_POLL_MS = 5000
 // Client identity (spec 06 §5.9)
 
 const DEVICE_ID_KEY = 'wholphin.deviceId'
-
-function randomId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID().replace(/-/g, '')
-  return Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
-}
 
 /** Stable random id per browser profile. */
 export function getDeviceId(): string {
@@ -100,7 +97,7 @@ export function deviceNameFromUserAgent(ua: string): string {
   return os ? `${browser} on ${os}` : browser
 }
 
-export const CLIENT_NAME = 'Wholphin Web'
+export const CLIENT_NAME = APP_NAME
 export const CLIENT_VERSION = __APP_VERSION__
 
 export const jellyfin = new Jellyfin({
@@ -119,16 +116,14 @@ export function getSession(): CurrentSession | null {
   return useSessionStore.getState().current
 }
 
-/** SDK instance for the signed-in user (non-React). Throws when signed out. */
-export function getApi(): Api {
-  const s = getSession()
-  if (!s) throw new Error('No Jellyfin session')
-  return s.api
-}
-
 /** Current session (re-renders on change); null when signed out. */
 export function useSession(): CurrentSession | null {
   return useSessionStore((s) => s.current)
+}
+
+/** The signed-in user's id, '' without a session. */
+export function useUserId(): string {
+  return useSession()?.user.id ?? ''
 }
 
 /** SDK instance for the signed-in user. Throws if there is no session (pages under AppShell always have one). */
@@ -169,15 +164,6 @@ export class SessionError extends Error {
     this.tried = opts.tried ?? []
     this.status = opts.status ?? null
   }
-}
-
-function httpStatus(err: unknown): number | null {
-  const s = (err as { response?: { status?: unknown } } | null)?.response?.status
-  return typeof s === 'number' ? s : null
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
 }
 
 function toSessionError(err: unknown): SessionError {
@@ -467,8 +453,30 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
+/** Resolves at once on a shown page; on a hidden one, when it is shown again (or rejects when `signal` aborts). */
+function whenShown(signal?: AbortSignal): Promise<void> {
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const shown = () => {
+      if (document.visibilityState === 'hidden') return
+      stop()
+      resolve()
+    }
+    const aborted = () => {
+      stop()
+      reject(new SessionError('cancelled'))
+    }
+    const stop = () => {
+      document.removeEventListener('visibilitychange', shown)
+      signal?.removeEventListener('abort', aborted)
+    }
+    document.addEventListener('visibilitychange', shown)
+    signal?.addEventListener('abort', aborted)
+  })
+}
+
 /**
- * Polls `GET /QuickConnect/Connect?secret=` every 5 s until authorized, then exchanges the secret
+ * Polls `GET /QuickConnect/Connect?secret=` every 5 s (not while the tab is hidden) until authorized, then exchanges the secret
  * (`POST /Users/AuthenticateWithQuickConnect`) and becomes that user. Abort with the signal.
  */
 export async function waitForQuickConnect(
@@ -478,6 +486,8 @@ export async function waitForQuickConnect(
 ): Promise<CurrentSession> {
   const auth = getAuthenticationApi(jellyfin.createApi(server.url))
   for (;;) {
+    // a hidden tab does not ask (Jellyfin's code expires from when it was made, not from the last ask); shown again, it asks at once
+    await whenShown(signal)
     if (signal?.aborted) throw new SessionError('cancelled')
     let authenticated = false
     try {
@@ -539,10 +549,6 @@ export function leaveUser() {
   const stored = cur ? getUser(cur.server.id, cur.user.id) : null
   if (cur?.user.accessToken && !stored?.accessToken) {
     void getSessionApi(cur.api).reportSessionEnded({ timeout: PROBE_TIMEOUT_MS }).catch(() => undefined)
-    // ... and its Seerr session (Discover), whose cookie would outlive it (security review N7). Loaded on demand.
-    const { id: serverId } = cur.server
-    const { id: userId } = cur.user
-    void import('./seerr/session').then((m) => m.endSeerrSessionOf(serverId, userId)).catch(() => undefined)
   }
   useSessionStore.setState((s) => ({
     current: null,

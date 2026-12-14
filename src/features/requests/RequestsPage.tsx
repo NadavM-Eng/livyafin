@@ -1,38 +1,41 @@
 // The Request content page (/requests, web only): search Seerr for films and shows and request them here, never on Seerr's own site; with nothing typed it lists "Your requests". Every state of the R-* boards.
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
+import { setParam } from '../../lib/url'
 import { useTranslate } from '../common/useTranslate'
 import { useSearchParams } from 'react-router'
-import { refreshSeerr, useSeerrSession } from '../../api/seerr'
-import { seerrViaServer } from '../../api/seerr/client'
+import { refreshSeerr, useQuota, useSeerrSession } from '../../api/seerr'
 import { clearBackdrop } from '../../app/backdrop'
-import { CalButton } from '../calendar/CalButton'
-import cal from '../calendar/calendar.module.css'
-import { SeerrLinkDialog } from '../discover/SeerrLinkDialog'
+import cal from '../../ui/webLook/webLook.module.css'
 import { AccessPanel } from './AccessPanel'
-import { ConnectForm } from './ConnectForm'
 import { KindSwitch, type RequestKind } from './KindSwitch'
 import { LinkedRequests } from './LinkedRequests'
 import { LoadingRows } from './LoadingRows'
 import { quotaText, quotaView } from './quota'
-import { useQuota } from './requestQueries'
-import req from './requests.module.css'
-import { RequestSearchField } from './RequestSearchField'
+import req from '../common/requests/requests.module.css'
+import { SearchField } from '../../ui/web/SearchField'
+import { useArrivalFocus } from './useArrivalFocus'
 import styles from './RequestsPage.module.css'
 import { RequestState } from './RequestState'
+import { SetPasswordAction } from '../common/requests/SetPasswordAction'
+import { useMaySetPassword } from '../common/requests/useMaySetPassword'
 import { ServiceError } from './ServiceError'
-import { useDebouncedValue } from './useDebouncedValue'
 
 const kindFrom = (v: string | null): RequestKind => (v === 'movie' || v === 'tv' ? v : 'all')
+
+/** Typing searches after this pause (R-Controls: "Typing searches after 300 ms"). */
+const SEARCH_DEBOUNCE_MS = 300
 
 export default function RequestsPage() {
   const { t } = useTranslate()
   const seerr = useSeerrSession()
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState(() => params.get('q') ?? '')
-  const q = useDebouncedValue(text.trim())
+  const q = useDebouncedValue(text.trim(), SEARCH_DEBOUNCE_MS)
   const kind = kindFrom(params.get('kind'))
   const inputRef = useRef<HTMLInputElement | null>(null)
+  useArrivalFocus(inputRef)
 
   // the page shows no backdrop: the previous page's picture must not stay behind it
   useEffect(() => clearBackdrop(), [])
@@ -41,33 +44,16 @@ export default function RequestsPage() {
   const urlQ = params.get('q') ?? ''
   useEffect(() => {
     if (urlQ === q) return
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (q) next.set('q', q)
-        else next.delete('q')
-        return next
-      },
-      { replace: true, preventScrollReset: true },
-    )
+    setParam(setParams, 'q', q, { preventScrollReset: true })
     // urlQ is only compared
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, setParams])
-  const setKind = (k: RequestKind) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (k === 'all') next.delete('kind')
-        else next.set('kind', k)
-        return next
-      },
-      { replace: true, preventScrollReset: true },
-    )
+  const setKind = (k: RequestKind) => setParam(setParams, 'kind', k === 'all' ? null : k, { preventScrollReset: true })
 
   const linked = seerr.status === 'linked'
   const f = seerr.flags
-  // server mode, browse only: no allowance line (board RQ-No-Permission)
-  const mayRequest = !seerrViaServer() || f.requestMovieEnabled || f.request4kMovieEnabled || f.requestTvEnabled || f.request4kTvEnabled
+  // browse only: no allowance line (board RQ-No-Permission)
+  const mayRequest = f.requestMovieEnabled || f.request4kMovieEnabled || f.requestTvEnabled || f.request4kTvEnabled
   const quota = useQuota()
   const line = linked && mayRequest ? quotaText(quotaView(quota.data), t) : null
 
@@ -76,7 +62,15 @@ export default function RequestsPage() {
       <header className={styles.header}>
         <h1 className={styles.title}>{t('web_request_title')}</h1>
         <div className={styles.searchRow}>
-          <RequestSearchField value={text} onChange={setText} inputRef={inputRef} />
+          <SearchField
+            value={text}
+            onChange={setText}
+            label={t('web_request_search_placeholder')}
+            width={640}
+            className={styles.search}
+            inputRef={inputRef}
+            data-request-search
+          />
           <KindSwitch value={kind} onChange={setKind} />
         </div>
         {line && (
@@ -92,12 +86,11 @@ export default function RequestsPage() {
   )
 }
 
-/** What shows under the search field for the person's Seerr connection. */
+/** What shows under the search field for the person's standing in Seerr (our server's answer). */
 function Body({ q, kind }: { q: string; kind: RequestKind }) {
   const { t } = useTranslate()
   const seerr = useSeerrSession()
-  const [again, setAgain] = useState(false)
-  const [dialog, setDialog] = useState(false)
+  const maySetPassword = useMaySetPassword()
 
   switch (seerr.status) {
     case 'checking':
@@ -106,28 +99,16 @@ function Body({ q, kind }: { q: string; kind: RequestKind }) {
     case 'error':
       if (seerr.status === 'unavailable' && !seerr.error) return <RequestState icon="info" title={t('web_request_unavailable')} state="unavailable" />
       return <ServiceError onRetry={() => void refreshSeerr()} />
-    case 'notLinked':
-      return <ConnectForm />
-    case 'expired': {
-      const method = seerr.link?.method ?? 'jellyfin'
-      if (again && method === 'jellyfin') return <ConnectForm again />
-      return (
-        <>
-          <RequestState icon="link" title={t('web_request_expired')} body={t('web_request_expired_body')} state="expired">
-            <CalButton variant="filled" onClick={() => (method === 'jellyfin' ? setAgain(true) : setDialog(true))} data-request-reconnect>
-              {t('web_request_reconnect')}
-            </CalButton>
-          </RequestState>
-          <SeerrLinkDialog open={dialog} method={method} onClose={() => setDialog(false)} />
-        </>
-      )
-    }
     case 'linked':
       return <LinkedRequests q={q} kind={kind} />
-    // server mode (docs/spec/auth/seerr-no-sign-in-plan.md): no Seerr account yet, or an account that may not request
+    // nobody signs in to Seerr (docs/spec/auth/seerr-no-sign-in-plan.md): no Seerr account yet, or an account that may not request
     case 'noAccount':
       return <AccessPanel />
     case 'notEligible':
-      return <RequestState icon="info" title={t('web_request_access_not_eligible_title')} body={t('web_request_access_not_eligible_body')} state="not-eligible" />
+      return (
+        <RequestState icon="info" title={t('web_request_access_not_eligible_title')} body={t(maySetPassword ? 'web_request_access_not_eligible_body_pw' : 'web_request_access_not_eligible_body')} state="not-eligible">
+          <SetPasswordAction style="cal" />
+        </RequestState>
+      )
   }
 }

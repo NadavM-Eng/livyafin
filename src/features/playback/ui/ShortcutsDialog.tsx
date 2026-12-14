@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next'
-import { plainT } from './text'
 import { Button } from '../../../ui'
 import { SHORTCUT_SHEET } from './keymap'
 import { PlayerSheet } from './PlayerSheet'
 import styles from './ShortcutsDialog.module.css'
+import { plainT } from '../../../lib/format'
 
 /** Web addition: the "?" sheet listing the player's keyboard shortcuts. */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {

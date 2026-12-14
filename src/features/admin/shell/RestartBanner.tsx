@@ -6,11 +6,12 @@ import { useShallow } from 'zustand/react/shallow'
 import { dispatchPower, useAdminLiveStore } from '../api/liveStore'
 import { usePlugins, useSystemInfo } from '../api/queries'
 import { POWER_MUTATION_KEY, useRestartServer } from '../api/serverActions'
-import { AdminButton } from '../ui/AdminButton'
-import { LineIcon } from '../ui/LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { RestartDialog } from './PowerDialogs'
 import styles from './RestartBanner.module.css'
-import { elapsed, RESTART_BACK_MS, restartLine } from './restartLine'
+import { RESTART_BACK_MS, restartLine } from './restartLine'
+import { formatClock } from '../../../lib/format'
 import { restartReasons, shortRestartReason } from './restartReasons'
 
 /** `inline` is kept for the callers; the line is always the top bar's one line now. */
@@ -77,9 +78,9 @@ export function RestartBanner(_props: { inline?: boolean }) {
             </span>
           )}
         </span>
-        <AdminButton kind="primary" onClick={() => setConfirming(true)} disabled={powerBusy} loading={powerBusy} className={styles.action} data-admin-restart-button>
+        <WebButton kind="primary" onClick={() => setConfirming(true)} disabled={powerBusy} loading={powerBusy} className={styles.action} data-admin-restart-button>
           {t('web_admin_api_restart')}
-        </AdminButton>
+        </WebButton>
       </>
     )
   } else if (line.kind === 'restarting' || line.kind === 'shuttingDown') {
@@ -89,7 +90,7 @@ export function RestartBanner(_props: { inline?: boolean }) {
           <span className={styles.spin} aria-hidden="true" />
           <span className={styles.stateText}>{t(line.kind === 'restarting' ? 'web_admin_shell_line_restarting' : 'web_admin_shell_line_shutting_down')}</span>
         </span>
-        {line.kind === 'restarting' && <span className={styles.detail}>{t('web_admin_shell_line_restarting_detail', { p1: elapsed(line.seconds) })}</span>}
+        {line.kind === 'restarting' && <span className={styles.detail}>{t('web_admin_shell_line_restarting_detail', { p1: formatClock(line.seconds * 1000) })}</span>}
       </>
     )
   } else if (line.kind === 'back') {
@@ -106,9 +107,9 @@ export function RestartBanner(_props: { inline?: boolean }) {
           <LineIcon name="error" size={18} />
           <span className={styles.stateText}>{t('web_admin_shell_line_slow')}</span>
         </span>
-        <AdminButton kind="text" onClick={() => void info.refetch()} data-admin-restart-retry>
+        <WebButton kind="text" onClick={() => void info.refetch()} data-admin-restart-retry>
           {t('web_admin_shell_line_try_again')}
-        </AdminButton>
+        </WebButton>
       </>
     )
   } else {

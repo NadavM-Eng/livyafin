@@ -1,14 +1,17 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { formatClock } from '../../../lib/format'
+import { usePlaybackStore } from '../engine'
 import styles from './DpadSeekOverlay.module.css'
 import { TrickplayPreview } from './TrickplayPreview'
 
 /**
  * `DpadSeekOverlay` (overlay/DpadSeekOverlay.kt): with "D-pad seek: trickplay" the arrows move a pending position
  * shown here (preview at that point, a static seek bar, timecodes), bottom-center at 95% width. The timecodes are
- * clocks ("52:53", "-1:07:20"), like the control strip's (owner request; upstream writes them in words).
+ * clocks ("52:53", "-1:07:20"), like the control strip's (owner request; upstream writes them in words). It reads
+ * the buffered end itself: in the player that value changes with every `timeupdate` while the buffer grows.
  */
-export function DpadSeekOverlay({ positionMs, durationMs, bufferedMs }: { positionMs: number; durationMs: number; bufferedMs: number }) {
+export function DpadSeekOverlay({ positionMs, durationMs }: { positionMs: number; durationMs: number }) {
+  const bufferedMs = usePlaybackStore((s) => s.bufferedMs)
   const box = useRef<HTMLDivElement>(null)
   const preview = useRef<HTMLDivElement>(null)
   const pct = durationMs > 0 ? Math.min(1, Math.max(0, positionMs / durationMs)) : 0

@@ -1,6 +1,7 @@
 // The player's favourite button (web addition). It goes through the app's one favourite action (useItemActions),
 // which patches the query caches; the playback store's own copies of the item follow those patches (engine.ts,
 // onItemPatched). Here the real action and the real store, with only the server call replaced.
+// @vitest-environment jsdom
 import type { BaseItemDto, UserItemDataDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
@@ -326,7 +327,7 @@ describe('the player favourite button', () => {
 
 describe('the playback store and item patches', () => {
   it('a favourite change made elsewhere reaches the playing item, its queue entry and next up; ids match with or without dashes', async () => {
-    const { patchItemInCaches, withUserData } = await import('../../common/itemCache')
+    const { patchItemInCaches, withUserData } = await import('../../../api/itemCache')
     const dashed = '0f8fad5b-d9cb-469f-a165-70867728950e'
     const plain = dashed.replace(/-/g, '')
     const item: BaseItemDto = { Id: plain, Type: 'Episode', UserData: ud({ IsFavorite: false }) }
@@ -340,7 +341,7 @@ describe('the playback store and item patches', () => {
   })
 
   it('a change of another item leaves the store untouched', async () => {
-    const { patchItemInCaches, withUserData } = await import('../../common/itemCache')
+    const { patchItemInCaches, withUserData } = await import('../../../api/itemCache')
     play(movie(false))
     const before = usePlaybackStore.getState()
     patchItemInCaches(qc, 'zz', (i) => withUserData(i, { IsFavorite: true }))

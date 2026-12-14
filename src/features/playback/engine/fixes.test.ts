@@ -1,7 +1,28 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
 import { createBackend } from './backends'
-import { ProgressReporter } from './reporting'
+import { ProgressReporter } from '../../../api/playback/reporting'
 import { activeCues } from './subtitles/cues'
+
+// a stand-in for hls.js that records when the module is loaded and when it attaches to the element
+const hlsLoaded = vi.hoisted(() => ({ count: 0, attached: 0 }))
+vi.mock('hls.js', () => {
+  hlsLoaded.count++
+  class FakeHls {
+    static isSupported = () => true
+    static Events = { FRAG_LOADED: 'f', ERROR: 'e' }
+    static ErrorTypes = {}
+    static ErrorDetails = {}
+    config = { startPosition: -1 }
+    on() {}
+    attachMedia() {
+      hlsLoaded.attached++
+    }
+    loadSource() {}
+    destroy() {}
+  }
+  return { default: FakeHls }
+})
 
 describe('activeCues', () => {
   it('keeps a long cue that overlaps more than 50 later cues', () => {
@@ -12,7 +33,7 @@ describe('activeCues', () => {
 })
 
 describe('NativeBackend start seek', () => {
-  it('a destroyed backend does not seek the next stream', () => {
+  it('a destroyed backend does not seek the next stream', async () => {
     const video = document.createElement('video')
     vi.spyOn(video, 'load').mockImplementation(() => undefined)
     const seeks: number[] = []
@@ -20,19 +41,34 @@ describe('NativeBackend start seek', () => {
         seeks.push(v)
       },
       configurable: true })
-    const a = createBackend(video, false, false, { onFatal: () => undefined })
+    const a = await createBackend(video, false, false, { onFatal: () => undefined })
     a.load('http://x/a', 400)
     a.destroy()
-    const b = createBackend(video, false, false, { onFatal: () => undefined })
+    const b = await createBackend(video, false, false, { onFatal: () => undefined })
     b.load('http://x/b', 0)
     video.dispatchEvent(new Event('loadedmetadata'))
     expect(seeks).toEqual([])
     // and a live backend still applies its own start seek
     b.destroy()
-    const c = createBackend(video, false, false, { onFatal: () => undefined })
+    const c = await createBackend(video, false, false, { onFatal: () => undefined })
     c.load('http://x/c', 12)
     video.dispatchEvent(new Event('loadedmetadata'))
     expect(seeks).toEqual([12])
+  })
+})
+
+describe('hls.js', () => {
+  it('is loaded only for a stream that needs it, and touches the element only when it loads', async () => {
+    const video = document.createElement('video')
+    vi.spyOn(video, 'load').mockImplementation(() => undefined)
+    await createBackend(video, false, false, { onFatal: () => undefined })
+    expect(hlsLoaded.count).toBe(0)
+    const b = await createBackend(video, true, false, { onFatal: () => undefined })
+    expect(hlsLoaded.count).toBe(1)
+    expect(b.kind).toBe('hlsjs')
+    expect(hlsLoaded.attached).toBe(0)
+    b.load('http://x/master.m3u8', 0)
+    expect(hlsLoaded.attached).toBe(1)
   })
 })
 
@@ -50,66 +86,30 @@ describe('ProgressReporter after release', () => {
     }
     const r = new ProgressReporter(
       api as never,
-      { itemId: 'i', mediaSourceId: null, playMethod: 'DirectPlay', audioStreamIndex: 1, subtitleStreamIndex: null, playSessionId: 'p', liveStreamId: null },
+      () => ({ itemId: 'i', mediaSourceId: null, playMethod: 'DirectPlay', audioStreamIndex: 1, subtitleStreamIndex: null, playSessionId: 'p', liveStreamId: null }),
       { positionMs: () => 5000, isPaused: () => false, isMuted: () => false, volume: () => 1 },
     )
     r.release({ failed: true })
-    r.updateTracks(2, null)
-    r.onSeeked()
+    r.report()
     await Promise.resolve()
     expect(post).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
-})
 
-describe('wake lock', () => {
-  afterEach(() => {
-    vi.resetModules()
-    vi.unstubAllGlobals()
-  })
-
-  function mockWakeLock() {
-    const created: { released: boolean; release: () => Promise<void>; addEventListener: () => void }[] = []
-    const resolvers: (() => void)[] = []
-    const request = vi.fn(
-      () =>
-        new Promise((resolve) => {
-          const s = {
-            released: false,
-            release: () => {
-              s.released = true
-              return Promise.resolve()
-            },
-            addEventListener: () => undefined,
-          }
-          created.push(s)
-          resolvers.push(() => resolve(s))
-        }),
+  it('ends a transcoded session with exactly one DELETE /Videos/ActiveEncodings', () => {
+    const fetchSpy = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response(null, { status: 204 })))
+    vi.stubGlobal('fetch', fetchSpy)
+    const api = { basePath: 'http://srv', authorizationHeader: 'MediaBrowser Token="x"', deviceInfo: { id: 'd' } }
+    const r = new ProgressReporter(
+      api as never,
+      () => ({ itemId: 'i', mediaSourceId: null, playMethod: 'Transcode', audioStreamIndex: 1, subtitleStreamIndex: null, playSessionId: 'p', liveStreamId: null }),
+      { positionMs: () => 5000, isPaused: () => false, isMuted: () => false, volume: () => 1 },
     )
-    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
-    return { created, resolvers, request }
-  }
-
-  it('releases a lock that resolves after keepScreenOn(false)', async () => {
-    const m = mockWakeLock()
-    const { keepScreenOn } = await import('./platform')
-    keepScreenOn(true)
-    keepScreenOn(false)
-    m.resolvers[0]()
-    await new Promise((r) => setTimeout(r, 0))
-    expect(m.created.map((s) => s.released)).toEqual([true])
-  })
-
-  it('two quick keepScreenOn(true) calls request one lock, released by false', async () => {
-    const m = mockWakeLock()
-    const { keepScreenOn } = await import('./platform')
-    keepScreenOn(true)
-    keepScreenOn(true)
-    m.resolvers.forEach((r) => r())
-    await new Promise((r) => setTimeout(r, 0))
-    keepScreenOn(false)
-    expect(m.request).toHaveBeenCalledTimes(1)
-    expect(m.created.map((s) => s.released)).toEqual([true])
+    r.release()
+    r.release()
+    const deletes = fetchSpy.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url)
+    expect(deletes).toEqual(['http://srv/Videos/ActiveEncodings?deviceId=d&playSessionId=p'])
+    vi.unstubAllGlobals()
   })
 })
 

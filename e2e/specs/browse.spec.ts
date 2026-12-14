@@ -1,58 +1,36 @@
 // Library browsing: the tab row and the remembered tab, the grid's sort / filter / view options (saved per library),
 // the letter column, paging while scrolling (a mocked 250-item library) and focus restoration on Back.
-import type { Page, Route } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
-import type { JellyfinApi } from '../fixtures/api'
-
-/**
- * `app.setPreference`, but through the preferences module instance the app really runs: after an HMR update Vite
- * serves it as `/src/stores/preferences.ts?t=…`, and importing the bare path then gives a second, unbound instance
- * (user-scoped preferences would not be saved for the signed-in user).
- */
-async function setPref(page: Page, key: string, value: unknown) {
-  await page.evaluate(
-    async ([k, v]) => {
-      const loaded = performance.getEntriesByType('resource').map((e) => e.name)
-      const url = loaded.find((n) => /\/src\/stores\/preferences\.ts(\?|$)/.test(n)) ?? '/src/stores/preferences.ts'
-      const mod = (await import(/* @vite-ignore */ url)) as { setPref: (key: string, value: unknown) => void }
-      mod.setPref(k as string, v)
-    },
-    [key, value] as const,
-  )
-}
-
-async function moviesLibrary(api: JellyfinApi) {
-  const lib = (await api.userViews()).find((v) => v.Name === 'Movies' && v.CollectionType === 'movies')
-  if (!lib) throw new Error('e2e: the test server has no "Movies" library')
-  return lib
-}
+import { mockLibrary, moviesLibrary } from '../fixtures/helpers'
 
 /** The grid's cards (virtualized: only the rendered ones). */
 const gridCards = (page: Page) => page.locator('[data-page-root] [data-grid-index] [data-card-surface]')
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
 
-test('library tabs: the URL follows the tab, and with "remember selected tab" a fresh visit reopens it', { tag: [TAG.desktop] }, async ({ page, app, api }) => {
+test('library tabs: a library opens on its items, the URL follows the tab, and with "remember selected tab" a fresh visit reopens it', { tag: [TAG.desktop] }, async ({ page, app, api }) => {
   const lib = await moviesLibrary(api)
   await app.goto('/')
-  await setPref(page, 'rememberSelectedTab', true)
+  await app.setPreference('rememberSelectedTab', true)
+  // web: the items tab, not Recommended (owner, 2026-12-10)
   await app.goto(`/library/${lib.Id}`)
-  await expect(tab(page, 'Recommended')).toHaveAttribute('aria-selected', 'true')
-  await expect(page).toHaveURL(/[?&]tab=recommended/)
-
-  await tab(page, 'Library').click()
+  await expect(tab(page, 'Library')).toHaveAttribute('aria-selected', 'true')
   await expect(page).toHaveURL(/[?&]tab=library/)
   await expect(gridCards(page).first()).toBeVisible()
+
+  await tab(page, 'Recommended').click()
+  await expect(page).toHaveURL(/[?&]tab=recommended/)
 
   // a new visit without ?tab= opens the remembered tab
   await app.goto('/')
   await app.goto(`/library/${lib.Id}`)
-  await expect(tab(page, 'Library')).toHaveAttribute('aria-selected', 'true')
-  await expect(page).toHaveURL(/[?&]tab=library/)
-
-  // without the preference the first tab opens
-  await setPref(page, 'rememberSelectedTab', false)
-  await app.goto(`/library/${lib.Id}`)
   await expect(tab(page, 'Recommended')).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL(/[?&]tab=recommended/)
+
+  // without the preference the items tab opens
+  await app.setPreference('rememberSelectedTab', false)
+  await app.goto(`/library/${lib.Id}`)
+  await expect(tab(page, 'Library')).toHaveAttribute('aria-selected', 'true')
 })
 
 test('sort, filter and view options apply to the grid and survive a reload', { tag: [TAG.desktop, TAG.engines] }, async ({ page, app, api }) => {
@@ -81,7 +59,7 @@ test('sort, filter and view options apply to the grid and survive a reload', { t
   await page.getByRole('button', { name: 'View options' }).click()
   const dialog = page.getByRole('dialog', { name: 'View options' })
   await dialog.getByRole('button', { name: /^Layout/ }).click()
-  await page.getByRole('menuitem', { name: 'List' }).or(page.getByRole('option', { name: 'List' })).first().click()
+  await page.getByRole('menuitemradio', { name: 'List' }).or(page.getByRole('option', { name: 'List' })).first().click()
   await page.keyboard.press('Escape')
   await expect(dialog.getByRole('switch', { name: 'Show details' })).toHaveCount(0)
   await expect(gridCards(page)).toHaveCount(0)
@@ -145,28 +123,10 @@ test('touch: a tab takes a press 8px above and below its 25px label', { tag: [TA
 
 const MOCK_TOTAL = 250
 
-/** Serves the Movies library grid as 250 synthetic movies (no images), recording the pages asked for. */
-async function mockBigLibrary(page: Page, libraryId: string, starts: number[]) {
-  await page.route(
-    (u) => u.pathname.endsWith('/Items') && u.searchParams.get('parentId') === libraryId && u.searchParams.get('includeItemTypes') === 'Movie',
-    async (route: Route) => {
-      const u = new URL(route.request().url())
-      const start = Number(u.searchParams.get('startIndex') ?? 0)
-      const limit = Number(u.searchParams.get('limit') ?? 100)
-      starts.push(start)
-      const items = Array.from({ length: Math.max(0, Math.min(limit, MOCK_TOTAL - start)) }, (_, i) => {
-        const n = start + i
-        return { Id: `e2e0000000000000000000000000${String(n).padStart(4, '0')}`, Name: `Paged ${String(n).padStart(3, '0')}`, Type: 'Movie', ImageTags: {}, UserData: {} }
-      })
-      await route.fulfill({ json: { Items: items, TotalRecordCount: u.searchParams.get('enableTotalRecordCount') === 'true' ? MOCK_TOTAL : 0, StartIndex: start } })
-    },
-  )
-}
-
 test('the grid loads pages of 100 as it scrolls and End jumps to the last item', { tag: [TAG.keyboard, TAG.engines] }, async ({ page, app, api }) => {
   const lib = await moviesLibrary(api)
   const starts: number[] = []
-  await mockBigLibrary(page, lib.Id, starts)
+  await mockLibrary(page, lib.Id, () => MOCK_TOTAL, { idBase: 'e2e0000000000000000000000000', prefix: 'Paged', starts })
   await app.goto(`/library/${lib.Id}?tab=library`)
   await expect(app.focused).toHaveAttribute('aria-label', 'Paged 000')
   await expect(page.getByText(`1 / ${MOCK_TOTAL}`, { exact: true })).toBeVisible()

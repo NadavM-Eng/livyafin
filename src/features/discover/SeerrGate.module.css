@@ -19,9 +19,3 @@
   max-width: 560px;
   color: var(--c-on-background);
 }
-
-.detail {
-  composes: t-bodyMedium from global;
-  margin: 0;
-  color: var(--c-on-surface-variant);
-}

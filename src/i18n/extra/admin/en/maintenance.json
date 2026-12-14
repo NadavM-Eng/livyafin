@@ -127,7 +127,6 @@
   "web_admin_maint_files_shown": "{{p1}} of {{p2}} files",
   "web_admin_maint_show_all_one": "Show the 1 file",
   "web_admin_maint_show_all_other": "Show all {{count}}",
-  "web_admin_maint_show_fewer": "Show fewer",
   "web_admin_maint_slow": "Slow responses",
   "web_admin_maint_slow_warn": "Warn when the server is slow to answer",
   "web_admin_maint_slow_than": "Slower than",

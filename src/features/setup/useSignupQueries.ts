@@ -40,14 +40,13 @@ function followRequest(ticket: string, queryClient: QueryClient): () => void {
   }
 }
 
+/** The server's own rule (server/signup/routes.ts): only a waiting or an approved request can still change. */
+export const requestSettled = (s: SignupStatus | 'gone' | undefined) => s !== undefined && (s === 'gone' || (s.state !== 'pending' && s.state !== 'approved'))
+
 /** The stored request's status; 'gone' when the server no longer knows the ticket (a new link replaced it, or it was erased). */
 export function useRequestStatus(ticket: string | null) {
   const queryClient = useQueryClient()
-  useEffect(() => {
-    if (!ticket || !signupAvailable()) return
-    return followRequest(ticket, queryClient)
-  }, [ticket, queryClient])
-  return useQuery({
+  const status = useQuery({
     // one request per browser: the ticket stays out of the key (keys show in developer tools)
     queryKey: SIGNUP_STATUS_KEY,
     queryFn: async (): Promise<SignupStatus | 'gone'> => {
@@ -59,10 +58,19 @@ export function useRequestStatus(ticket: string | null) {
       }
     },
     enabled: !!ticket && signupAvailable(),
-    refetchInterval: 60_000,
+    // a settled request has nothing more to say: no fallback ask either
+    refetchInterval: (q) => (requestSettled(q.state.data) ? false : 60_000),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     staleTime: 0,
     retry: 1,
   })
+  // the live stream once the first answer says the request can still change; the server closes a settled one's stream
+  // at its next check, so following one would only reopen it every 30 s
+  const live = !!ticket && signupAvailable() && status.data !== undefined && !requestSettled(status.data)
+  useEffect(() => {
+    if (!live || !ticket) return
+    return followRequest(ticket, queryClient)
+  }, [live, ticket, queryClient])
+  return status
 }

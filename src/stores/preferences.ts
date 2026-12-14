@@ -13,13 +13,12 @@ import type { DefaultValue, ManagedDoc, MineDoc, PrefSource } from '../api/setti
 import { readJson, removeKey, writeJson } from '../lib/storage'
 import {
   PREFERENCE_DEFAULTS,
-  PREFERENCE_META,
   PREFERENCE_PORTABILITY,
   PREFERENCE_SCOPE,
   type PreferenceKey,
   type Preferences,
 } from './preferences.gen'
-import { useSessionStore, userKey } from './session'
+import { currentUserKey, useSessionStore } from './session'
 
 export * from './preferences.gen'
 
@@ -31,7 +30,11 @@ const LEGACY_USER_PREFIX = 'wholphin.prefs.user.v1.'
 const LOCAL_PREFIX = 'wholphin.prefs.local.v1.'
 /** The person's layers as last read from the servers, and their changes not yet saved there. */
 const CACHE_PREFIX = 'wholphin.prefs.cache.v1.'
+/** Done the move below: `true` (the first one) or the number of the latest (`MIGRATION`). */
 const MIGRATED_PREFIX = 'wholphin.prefs.migrated.v1.'
+const MIGRATION = 2
+/** Kept per device until 2026-12-11; the second move takes this browser's values of them into the account the same way. */
+const PORTABLE_SINCE_2: readonly PreferenceKey[] = ['assSubtitleMode', 'directPlayPgs', 'webDecodeAudioInBrowser']
 
 /**
  * The time given to choices moved in from this browser's old storage: older than anything chosen since, so the
@@ -48,9 +51,23 @@ export const isPortable = (k: PreferenceKey) => PREFERENCE_PORTABILITY[k] === 'p
  * Whether settings follow the person (our server's SETTINGS_SYNC_ENABLED, published in /config.json). Off (the
  * default, and the Vite dev server), the store behaves exactly as before: this browser only, AppPreferences per
  * browser and the few per-user values per `server:user` (the `legacy*` functions below), no layers, no marks, no
- * row menu, no move of old values. /config.json is read before a session is restored, so the mode is known in time.
+ * row menu, no move of old values (but see `layered`). /config.json is read before a session is restored, so the mode
+ * is known in time.
  */
 export const syncEnabled = (): boolean => getAppConfig().settingsSync === true
+
+/**
+ * Whether `user`'s settings are kept here as account layers: while settings follow the person, and, switched off
+ * again, for a person whose settings already followed them in this browser (their old storage was moved into the
+ * account copy). Off, such a person sees and changes that last copy; the changes wait, dated, and go up like any other
+ * once the switch is on again, where a newer value (another device, the administrator) still wins.
+ */
+function layered(user: string | null): boolean {
+  return syncEnabled() || (!!user && !!readJson<boolean | number>(MIGRATED_PREFIX + user))
+}
+
+/** `layered` for the signed-in person: whose "reset all" reaches the account. */
+export const prefsFollowAccount = (): boolean => layered(usePrefsStore.getState().user)
 
 // ---- off: the store as it was before settings followed the person ----
 
@@ -167,7 +184,7 @@ export function layersOf(cache: PrefsCache): Layers {
 }
 
 function compose(user: string | null): Pick<PrefsState, 'values' | 'sources'> {
-  if (!syncEnabled()) return { values: legacyCompose(user), sources: {} }
+  if (!layered(user)) return { values: legacyCompose(user), sources: {} }
   const app = readAppDoc()
   const values: Record<string, unknown> = { ...PREFERENCE_DEFAULTS }
   const sources: Partial<Record<PreferenceKey, SourceInfo>> = {}
@@ -237,8 +254,19 @@ export function onMineChanged(fn: Listener): () => void {
 }
 
 function recompose() {
-  const { user } = usePrefsStore.getState()
-  usePrefsStore.setState(compose(user))
+  const { user, values } = usePrefsStore.getState()
+  const next = compose(user)
+  // a list read again from the account is a new array with the same items: keep the old one, and the whole old object
+  // when nothing changed (a save, a refresh), so a subscriber to the set or to a list does not render for nothing
+  let changed = false
+  for (const k of ALL_KEYS) {
+    const a: unknown = next.values[k]
+    const b: unknown = values[k]
+    if (a === b) continue
+    if (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])) Object.assign(next.values, { [k]: b })
+    else changed = true
+  }
+  usePrefsStore.setState({ values: changed ? next.values : values, sources: next.sources })
 }
 
 /** Adds a change of the person's own choices (saved to the account by prefsSync). */
@@ -253,7 +281,7 @@ function queueMine(user: string, op: MineOp) {
 export function setPref<K extends PreferenceKey>(key: K, value: Preferences[K]) {
   const { values, user } = usePrefsStore.getState()
   const next = withSideEffects(values, key, value)
-  if (!syncEnabled()) {
+  if (!layered(user)) {
     usePrefsStore.setState({ values: next })
     legacyPersist('app', next, user)
     if (PREFERENCE_SCOPE[key] === 'user') legacyPersist('user', next, user)
@@ -278,8 +306,8 @@ export function setPref<K extends PreferenceKey>(key: K, value: Preferences[K]) 
 
 /** "Reset to default": forgets this person's choice (and "only on this device") for one key. */
 export function resetPref(key: PreferenceKey) {
-  if (!syncEnabled()) return setPref(key, PREFERENCE_DEFAULTS[key])
   const { values, user } = usePrefsStore.getState()
+  if (!layered(user)) return setPref(key, PREFERENCE_DEFAULTS[key])
   if (!user || !isPortable(key)) {
     writeAppDoc({ ...values, [key]: PREFERENCE_DEFAULTS[key] }, !user)
   } else {
@@ -291,12 +319,6 @@ export function resetPref(key: PreferenceKey) {
     queueMine(user, { key, at: Date.now(), remove: true })
   }
   recompose()
-}
-
-/** Whether a portable key is kept "only on this device" for the signed-in person. */
-export function isDeviceOnly(key: PreferenceKey): boolean {
-  const { user } = usePrefsStore.getState()
-  return syncEnabled() && !!user && isPortable(key) && key in readLocal(user)
 }
 
 /**
@@ -319,7 +341,7 @@ export function setDeviceOnly(key: PreferenceKey, on: boolean) {
  */
 export function resetPrefs(scope: 'app' | 'user' | 'all' = 'all') {
   const { user } = usePrefsStore.getState()
-  if (!syncEnabled()) {
+  if (!layered(user)) {
     if (scope !== 'user') removeKey(APP_KEY)
     if (scope !== 'app' && user) removeKey(LEGACY_USER_PREFIX + user)
     usePrefsStore.setState({ values: legacyCompose(user), sources: {} })
@@ -338,13 +360,6 @@ export function resetPrefs(scope: 'app' | 'user' | 'all' = 'all') {
     for (const fn of mineListeners) fn()
   }
   recompose()
-}
-
-/** Reset the subtitle style group (upstream `resetSubtitles()`). */
-export function resetSubtitlePrefs() {
-  for (const m of PREFERENCE_META) {
-    if (m.key && m.screens.some((s) => s.screen === 'SUBTITLE_STYLE')) resetPref(m.key)
-  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -381,14 +396,17 @@ export function updatePrefsCache(user: string, fn: (cache: PrefsCache) => void) 
  * a key the account lacks goes up; a key the account already has is never overwritten, and where its value differs
  * this browser keeps its own as "only on this device", so nothing on its screen changes. A value the administrator
  * set or a default for everyone is newer and wins. The portable keys then leave this browser's shared document:
- * another person signing in here starts from their own account.
+ * another person signing in here starts from their own account. A browser that moved before some keys followed the
+ * person moves those (`PORTABLE_SINCE_2`) the same way once more, with the switch off too (`layered`).
  */
 export function migrateLegacyPrefs(user: string) {
-  if (!syncEnabled() || readJson<boolean>(MIGRATED_PREFIX + user)) return
+  const done = readJson<boolean | number>(MIGRATED_PREFIX + user)
+  if (done === MIGRATION || (!done && !syncEnabled())) return
+  const keys = done ? PORTABLE_SINCE_2 : PORTABLE_KEYS
   const app = readAppDoc()
   const legacyUser = readJson<Record<string, unknown>>(LEGACY_USER_PREFIX + user) ?? {}
   const moved: Record<string, unknown> = {}
-  for (const k of PORTABLE_KEYS) {
+  for (const k of keys) {
     if (k in app) moved[k] = app[k]
     if (k in legacyUser) moved[k] = legacyUser[k]
   }
@@ -397,11 +415,10 @@ export function migrateLegacyPrefs(user: string) {
     if (!cache.pending.some((p) => p.key === key)) cache.pending.unshift({ key, at: MIGRATED_AT, set: v })
   }
   writePrefsCache(user, cache)
-  const deviceOnly: Record<string, unknown> = {}
-  for (const k of ALL_KEYS) if (!isPortable(k) && k in app) deviceOnly[k] = app[k]
-  writeJson(APP_KEY, deviceOnly)
+  for (const k of keys) delete app[k]
+  writeJson(APP_KEY, app)
   removeKey(LEGACY_USER_PREFIX + user)
-  writeJson(MIGRATED_PREFIX + user, true)
+  writeJson(MIGRATED_PREFIX + user, MIGRATION)
   if (Object.keys(moved).length) for (const fn of mineListeners) fn()
 }
 
@@ -418,8 +435,7 @@ export function bindPrefsToSession() {
   if (bound) return
   bound = true
   const sync = () => {
-    const cur = useSessionStore.getState().current
-    loadUserPrefs(cur ? userKey(cur.server.id, cur.user.id) : null)
+    loadUserPrefs(currentUserKey())
   }
   sync()
   useSessionStore.subscribe(sync)

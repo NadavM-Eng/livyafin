@@ -1,13 +1,12 @@
 // The Tuners panel of the Live TV page (board L-LiveTv): one row per tuner (name, kind, address, channels, Online / Not answering), Edit and Remove on hover, focus or always on touch; "Add tuner" in the head.
 import type { NameIdPair, TunerHostInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import { useTranslation } from 'react-i18next'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { Badge } from '../ui/Badge'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { Panel } from '../ui/Panel'
-import { rowMenuKeys, useRowContextMenu, type RowMenuItem } from '../ui/RowMenu'
-import { EmptyBlock } from './EmptyBlock'
-import { LIVETV_ICONS } from './livetvIcons'
+import { rowMenuKeys, useRowContextMenu, type RowMenuItem } from '../../../ui/web/RowMenu'
+import { EmptyState } from '../ui/EmptyState'
 import styles from './LiveTv.module.css'
 import { channelIdPrefix, tunerAddress, type TunerRow } from './liveTvModel'
 import { useTunerKind } from './useTunerKind'
@@ -28,14 +27,14 @@ export function TunerRows({ rows, types, onAdd, onEdit, onRemove }: { rows: read
       name="tuners"
       title={t('web_admin_livetv_tuners')}
       end={
-        <AdminButton kind="text" onClick={onAdd} className={styles.headAction} data-admin-livetv-add-tuner>
+        <WebButton kind="text" onClick={onAdd} className={styles.headAction} data-admin-livetv-add-tuner>
           <LineIcon name="plus" />
           {t('web_admin_livetv_add_tuner')}
-        </AdminButton>
+        </WebButton>
       }
     >
       {rows.length === 0 ? (
-        <EmptyBlock icon={LIVETV_ICONS.tv} title={t('web_admin_livetv_no_tuner')} text={t('web_admin_livetv_no_tuner_text')} />
+        <EmptyState icon="tv" title={t('web_admin_livetv_no_tuner')} hint={t('web_admin_livetv_no_tuner_text')} />
       ) : (
         <ul className={styles.rows}>
           {rows.map((r, i) => {

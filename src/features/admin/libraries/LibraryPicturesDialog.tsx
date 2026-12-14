@@ -1,15 +1,16 @@
 // "Pictures of Shows" (board S-Server-Libraries): the library's own pictures shown on the home screen (Primary, Backdrop, Thumb, Logo), each with Replace, or Add where there is none; a chosen file is uploaded at once.
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { buildItemImageUrl } from '../../../api/images'
 import { useApi } from '../../../api/session'
 import { LIBRARY_IMAGE_TYPES, useLibraryImages, useSetLibraryImage, type LibraryImageType } from '../api/libraries'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
-import { LineIcon } from '../ui/LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
 import { pictureProblem, PICTURE_TYPES } from '../ui/PictureDrop'
 import styles from './LibraryPicturesDialog.module.css'
+import { useFilePicker } from '../../../ui/lib/useFilePicker'
 
 const SHAPE: Record<LibraryImageType, 'poster' | 'wide' | 'logo'> = { Primary: 'poster', Backdrop: 'wide', Thumb: 'wide', Logo: 'logo' }
 
@@ -18,10 +19,15 @@ export function LibraryPicturesDialog({ open, itemId, name, onClose }: { open: b
   const api = useApi()
   const images = useLibraryImages(open ? itemId : null)
   const set = useSetLibraryImage(itemId)
-  const input = useRef<HTMLInputElement>(null)
   const [target, setTarget] = useState<LibraryImageType | null>(null)
+  const picker = useFilePicker(PICTURE_TYPES.join(','), (file) => {
+    if (!file || !target) return
+    const problem = pictureProblem(file)
+    if (problem) return void notice(t(problem.key, { p1: problem.p1 }), { kind: 'error' })
+    set.mutate({ type: target, file }, { onSuccess: () => notice(t('web_admin_library_picture_saved')) })
+  })
   return (
-    <AdminDialog
+    <WebDialog
       open={open}
       onClose={onClose}
       title={t('web_admin_library_pictures_title', { p1: name })}
@@ -29,9 +35,9 @@ export function LibraryPicturesDialog({ open, itemId, name, onClose }: { open: b
       busy={set.isPending}
       marker="admin-library-pictures"
       buttons={
-        <AdminButton kind="primary" onClick={onClose} disabled={set.isPending}>
+        <WebButton kind="primary" onClick={onClose} disabled={set.isPending}>
           {t('web_admin_user_done')}
-        </AdminButton>
+        </WebButton>
       }
     >
       <div className={styles.grid}>
@@ -44,37 +50,26 @@ export function LibraryPicturesDialog({ open, itemId, name, onClose }: { open: b
                 {url ? <img src={url} alt="" className={styles.img} /> : <LineIcon name="picture" size={20} />}
               </div>
               <span className={styles.label}>{t(`web_admin_library_picture_${type.toLowerCase()}`)}</span>
-              <AdminButton
+              <WebButton
                 kind="text"
                 className={styles.action}
                 loading={set.isPending && target === type}
                 onClick={() => {
                   setTarget(type)
-                  input.current?.click()
+                  picker.open()
                 }}
               >
                 {t(url ? 'web_admin_library_picture_replace' : 'web_admin_library_picture_add')}
-              </AdminButton>
+              </WebButton>
             </div>
           )
         })}
       </div>
       <p className={styles.note}>{t('web_admin_library_pictures_note')}</p>
       <input
-        ref={input}
-        type="file"
-        accept={PICTURE_TYPES.join(',')}
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (!file || !target) return
-          const problem = pictureProblem(file)
-          if (problem) return void notice(t(problem.key, { p1: problem.p1 }), { kind: 'error' })
-          set.mutate({ type: target, file }, { onSuccess: () => notice(t('web_admin_library_picture_saved')) })
-        }}
+        {...picker.props}
         data-admin-library-picture-input
       />
-    </AdminDialog>
+    </WebDialog>
   )
 }

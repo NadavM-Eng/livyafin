@@ -93,7 +93,7 @@ export function applyMineOps(doc: MineDoc, ops: readonly MineOp[]): MineDoc {
     const cur = values[op.key]
     if (!isPortableKey(op.key) || (cur && cur.at >= op.at)) continue
     if ('remove' in op) delete values[op.key]
-    else if (isPortableKey(op.key) && validPrefValue(op.key, op.set)) values[op.key] = { v: op.set, at: op.at }
+    else if (validPrefValue(op.key, op.set)) values[op.key] = { v: op.set, at: op.at }
   }
   return { v: 1, values }
 }

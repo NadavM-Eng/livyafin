@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Library } from '../../common/libraries'
-import { viewOptions, type HomeRowConfig } from '../model/homeRowConfig'
+import { type HomeRowConfig } from '../model/homeRowConfig'
+import { viewOptions } from '../../common/rowViewOptions'
 import {
   combineRows,
   libraryRow,

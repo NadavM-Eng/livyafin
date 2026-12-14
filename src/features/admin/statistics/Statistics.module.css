@@ -1,15 +1,12 @@
 /* Statistics (board "Statistics (admin)"): the bar's update line, the chips over the requests table, the title cell with its poster, the people's bars and the legend. */
 .updated {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   color: var(--c-on-surface-variant);
   white-space: nowrap;
 }
 
 .filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  composes: w-wrap-row from global;
 }
 
 /* the bar's and the panel's controls sit side by side at their own width (a Select is 100% wide on its own, as the
@@ -51,7 +48,7 @@
 }
 
 .older {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -78,9 +75,7 @@
 }
 
 .titleText {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  composes: w-column from global;
 }
 
 .titleName {
@@ -99,7 +94,7 @@
 }
 
 .meta {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   color: var(--c-on-surface-variant);
 }
 
@@ -111,9 +106,7 @@
 }
 
 .personText {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  composes: w-column from global;
 }
 
 .state {
@@ -170,7 +163,7 @@
 }
 
 .more {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -182,9 +175,7 @@
 }
 
 .names {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  composes: adm-ellipsis from global;
   color: var(--c-on-surface-variant);
 }
 
@@ -244,7 +235,7 @@
 }
 
 .legend {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
@@ -258,20 +249,18 @@
 }
 
 .note {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   margin: 12px 0 0;
   color: var(--c-on-surface-variant);
 }
 
 /* ---------- Jellyfin only ---------- */
 .top {
+  composes: adm-plain-list from global;
   display: grid;
   grid-template-columns: minmax(80px, 160px) minmax(0, 1fr) 48px;
   align-items: center;
   gap: 8px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .top > li {
@@ -279,15 +268,15 @@
 }
 
 .banner {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: flex-start;
   gap: 12px;
   padding: 14px 18px;
-  border: 1PX solid var(--admin-grid);
+  border: 1PX solid var(--web-grid);
   border-inline-start: 3px solid var(--c-primary);
   border-radius: 4px;
-  background: var(--admin-panel);
+  background: var(--web-panel);
   color: var(--c-on-surface);
 }
 

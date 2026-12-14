@@ -1,31 +1,21 @@
 // The admin panel's reads and writes of sign-up requests: the open list (read again on every change the live channel reports, and every minute while that channel is down), the settings, the open/closed switch, and the Jellyfin calls approval makes with the owner's token.
-import { getUserApi } from '@jellyfin/sdk/lib/utils/api/user-api'
 import { getDeviceApi } from '@jellyfin/sdk/lib/utils/api/device-api'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { isSignupError, SignupError, signupApi, signupMockEnabled, type SignupRow, type SignupSettings, type SignupState } from '../../../api/signup'
+import { isSignupError, SignupError, signupApi, signupAvailable, type SignupRow, type SignupSettings, type SignupState } from '../../../api/signup'
 import i18next from 'i18next'
-import { getAppConfig } from '../../../api/config'
 import { useApi } from '../../../api/session'
 import { adminKey } from '../api/keys'
 import { usersKeys } from '../api/users'
 import { describeAdminError, useAdminMutation } from '../api/useAdminMutation'
-import { normaliseId } from '../overview/statsModel'
-import type { ApprovalDeps, JellyfinAccounts } from './approval'
+import type { ApprovalDeps } from './approval'
+import { makeJellyfinAccounts } from '../api/accounts'
 import { useSignupLive, useSignupLiveUp } from './signupLive'
 
 /** The requests the Users page shows: waiting, being approved, half-made, and approved but not finished by the person. */
 export const OPEN_STATES: readonly SignupState[] = ['pending', 'approving', 'unfinished', 'approved']
 /** The plan's badge cadence (registration-plan 6.4): once a minute, only while the tab is visible; now only while the live channel is down. */
 const POLL_MS = 60_000
-
-/**
- * Whether this deployment has sign-up at all: the development mock, or `signup: true` in /config.json (set by our
- * server when SIGNUP_ENABLED). Without it the panel asks nothing, so a server without sign-up sees no 404s.
- */
-export function signupAvailable(): boolean {
-  return signupMockEnabled() || getAppConfig().signup === true
-}
 
 export const signupKeys = {
   all: () => adminKey('signups'),
@@ -114,41 +104,7 @@ export function useChangeSignupSettings<V>(change: (value: V, s: SignupSettings)
 /** The calls approval needs: our sign-up server, and Jellyfin with the owner's own token. */
 export function useApprovalDeps(): ApprovalDeps {
   const api = useApi()
-  return useMemo(() => {
-    const users = getUserApi(api)
-    const jellyfin: JellyfinAccounts = {
-      create: async (name, password) => {
-        const id = normaliseId((await users.createUserByName({ createUserByName: { Name: name, Password: password } })).data.Id)
-        if (!id) throw new Error('Jellyfin returned no user id')
-        return id
-      },
-      setPassword: async (userId, password) => {
-        await users.updateUserPassword({ userId, updateUserPassword: { NewPw: password } })
-      },
-      getPolicy: async (userId) => (await users.getUserById({ userId })).data.Policy ?? null,
-      setPolicy: async (userId, userPolicy) => {
-        await users.updateUserPolicy({ userId, userPolicy })
-      },
-      unlock: async (userId) => {
-        const policy = (await users.getUserById({ userId })).data.Policy
-        if (!policy?.IsDisabled) return false
-        await users.updateUserPolicy({ userId, userPolicy: { ...policy, IsDisabled: false, InvalidLoginAttemptCount: 0 } })
-        return true
-      },
-      remove: async (userId) => {
-        try {
-          await users.deleteUser({ userId })
-          return 'removed'
-        } catch (e) {
-          // 404: no such account any more; 400: not an account id at all (Jellyfin cannot parse it), so nothing to delete either
-          const status = (e as { response?: { status?: number } }).response?.status
-          if (status === 404 || status === 400) return 'gone'
-          throw e
-        }
-      },
-    }
-    return { signup: signupApi.admin, jellyfin }
-  }, [api])
+  return useMemo(() => ({ signup: signupApi.admin, jellyfin: makeJellyfinAccounts(api) }), [api])
 }
 
 /** After any decision: the open list and Jellyfin's user list (an account may have been made or removed). */

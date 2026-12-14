@@ -1,9 +1,10 @@
 // Filters (AND / OR / NOT, unmonitored, My requests), collapsing episodes, trimming to the shown days and grouping per local day.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { dayKey, viewRange } from './calendarDates'
+import { viewRange } from './calendarDates'
 import { buildEntries, collapseEpisodes, groupByDay, passesFilters, requestKey, splitOverflow, toEntry } from './calendarEntries'
 import { calendarFixture } from './fixtures'
 import type { CalendarEntry, CalendarEvent, CalendarFilter, FilterState } from './types'
+import { dayKey } from '../../lib/localDay'
 
 beforeAll(() => {
   vi.stubEnv('TZ', 'Asia/Jerusalem')

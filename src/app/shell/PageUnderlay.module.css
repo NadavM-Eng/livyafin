@@ -11,6 +11,10 @@
   width: 100%;
   overflow: hidden;
   pointer-events: none;
+  /* The rail's widths again (as in NavDrawer.module.css), from the copy's own --shell-k (pageSnapshot.ts fit): the
+     root's follow the scale of the page shown now */
+  --shell-rail-width: calc(64px * var(--shell-k, 1));
+  --shell-rail-open-width: calc(224px * var(--shell-k, 1));
   /* The ground under the copy, and the whole background when there is none (Settings opened by its address).
      Drawn here and not by the Settings page, which would have to know about the copy while it renders: the copy
      is taken a moment later, and the first frame showed a flat background before the page behind appeared. */

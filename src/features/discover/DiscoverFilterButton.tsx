@@ -10,7 +10,8 @@ import {
   type DiscoverFilter,
   type DiscoverFilterOption,
 } from '../../api/seerr'
-import { CircularProgress, DropdownMenu, DropdownMenuItem, FaIcon, MaterialIcon, Button } from '../../ui'
+import { CircularProgress, FaIcon, MaterialIcon, Button } from '../../ui'
+import { Menu, type MenuItem } from '../../ui/web/Menu'
 import styles from './DiscoverGrid.module.css'
 
 export type DiscoverFilterButtonProps = {
@@ -32,6 +33,36 @@ export function DiscoverFilterButton({ options, current, isTv, onChange }: Disco
   const [open, setOpen] = useState(false)
   const [nested, setNested] = useState<DiscoverFilterOption | null>(null)
   const count = countFilters(current, options)
+  const close = () => {
+    setOpen(false)
+    setNested(null)
+  }
+  const items: MenuItem[] = [
+    ...(count > 0
+      ? [
+          {
+            id: 'remove',
+            label: t('remove'),
+            icon: 'trash' as const,
+            danger: true,
+            run: () => onChange(clearFilters(current, options)),
+          },
+        ]
+      : []),
+    ...options.map(
+      (o, i): MenuItem => ({
+        id: o.kind,
+        label: t(o.labelKey),
+        icon: getFilterValue(current, o.kind) != null ? 'check' : undefined,
+        submenu: true,
+        initial: i === 0,
+        lineBefore: i === 0 && count > 0,
+        // the values menu takes this one's place
+        keepOpen: true,
+        run: () => setNested(o),
+      }),
+    ),
+  ]
   return (
     <>
       <Button ref={setAnchor} onClick={() => setOpen((v) => !v)} label={t('filter')} title={t('filter')}>
@@ -41,39 +72,8 @@ export function DiscoverFilterButton({ options, current, isTv, onChange }: Disco
           <span className={styles.filterLabel}>{t('filter')}</span>
         </span>
       </Button>
-      <DropdownMenu
-        open={open && !nested}
-        anchor={anchor}
-        onClose={() => {
-          setOpen(false)
-          setNested(null)
-        }}
-        label={t('filter')}
-      >
-        {count > 0 && (
-          <DropdownMenuItem
-            leading={<MaterialIcon name="delete" />}
-            leadingColor="var(--fx-delete-red)"
-            onClick={() => {
-              onChange(clearFilters(current, options))
-              setOpen(false)
-            }}
-          >
-            {t('remove')}
-          </DropdownMenuItem>
-        )}
-        {options.map((o) => (
-          <DropdownMenuItem
-            key={o.kind}
-            leading={getFilterValue(current, o.kind) != null ? <MaterialIcon name="check" /> : <span />}
-            trailing={<MaterialIcon name="chevron_right" className={styles.flipRtl} />}
-            onClick={() => setNested(o)}
-          >
-            {t(o.labelKey)}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenu>
-      {nested && (
+      {open && anchor && !nested && <Menu at={anchor} items={items} label={t('filter')} onClose={close} />}
+      {open && anchor && nested && (
         <FilterValuesMenu
           option={nested}
           anchor={anchor}
@@ -100,7 +100,7 @@ function FilterValuesMenu({
   onClose,
 }: {
   option: DiscoverFilterOption
-  anchor: HTMLElement | null
+  anchor: HTMLElement
   current: DiscoverFilter
   isTv: boolean
   /** `closeNested`: go back to the filter menu (upstream: "Remove" and single-value filters). */
@@ -114,17 +114,41 @@ function FilterValuesMenu({
   // Every Discover filter has `supportMultiple = true` upstream, so picking a value never closes the menu;
   // the rating is still rendered as a single "{n}+ ★" minimum.
   const single = option.kind === 'rating'
+  const items: MenuItem[] = [
+    ...(active != null
+      ? [
+          {
+            id: 'remove',
+            label: t('remove'),
+            icon: 'trash' as const,
+            danger: true,
+            keepOpen: true,
+            run: () => onChange(setFilterValue(current, option.kind, null), true),
+          },
+        ]
+      : []),
+    ...(values.data ?? []).map(
+      (v, i): MenuItem => ({
+        id: String(v.value),
+        label: single ? (
+          <span className={styles.rating}>
+            {new Intl.NumberFormat(i18n.language).format(Number(v.value))}+ <MaterialIcon name="star" className={styles.star} />
+          </span>
+        ) : (
+          v.label
+        ),
+        checked: isSelected(v.value),
+        // all but the rating's single minimum can be on together
+        toggle: !single,
+        initial: i === 0,
+        lineBefore: i === 0 && active != null,
+        keepOpen: true,
+        run: () => onChange(toggleFilterValue(current, option.kind, v.value), false),
+      }),
+    ),
+  ]
   return (
-    <DropdownMenu open anchor={anchor} onClose={onClose} label={t(option.labelKey)} header={t(option.labelKey)}>
-      {active != null && (
-        <DropdownMenuItem
-          leading={<MaterialIcon name="delete" />}
-          leadingColor="var(--fx-delete-red)"
-          onClick={() => onChange(setFilterValue(current, option.kind, null), true)}
-        >
-          {t('remove')}
-        </DropdownMenuItem>
-      )}
+    <Menu at={anchor} items={items} label={t(option.labelKey)} header={t(option.labelKey)} onClose={onClose}>
       {values.isPending ? (
         <div className={styles.menuSpinner}>
           <CircularProgress size={48} />
@@ -133,25 +157,7 @@ function FilterValuesMenu({
         <p className={styles.menuEmpty}>{t('web_seerr_error_occurred')}</p>
       ) : (values.data ?? []).length === 0 ? (
         <p className={styles.menuEmpty}>{t('no_results')}</p>
-      ) : (
-        (values.data ?? []).map((v) => (
-          <DropdownMenuItem
-            key={String(v.value)}
-            selected={isSelected(v.value)}
-            leading={isSelected(v.value) ? <MaterialIcon name="check" /> : <span />}
-            onClick={() => onChange(toggleFilterValue(current, option.kind, v.value), false)}
-          >
-            {single ? (
-              <span className={styles.rating}>
-                {new Intl.NumberFormat(i18n.language).format(Number(v.value))}+{' '}
-                <MaterialIcon name="star" className={styles.star} />
-              </span>
-            ) : (
-              <span dir="auto">{v.label}</span>
-            )}
-          </DropdownMenuItem>
-        ))
-      )}
-    </DropdownMenu>
+      ) : null}
+    </Menu>
   )
 }

@@ -3,14 +3,14 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LOCALES } from '../../../i18n'
 import { PREFERENCE_DEFAULTS } from '../../../stores/preferences.gen'
-import { sliderSpec } from '../../settings/prefModel'
-import { uiLocaleOptions } from '../../settings/uiLocales'
+import { sliderSpec } from '../../common/prefModel'
+import { uiLocaleOptions } from '../../../i18n/uiLocales'
 import { useLanguageOptions } from './useLanguageName'
-import { AdminSwitch } from '../ui/AdminSwitch'
-import { CheckList } from '../ui/CheckList'
-import { NumberField } from '../ui/NumberField'
-import { Select } from '../ui/Select'
+import { CheckList } from '../../../ui/web/CheckList'
+import { NumberField } from '../../../ui/web/NumberField'
+import { Select } from '../../../ui/web/Select'
 import { valueText, type SettingDesc } from './settingsModel'
+import { Switch } from '../../../ui/inputs/Switch'
 
 /** Select values are strings: booleans and numbers of an option list travel as JSON. */
 const enc = (v: unknown) => JSON.stringify(v)
@@ -78,6 +78,6 @@ export function PrefValueEditor({ desc, value, onChange, width }: { desc: Settin
   if (meta.options) {
     return <Select width={width} label={label} value={enc(value)} onChange={(v) => onChange(JSON.parse(v) as unknown)} options={meta.options.map((o) => ({ value: enc(o.value), label: t(o.labelKey) }))} />
   }
-  if (typeof value === 'boolean') return <AdminSwitch checked={value} label={label} onChange={(next) => onChange(next)} />
+  if (typeof value === 'boolean') return <Switch checked={value} label={label} onChange={(next) => onChange(next)} />
   return null
 }

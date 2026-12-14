@@ -49,14 +49,17 @@ test('a row added, moved to the top and saved to this device shows first on Home
 test('leaving the editor and discarding keeps Home unchanged', { tag: [TAG.desktop] }, async ({ page, app }) => {
   await app.goto('/')
   await app.expectHome()
-  const before = await app.homeRows.getByRole('region').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
+  // Home has a wrapper for every configured row, also for one without items right now: which rows show depends on live
+  // data ("Watch live" is empty in the last minute of every half hour of the test server's guide)
+  const before = await app.homeRows.count()
 
   await app.goto('/home/settings')
   await addGenresRow(page)
   await page.getByRole('button', { name: 'Back', exact: true }).first().click()
   await page.getByRole('dialog', { name: 'Save' }).getByRole('menuitem').last().click()
   await app.expectHome()
-  await expect.poll(() => app.homeRows.getByRole('region').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(before)
+  await expect(app.homeRows).toHaveCount(before)
+  await expect(app.homeRow(ROW)).toHaveCount(0)
 })
 
 test('a finger that starts on a reorder handle scrolls the row list; resting on the handle picks the row up', { tag: [TAG.phone] }, async ({ page, app }) => {

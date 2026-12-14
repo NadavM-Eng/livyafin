@@ -1,6 +1,6 @@
 # Contributing
 
-Wholphin Web is an unofficial web port of [Wholphin](https://github.com/damontecres/Wholphin), the Android TV client for Jellyfin. It is not affiliated with or endorsed by upstream. Questions about the Android app, or behavior that is the same there, belong in the upstream project.
+Livyafin is an unofficial web client for Jellyfin, based on [Wholphin](https://github.com/damontecres/Wholphin), the Android TV client. It is not affiliated with or endorsed by upstream. Questions about the Android app, or behavior that is the same there, belong in the upstream project.
 
 Participants are expected to follow Jellyfin's [Code of Conduct](https://jellyfin.org/docs/general/community-standards/#code-of-conduct), as upstream does.
 

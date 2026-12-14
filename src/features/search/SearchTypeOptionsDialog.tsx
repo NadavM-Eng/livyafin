@@ -1,6 +1,6 @@
 import type { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Translate } from '../../lib/format'
-import { Dialog, ListItem, Switch } from '../../ui'
+import { Dialog, SwitchItem } from '../../ui'
 import styles from './SearchPage.module.css'
 import { searchTypeTitleKey } from './searchTypes'
 
@@ -26,26 +26,9 @@ export function SearchTypeOptionsDialog(p: Props) {
       <div className={styles.typeOptionsList}>
         {p.searchableTypes.map((type) => {
           const checked = !p.excluded.includes(type)
-          return (
-            <ListItem
-              key={type}
-              role="switch"
-              checked={checked}
-              headline={t(searchTypeTitleKey(type))}
-              trailing={<Switch checked={checked} presentational />}
-              onClick={() => p.onToggle(type)}
-            />
-          )
+          return <SwitchItem key={type} checked={checked} onChange={() => p.onToggle(type)} headline={t(searchTypeTitleKey(type))} />
         })}
-        {p.discoverAvailable && (
-          <ListItem
-            role="switch"
-            checked={p.discoverEnabled}
-            headline={t('discover')}
-            trailing={<Switch checked={p.discoverEnabled} presentational />}
-            onClick={p.onToggleDiscover}
-          />
-        )}
+        {p.discoverAvailable && <SwitchItem checked={p.discoverEnabled} onChange={p.onToggleDiscover} headline={t('discover')} />}
       </div>
     </Dialog>
   )

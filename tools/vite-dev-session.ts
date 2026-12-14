@@ -14,7 +14,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { loadEnv, type Plugin } from 'vite'
 
-function send(res: ServerResponse, status: number, body: unknown) {
+/** A JSON answer that is never cached (also the dev stack's, tools/dev-stack/vite.ts). */
+export function send(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json')
   res.setHeader('Cache-Control', 'no-store')
@@ -22,9 +23,9 @@ function send(res: ServerResponse, status: number, body: unknown) {
 }
 
 /** Ports of the throwaway test Jellyfins (tools/testserver/instances.mjs). The admin sign-in works against nothing else. */
-const THROWAWAY_PORTS = new Set(['8097', '8098'])
+const THROWAWAY_PORTS = new Set(['8097', '8098', '8099'])
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
-function isThrowaway(baseUrl: string): boolean {
+export function isThrowaway(baseUrl: string): boolean {
   try {
     const u = new URL(baseUrl)
     return LOOPBACK.has(u.hostname) && THROWAWAY_PORTS.has(u.port)
@@ -80,7 +81,7 @@ export function devSession(): Plugin {
         if (which === 'real') console.warn('[dev-session] WARNING: signing in to the REAL Jellyfin (WW_REAL_JELLYFIN=1); use it read-only')
         const deviceId = (q.get('deviceId') ?? 'wholphin-web-dev-session').slice(0, 64)
         const deviceName = (q.get('deviceName') ?? 'Vite dev server').slice(0, 64)
-        const authorization = `MediaBrowser Client="Wholphin Web", Device="${quote(deviceName)}", DeviceId="${quote(deviceId)}", Version="dev"`
+        const authorization = `MediaBrowser Client="Livyafin", Device="${quote(deviceName)}", DeviceId="${quote(deviceId)}", Version="dev"`
         try {
           const infoRes = await fetch(`${baseUrl}/System/Info/Public`, { signal: AbortSignal.timeout(6000) })
           if (!infoRes.ok) return send(res, 502, { error: `System/Info/Public returned ${infoRes.status}` })

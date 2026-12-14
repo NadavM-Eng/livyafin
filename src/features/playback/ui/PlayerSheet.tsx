@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { captureOpener, focusFromScript, restoreFocus, useCloseOnBack } from '../../../ui'
+import { isTextEntry } from '../../../ui/lib/focus'
 import styles from './PlayerSheet.module.css'
 
 export interface PlayerSheetProps {
@@ -13,8 +14,8 @@ export interface PlayerSheetProps {
    * the right); `center`: plain Dialog (subtitle delay, search, help)
    */
   placement: 'bottom-left' | 'bottom-right' | 'center'
-  /** surfaceColorAtElevation 1 or 3; 'scrim' = TransparentBlack50 (subtitle delay) */
-  surface?: 1 | 3 | 'scrim'
+  /** surfaceColorAtElevation 1 or 3 */
+  surface?: 1 | 3
   /** CSS selector inside the sheet for the first focus; default: the first focusable */
   initialFocus?: string
   /** Up on the first item goes to the last and Down on the last to the first (Captions dialog) */
@@ -69,7 +70,7 @@ export function PlayerSheet({ onClose, label, children, placement, surface = 1, 
     // a dialog opened from a row of the sheet is drawn elsewhere in the page, but its keys still reach this handler
     // through React: they are that dialog's (its Escape must not close the sheet too)
     if (!panel.current?.contains(e.target as Node)) return
-    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+    const typing = isTextEntry(e.target)
     const again = !typing && !e.ctrlKey && !e.altKey && !e.metaKey && !!closeKeys?.includes(e.key.toLowerCase())
     if (e.key === 'Escape' || (e.key === 'Backspace' && !typing) || again) {
       e.preventDefault()
@@ -123,7 +124,7 @@ export function PlayerSheet({ onClose, label, children, placement, surface = 1, 
         className={clsx(
           styles.panel,
           list && styles.list,
-          surface === 3 ? styles.surface3 : surface === 'scrim' ? styles.scrim : styles.surface1,
+          surface === 3 ? styles.surface3 : styles.surface1,
           className,
         )}
         style={style}

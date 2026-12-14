@@ -1,6 +1,7 @@
-// The sign-up and reset state machine shared by the in-memory mock and the real server: requests, leases, idempotent decisions, clock rules, erasing and errors.
+// The sign-up and reset state machine the real server runs (and the tests, in memory: plainApi.ts): requests, leases, idempotent decisions, clock rules, erasing and errors.
 // Imports carry the .ts extension because server/ (Node, nodenext) imports this file too.
 import { SignupError } from './errors.ts'
+import { sameName } from '../../lib/names.ts'
 import {
   LEASE_MS,
   MIN_FILL_MS,
@@ -12,7 +13,6 @@ import {
   DEVICE_NAME_MAX,
   isValidResetName,
   isValidUsername,
-  sameName,
   type ApproveBody,
   type BeginBody,
   type Deliver,
@@ -71,6 +71,8 @@ export interface SignupRecord {
   linkAskedAt?: number | null
   /** How the approval was handed over (absent in older files). */
   deliver?: Deliver | null
+  /** The administrator who ticked "Requests" (sign-ups only): request access is given at done (absent in older files). */
+  requestsBy?: string | null
 }
 
 /** Everything the store keeps for sign-up. */
@@ -79,7 +81,7 @@ export interface SignupData {
   requests: SignupRecord[]
 }
 
-/** What differs between the mock and the server: clock, randomness, how secrets are kept, mail. All synchronous. */
+/** What differs between the server and the tests' in-memory copy (plainApi.ts): clock, randomness, how secrets are kept, mail. All synchronous. */
 export interface EngineDeps {
   now(): number
   /** `bytes` random bytes, base64url. */
@@ -226,6 +228,11 @@ export interface SignupEngine {
   status(ticket: string): SignupStatus
   claim(ticket: string): SignupClaim
   done(ticket: string): void
+  /**
+   * Read before done: the "Requests" tick still to give, only while the request is approved (a second done gives
+   * nothing). The name is read here because done's later sweeps erase it.
+   */
+  requestsOnDone(ticket: string): { jellyfinUserId: string; name: string; by: string } | null
   withdraw(ticket: string): void
   askNewLink(ticket: string): void
   admin: {
@@ -245,8 +252,6 @@ export interface SignupEngine {
   }
   /** Applies the clock rules (expiry, lease ends, erasing); every call above runs it first. True when anything changed. */
   sweep(): boolean
-  /** A request as the admin list shows it (tests and the mock's snapshot). */
-  toRow(r: SignupRecord): SignupRow
 }
 
 /**
@@ -378,7 +383,6 @@ export function createSignupEngine(data: SignupData, deps: EngineDeps): SignupEn
 
   const engine: SignupEngine = {
     sweep,
-    toRow,
 
     info: () => {
       sweep()
@@ -478,6 +482,15 @@ export function createSignupEngine(data: SignupData, deps: EngineDeps): SignupEn
       r.doneAt = t
       r.oneTimePassword = null
       r.oneTimeExpiresAt = null
+      // the tick is handed on once, read in the same step (requestsOnDone): never again (security review 18, C1)
+      r.requestsBy = null
+    },
+
+    requestsOnDone: (ticket) => {
+      sweep()
+      const r = byTicket(ticket)
+      if (r.state !== 'approved' || !r.requestsBy || !r.jellyfinUserId || r.kind !== 'signup') return null
+      return { jellyfinUserId: r.jellyfinUserId, name: r.username, by: r.requestsBy }
     },
 
     askNewLink: (ticket) => {
@@ -567,6 +580,7 @@ export function createSignupEngine(data: SignupData, deps: EngineDeps): SignupEn
         }
         const deliver: Deliver = body.deliver === undefined ? 'device' : body.deliver
         if (deliver !== 'device' && deliver !== 'link') fail('invalid', 'deliver is device or link')
+        if (body.requests !== undefined && typeof body.requests !== 'boolean') fail('invalid', 'requests is true or false')
         if (r.state === 'approved' || r.state === 'done') {
           if (r.jellyfinUserId === uid) return toRow(r)
           fail('wrong_state', 'Already approved with another account')
@@ -583,6 +597,7 @@ export function createSignupEngine(data: SignupData, deps: EngineDeps): SignupEn
         r.oneTimePassword = deps.seal(otp)
         r.oneTimeExpiresAt = t + ONE_TIME_MS
         r.deliver = deliver
+        r.requestsBy = body.requests === true && r.kind === 'signup' ? me : null
         // F3: the device that asked never receives the password; the owner's link (a new ticket) is the only way in
         if (deliver === 'link') r.ticketKey = null
         mail(r, 'approved')

@@ -102,17 +102,7 @@ export function createLiveChannel(): LiveChannel {
 /** The sign-up waiting list's channel. */
 const signups = createLiveChannel()
 
-/** Opens the sign-up stream (or joins it); see `LiveChannel.join`. */
-export function joinSignupLive(events: Events, refetch: () => void): () => void {
-  return signups.join(events, refetch)
-}
-
-/** True while the stream is open: the list then needs no poll. */
-export function signupLiveUp(): boolean {
-  return signups.isUp()
-}
-
-/** `signupLiveUp` as a hook. */
+/** True while the sign-up stream is open: the list then needs no poll. */
 export function useSignupLiveUp(): boolean {
   return signups.useUp()
 }

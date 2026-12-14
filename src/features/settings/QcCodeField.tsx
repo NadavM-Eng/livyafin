@@ -1,7 +1,7 @@
 // The code field of the sign-in request card: one real input (typing, paste) under six boxes that show the digits 3 + 3, always left to right (designer, boards QP-States and QP-Rtl-Phone-Typing).
 import clsx from 'clsx'
 import { useState, type Ref } from 'react'
-import styles from './QcCodeField.module.css'
+import styles from '../../ui/text/QcCodeField.module.css'
 
 export const QC_CODE_LENGTH = 6
 

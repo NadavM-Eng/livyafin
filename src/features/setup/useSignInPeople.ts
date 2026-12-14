@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { BUSY_SERVER_TIMEOUT_MS, getPublicSystemInfo, getPublicUsers, type SavedServer } from '../../api/session'
+import { serverHidesPasswordState } from '../../lib/serverVersion'
 import { useSessionStore } from '../../stores/session'
 import { mergeSignInPeople, type SignInPerson } from './signInPeople'
 
@@ -37,7 +38,7 @@ export function useSignInPeople(server: SavedServer | null): SignInPeople {
   const people = useMemo(() => {
     if (!server) return []
     const saved = Object.values(allUsers).filter((u) => u.serverId === server.id)
-    return mergeSignInPeople(saved, query.data?.publicUsers ?? [])
+    return mergeSignInPeople(saved, query.data?.publicUsers ?? [], serverHidesPasswordState(query.data?.version ?? server.version))
   }, [server, allUsers, query.data])
   return { people, query }
 }

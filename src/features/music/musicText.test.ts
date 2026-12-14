@@ -2,7 +2,7 @@ import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
 import { artistParams, musicRecommendedRows } from './library/musicSources'
 import { discGroups, isVariousArtists } from './musicText'
-import { THEME_VOLUME } from '../detail/common/themeMusic'
+import { THEME_VOLUME } from '../common/themeMusic'
 import { groupWaveform } from './service/visualizerTap'
 
 describe('music helpers', () => {

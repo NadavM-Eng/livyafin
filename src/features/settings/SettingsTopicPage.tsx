@@ -4,7 +4,7 @@ import { nav } from '../../app/nav'
 import { PreferenceList } from './PreferenceList'
 import { SettingsLayout } from './SettingsLayout'
 import { TopicRows } from './TopicRows'
-import { buildTopic, topicFromParam } from './topics'
+import { buildTopic, topicFromParam } from '../common/topics'
 import { useVisibilityContext } from './useVisibilityContext'
 
 /**

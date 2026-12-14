@@ -1,6 +1,7 @@
 @import '@fontsource-variable/roboto';
 @import './tokens.css';
 @import './typography.css';
+@import './web.css';
 
 @font-face {
   font-family: 'Font Awesome Solid';

@@ -1,15 +1,20 @@
-// A server-folder browser in design D's look (board P-AddLibrary): the folder being looked at with "Up one level", its subfolders to click into, then the path, an optional network path and "Add folder".
+// A server-folder browser in design D's look (board P-AddLibrary): the folder being looked at with "Up one level", its subfolders to click into, then the path, an optional network path and "Add folder"; in file mode it chooses a file.
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AdminButton } from './AdminButton'
-import { folderChoices, parentOf, type FolderEntry } from './folderPath'
+import { WebButton } from '../../../ui/web/WebButton'
+import { fileChoices, folderChoices, parentOf, type FileEntry, type FolderEntry } from './folderPath'
 import styles from './FolderBrowser.module.css'
-import { TextInput } from './TextInput'
+import { TextInput } from '../../../ui/web/TextInput'
 
 export type FolderBrowserProps = {
   fetchDirectory: (path: string) => Promise<FolderEntry[]>
   fetchDrives: () => Promise<FolderEntry[]>
   initialPath?: string
+  /**
+   * File mode (Live TV's playlist, guide and post-recording program): files are listed too, browsing starts in the
+   * file's folder, a click opens a folder or selects a file, a double-click picks a file.
+   */
+  files?: boolean
   /** Show the network share path field (10.11 servers). */
   networkPath?: boolean
   /** The button's text ("Add folder", "Choose"). */
@@ -21,11 +26,12 @@ export type FolderBrowserProps = {
   help?: string
 }
 
-type Listing = { path: string; choices: { name: string; path: string }[]; failed: boolean } | 'loading'
+type Listing = { path: string; choices: FileEntry[]; failed: boolean } | 'loading'
 
-export function FolderBrowser({ fetchDirectory, fetchDrives, initialPath = '', networkPath = false, actionLabel, onPick, onCancel, help }: FolderBrowserProps) {
+export function FolderBrowser({ fetchDirectory, fetchDrives, initialPath = '', files = false, networkPath = false, actionLabel, onPick, onCancel, help }: FolderBrowserProps) {
   const { t } = useTranslation()
-  const [browsing, setBrowsing] = useState(initialPath)
+  // a file's own folder is where browsing starts
+  const [browsing, setBrowsing] = useState(files && initialPath ? (parentOf(initialPath) ?? '') : initialPath)
   const [path, setPath] = useState(initialPath)
   const [network, setNetwork] = useState('')
   const [listing, setListing] = useState<Listing>('loading')
@@ -34,25 +40,26 @@ export function FolderBrowser({ fetchDirectory, fetchDrives, initialPath = '', n
     let live = true
     const load = browsing === '' ? fetchDrives() : fetchDirectory(browsing)
     load.then(
-      (entries) => live && setListing({ path: browsing, choices: folderChoices(entries), failed: false }),
+      (entries) => live && setListing({ path: browsing, choices: files ? fileChoices(entries) : folderChoices(entries).map((c) => ({ ...c, folder: true })), failed: false }),
       () => live && setListing({ path: browsing, choices: [], failed: true }),
     )
     return () => {
       live = false
     }
-  }, [browsing, fetchDirectory, fetchDrives])
+  }, [browsing, fetchDirectory, fetchDrives, files])
 
   const open = (p: string) => {
     setListing('loading')
     setBrowsing(p)
-    setPath(p)
+    // a folder browser answers with the folder it opened; in file mode the path stays the file
+    if (!files) setPath(p)
   }
   const parent = browsing === '' ? null : (parentOf(browsing) ?? '')
 
   return (
     <div className={styles.browser} data-admin-folder-browser>
       {/* the path on top: typing works too (S-Server-Libraries) */}
-      <TextInput value={path} onChange={setPath} label={t('web_admin_libraries_folder_path')} width="full" mono autoFocus />
+      <TextInput value={path} onChange={setPath} label={t(files ? 'web_admin_livetv_file_path' : 'web_admin_libraries_folder_path')} width="full" mono autoFocus />
       <div className={styles.listBox}>
       <div className={styles.head}>
         <span className={styles.current} dir="ltr">
@@ -73,19 +80,29 @@ export function FolderBrowser({ fetchDirectory, fetchDrives, initialPath = '', n
         ) : listing.failed ? (
           <li className={styles.note}>{t('web_admin_libraries_cannot_open')}</li>
         ) : listing.choices.length === 0 ? (
-          <li className={styles.note}>{t('web_admin_libraries_empty_folder')}</li>
+          <li className={styles.note}>{t(files ? 'web_admin_livetv_empty_folder' : 'web_admin_libraries_empty_folder')}</li>
         ) : (
           listing.choices.map((c) => (
             <li key={c.path} role="option" aria-selected={path === c.path}>
-              <button type="button" className={styles.folder} data-selected={path === c.path || undefined} onClick={() => setPath(c.path)} onDoubleClick={() => open(c.path)} onKeyDown={(e) => e.key === 'ArrowRight' && open(c.path)} data-focusable>
-                <FolderIcon />
+              <button
+                type="button"
+                className={styles.folder}
+                data-selected={path === c.path || undefined}
+                onClick={() => (files && c.folder ? open(c.path) : setPath(c.path))}
+                onDoubleClick={() => (files ? !c.folder && onPick(c.path) : open(c.path))}
+                onKeyDown={files ? undefined : (e) => e.key === 'ArrowRight' && open(c.path)}
+                data-focusable
+              >
+                <EntryIcon folder={c.folder} />
                 <span dir="ltr" data-tip={c.path} data-tip-when="overflow">
                   {c.path.split(/[\\/]/).filter(Boolean).pop() ?? c.path}
                 </span>
               </button>
-              <button type="button" className={styles.into} aria-label={c.path} onClick={() => open(c.path)} data-focusable>
-                ›
-              </button>
+              {!files && (
+                <button type="button" className={styles.into} aria-label={c.path} onClick={() => open(c.path)} data-focusable>
+                  ›
+                </button>
+              )}
             </li>
           ))
         )}
@@ -99,24 +116,24 @@ export function FolderBrowser({ fetchDirectory, fetchDrives, initialPath = '', n
           <span className={styles.help}>{t('web_admin_libraries_network_help')}</span>
         </label>
       )}
-      <div className={styles.foot} data-admin-dialog-buttons>
+      <div className={styles.foot} data-web-dialog-buttons>
         {onCancel && (
-          <AdminButton kind="text" onClick={onCancel}>
-            {t('web_admin_libraries_cancel')}
-          </AdminButton>
+          <WebButton kind="text" onClick={onCancel}>
+            {t('web_admin_kit_cancel')}
+          </WebButton>
         )}
-        <AdminButton kind="primary" disabled={path.trim() === ''} onClick={() => onPick(path.trim(), network.trim() || undefined)} data-admin-pick-folder>
+        <WebButton kind="primary" disabled={path.trim() === ''} onClick={() => onPick(path.trim(), network.trim() || undefined)} data-admin-pick-folder>
           {actionLabel}
-        </AdminButton>
+        </WebButton>
       </div>
     </div>
   )
 }
 
-function FolderIcon() {
+function EntryIcon({ folder }: { folder: boolean }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
-      <path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
+      {folder ? <path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /> : <path d="M6 3h8l4 4v14H6zM14 3v4h4" />}
     </svg>
   )
 }

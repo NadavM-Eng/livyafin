@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { setPref, usePrefs } from '../../stores/preferences'
-import { Dialog, ListItem, SearchField, SelectedDot } from '../../ui'
-import { handleListArrowKeys } from '../../ui/lib/focus'
-import { ClickPreference } from './ClickPreference'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
 import { filterLanguages, optionLabel, selectedLanguage, type LanguageOption } from './languageOptions'
 import styles from './PreferredLanguagePreference.module.css'
-import prefStyles from './Preference.module.css'
+import { MenuList, type MenuItem } from '../../ui/web/Menu'
+import { SearchField } from '../../ui/web/SearchField'
+import { WebDialog } from '../../ui/web/WebDialog'
 
 export type PreferredLanguagePreferenceProps = {
   id: string
@@ -20,27 +21,35 @@ const FILTER_DEBOUNCE_MS = 500
 
 /**
  * Preferred audio / subtitle language (UserProfilePreferencesPage.kt + FilterableLanguagePreference.kt):
- * the summary is the selected option; the dialog (BasicDialog, 3dp, 16dp padding, as tall as the window allows)
- * is a titleLarge title over one scrolling list: the search box (8dp below it), "Use your profile setting"
- * (with the server language below it), "Any language", a 1dp divider and every server culture. It opens on
- * the first option, not on the search box.
+ * the summary is the selected option; the dialog is a title over the search box, "Use your profile setting" (with
+ * the server language below it), "Any language", a line and every server culture. It opens on the first option, not
+ * on the search box. Web: the web kit's dialog, search field and rows (upstream: a BasicDialog at 3dp).
  */
 export function PreferredLanguagePreference({ id, title, prefKey, options }: PreferredLanguagePreferenceProps) {
   const { t } = useTranslation()
   const stored = usePrefs(prefKey)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState('')
   const list = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
   const selected = selectedLanguage(options, stored)
 
-  useEffect(() => {
-    const h = window.setTimeout(() => setFilter(query), FILTER_DEBOUNCE_MS)
-    return () => window.clearTimeout(h)
-  }, [query])
-
+  const filter = useDebouncedValue(query, FILTER_DEBOUNCE_MS)
   const shown = filterLanguages(options, filter)
   const isSelected = (o: LanguageOption) => !!selected && o.kind === selected.kind && 'value' in o && 'value' in selected && o.value === selected.value
+  // a divider in the options is a line above the next language
+  const rows: MenuItem[] = []
+  shown.forEach((o, i) => {
+    if (o.kind === 'divider') return
+    rows.push({
+      id: `${o.kind}:${o.value}:${i}`,
+      label: o.kind === 'profile' ? t('use_user_profile') : optionLabel(o, t),
+      detail: o.kind === 'profile' && o.serverName ? o.serverName : undefined,
+      checked: isSelected(o),
+      lineBefore: i > 0 && shown[i - 1].kind === 'divider',
+      run: () => setPref(prefKey, o.value),
+    })
+  })
 
   return (
     <>
@@ -49,48 +58,36 @@ export function PreferredLanguagePreference({ id, title, prefKey, options }: Pre
         title={title}
         summary={optionLabel(selected, t)}
         onClick={() => {
+          // an empty text clears the filter at once
           setQuery('')
-          setFilter('')
           setOpen(true)
         }}
       />
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        variant="basic"
-        elevation={3}
-        label={title}
-        initialFocus={() => list.current?.querySelector<HTMLElement>('button[data-focusable], a[data-focusable]')}
-      >
-        <div className={`${prefStyles.dialogColumn} ${styles.column}`}>
-          <h2 className={prefStyles.dialogTitle}>{title}</h2>
-          <div ref={list} className={styles.list} onKeyDown={(e) => list.current && handleListArrowKeys(e, list.current)}>
-            <SearchField
-              className={styles.search}
-              value={query}
-              onChange={setQuery}
-              onSearch={() => list.current?.querySelector<HTMLElement>('button[data-focusable], a[data-focusable]')?.focus()}
-              label={t('search')}
-            />
-            {shown.map((o, i) =>
-              o.kind === 'divider' ? (
-                <hr key={`d${i}`} className={styles.divider} />
-              ) : (
-                <ListItem
-                  key={`${o.kind}:${o.value}:${i}`}
-                  headline={<span className={prefStyles.itemText}>{o.kind === 'profile' ? t('use_user_profile') : optionLabel(o, t)}</span>}
-                  supporting={o.kind === 'profile' && o.serverName ? <span className={prefStyles.itemText}>{o.serverName}</span> : undefined}
-                  leading={<SelectedDot selected={isSelected(o)} />}
-                  onClick={() => {
-                    setPref(prefKey, o.value)
-                    setOpen(false)
-                  }}
-                />
-              ),
-            )}
-          </div>
+      <WebDialog open={open} onClose={() => setOpen(false)} title={title} initialFocus={() => list.current?.querySelector<HTMLElement>('[role^="menuitem"]')}>
+        <div
+          className={styles.searchRow}
+          // Enter or Down in the search box goes on to the first language
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== 'ArrowDown') return
+            e.preventDefault()
+            list.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus()
+          }}
+        >
+          <SearchField value={query} onChange={setQuery} label={t('search')} width={432} className={styles.search} inputRef={search} />
         </div>
-      </Dialog>
+        <MenuList
+          ref={list}
+          label={title}
+          close={() => setOpen(false)}
+          items={rows}
+          // Up from the first language goes back to the search box
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowUp' || e.target !== list.current?.querySelector('[role^="menuitem"]')) return
+            e.preventDefault()
+            search.current?.focus()
+          }}
+        />
+      </WebDialog>
     </>
   )
 }

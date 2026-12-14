@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dashedId, keepInNextUp, localDateTimeNow, parseRemovedNextUp, serializeRemovedNextUp } from './displayPreferences'
-import { mapItemsDeep } from './itemCache'
+import { mapItemsDeep } from '../../api/itemCache'
 import { ud } from './testT'
 
 describe('removed from next up', () => {

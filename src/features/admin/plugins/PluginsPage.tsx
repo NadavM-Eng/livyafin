@@ -1,27 +1,27 @@
-// Plugins › Installed (board PL-Installed): four tiles (installed and built in, updates, waiting for a restart, not working), the installed plugins with their picture, version, what they do and their state, "Update to …", Settings and the row menu (Settings, Versions and changelog, Disable or Enable, Uninstall: greyed with its reason for a built-in one), search and a filter; a note on the server's own update task.
+// Plugins › Installed (board PL-Installed): four tiles (installed and built in, updates, waiting for a restart, not working), the installed plugins with their picture, version, what they do and their state, "Update to …" (or "Reinstall …" for one not working), Settings and the row menu (Settings, Versions and changelog, Disable or Enable, Uninstall: greyed with its reason for a built-in one), search and a filter; a note on the server's own update task.
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { nav } from '../../../app/nav'
 import { usePluginList } from '../api/plugins'
 import { useScheduledTasks } from '../api/queries'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
 import { Badge } from '../ui/Badge'
 import { DataTable, useDataTable, useSortedRows, type TableColumn } from '../ui/DataTable'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { DashPage } from '../ui/PageBar'
 import { Panel } from '../ui/Panel'
-import { RowMenu, useRowContextMenu, type RowMenuItem } from '../ui/RowMenu'
-import { Select } from '../ui/Select'
+import { RowMenu, useRowContextMenu, type RowMenuItem } from '../../../ui/web/RowMenu'
+import { Select } from '../../../ui/web/Select'
 import { StatTile, StatTiles, TileIcon } from '../ui/StatTile'
-import { TextInput } from '../ui/TextInput'
-import devices from '../devices/Devices.module.css'
+import tableCss from '../ui/tableTools.module.css'
 import { PluginIcon } from './PluginIcon'
 import { PluginsBar } from './PluginsBar'
 import styles from './Plugins.module.css'
 import { pluginState, type PluginEntry, type PluginState } from './pluginsModel'
 import { StateBadge } from './StateBadge'
 import { usePluginActions } from './usePluginActions'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { SearchField } from '../../../ui/web/SearchField'
 
 type Filter = '' | 'update' | 'restart' | 'broken' | 'builtin' | 'disabled'
 const BROKEN: readonly PluginState[] = ['failed', 'notSupported']
@@ -96,6 +96,12 @@ export default function PluginsPage() {
               {t('web_admin_plugins_update_to', { p1: e.update.version })}
             </button>
           )}
+          {/* not working and no newer version: its build for this server under the same number (after a Jellyfin upgrade) */}
+          {!e.update && e.reinstall && BROKEN.includes(pluginState(e)) && (
+            <button type="button" className={styles.updateLink} onClick={() => actions.reinstall(e, e.reinstall!)} data-focusable data-admin-plugin-reinstall={e.id}>
+              {t('web_admin_plugins_reinstall_version', { p1: e.reinstall.version })}
+            </button>
+          )}
         </span>
       ),
     },
@@ -106,8 +112,8 @@ export default function PluginsPage() {
       fixed: true,
       align: 'end',
       cell: (e) => (
-        <span className={devices.rowActions}>
-          <Link to={nav.admin.plugin(e.id)} className={devices.rowAction} data-focusable data-admin-plugin-settings={e.id}>
+        <span className={tableCss.rowActions}>
+          <Link to={nav.admin.plugin(e.id)} className={tableCss.rowAction} data-focusable data-admin-plugin-settings={e.id}>
             {t('web_admin_plugins_settings')}
           </Link>
           <RowMenu items={menu(e)} label={t('web_admin_plugins_more_for', { p1: e.name })} />
@@ -124,20 +130,17 @@ export default function PluginsPage() {
     <DashPage name="plugins">
       <PluginsBar />
       <StatTiles label={t('web_admin_plugins_tiles')}>
-        <StatTile name="installed" icon={<TileIcon>{ICONS.plugin}</TileIcon>} value={n(installed.length)} caption={t('web_admin_plugins_tile_installed', { count: installed.filter((e) => e.builtIn).length })} onClick={() => setFilter('')} pressed={filter === ''} />
-        <StatTile name="updates" icon={<TileIcon>{ICONS.download}</TileIcon>} value={n(installed.filter((e) => e.update).length)} caption={t('web_admin_plugins_tile_updates')} onClick={() => setFilter(filter === 'update' ? '' : 'update')} pressed={filter === 'update'} />
-        <StatTile name="restart" icon={<TileIcon>{ICONS.warn}</TileIcon>} value={n(installed.filter((e) => pluginState(e) === 'restart').length)} caption={t('web_admin_plugins_tile_restart')} onClick={() => setFilter(filter === 'restart' ? '' : 'restart')} pressed={filter === 'restart'} />
-        <StatTile name="broken" problem icon={<TileIcon>{ICONS.failed}</TileIcon>} value={n(installed.filter((e) => BROKEN.includes(pluginState(e))).length)} caption={t('web_admin_plugins_tile_broken')} onClick={() => setFilter(filter === 'broken' ? '' : 'broken')} pressed={filter === 'broken'} />
+        <StatTile name="installed" icon={<TileIcon name="plugin" />} value={n(installed.length)} caption={t('web_admin_plugins_tile_installed', { count: installed.filter((e) => e.builtIn).length })} onClick={() => setFilter('')} pressed={filter === ''} />
+        <StatTile name="updates" icon={<TileIcon name="download" />} value={n(installed.filter((e) => e.update).length)} caption={t('web_admin_plugins_tile_updates')} onClick={() => setFilter(filter === 'update' ? '' : 'update')} pressed={filter === 'update'} />
+        <StatTile name="restart" icon={<TileIcon name="warn" />} value={n(installed.filter((e) => pluginState(e) === 'restart').length)} caption={t('web_admin_plugins_tile_restart')} onClick={() => setFilter(filter === 'restart' ? '' : 'restart')} pressed={filter === 'restart'} />
+        <StatTile name="broken" problem icon={<TileIcon name="error" />} value={n(installed.filter((e) => BROKEN.includes(pluginState(e))).length)} caption={t('web_admin_plugins_tile_broken')} onClick={() => setFilter(filter === 'broken' ? '' : 'broken')} pressed={filter === 'broken'} />
       </StatTiles>
       <Panel
         name="installed"
         title={t('web_admin_plugins_installed')}
         end={
-          <div className={devices.filters} role="group" aria-label={t('web_admin_plugins_filters')}>
-            <span className={devices.search}>
-              <LineIcon name="search" className={devices.searchIcon} />
-              <TextInput value={query} onChange={setQuery} label={t('web_admin_plugins_search_installed')} placeholder={t('web_admin_plugins_search_installed')} width={280} className={devices.searchInput} name="search" />
-            </span>
+          <div className={tableCss.filters} role="group" aria-label={t('web_admin_plugins_filters')}>
+            <SearchField value={query} onChange={setQuery} label={t('web_admin_plugins_search_installed')} width={280} />
             <Select
               value={filter}
               onChange={(v) => setFilter(v as Filter)}
@@ -154,7 +157,7 @@ export default function PluginsPage() {
         ) : shown.length === 0 ? (
           <BlockEmpty text={t('web_admin_plugins_none_match')} icon="search" />
         ) : (
-          <div className={devices.tableBlock}>
+          <div className={tableCss.tableBlock}>
             <DataTable
               table={table}
               rows={sorted}
@@ -186,16 +189,4 @@ export default function PluginsPage() {
       {actions.dialogs}
     </DashPage>
   )
-}
-
-const ICONS = {
-  plugin: <path d="M10 4h4v3a2 2 0 1 0 4 0V4h2v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z" />,
-  download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
-  warn: <path d="M12 4l9 16H3zM12 10v4M12 17v.5" />,
-  failed: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9 9l6 6M15 9l-6 6" />
-    </>
-  ),
 }

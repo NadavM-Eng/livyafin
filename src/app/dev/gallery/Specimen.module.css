@@ -1,0 +1,95 @@
+/* A gallery row: the label column, then one cell per state; on a phone the label sits above the cells. */
+.specimen {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 16px;
+  border-block-end: 1PX solid var(--c-surface-variant);
+}
+
+@media (max-width: 720px) {
+  .specimen {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kit {
+  composes: t-labelSmall from global;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--c-surface-variant);
+  color: var(--c-on-surface-variant);
+}
+
+.kit[data-kit='web'] {
+  background: var(--c-primary-container);
+  color: var(--c-on-primary-container);
+}
+
+.kit[data-kit='admin'] {
+  background: var(--c-tertiary-container);
+  color: var(--c-on-tertiary-container);
+}
+
+.name {
+  composes: t-titleSmall from global;
+}
+
+/* file paths read left to right in every language */
+.file {
+  composes: t-labelSmall from global;
+  direction: ltr;
+  color: var(--c-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  composes: t-bodySmall from global;
+  color: var(--c-on-surface-variant);
+}
+
+.cells {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wide {
+  flex: 1 1 320px;
+}
+
+.wide > .sample {
+  display: grid;
+}
+
+.state {
+  composes: t-labelSmall from global;
+  color: var(--c-on-surface-variant);
+}
+
+.sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}

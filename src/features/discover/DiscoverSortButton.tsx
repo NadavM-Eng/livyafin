@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { nextSort, sortLabelKey, type DiscoverSort, type DiscoverSortAndDirection } from '../../api/seerr'
-import { DropdownMenu, DropdownMenuItem, FaIcon, TextButton } from '../../ui'
+import { FaIcon, TextButton } from '../../ui'
+import { Menu } from '../../ui/web/Menu'
 
 export type DiscoverSortButtonProps = {
   options: readonly DiscoverSort[]
@@ -14,7 +15,7 @@ export function DiscoverSortButton({ options, current, onChange }: DiscoverSortB
   const { t } = useTranslation()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
-  const caret = current.direction === 'asc' ? 'caret_up' : 'caret_down'
+  const up = current.direction === 'asc'
   return (
     <>
       <TextButton
@@ -29,23 +30,23 @@ export function DiscoverSortButton({ options, current, onChange }: DiscoverSortB
         }}
         label={t('web_seerr_sort_label', { p1: t(sortLabelKey(current.sort)) })}
       >
-        <FaIcon name={caret} /> {t(sortLabelKey(current.sort))}
+        <FaIcon name={up ? 'caret_up' : 'caret_down'} /> {t(sortLabelKey(current.sort))}
       </TextButton>
-      <DropdownMenu open={open} anchor={anchor} onClose={() => setOpen(false)} label={t('sort')}>
-        {options.map((o) => (
-          <DropdownMenuItem
-            key={o}
-            selected={o === current.sort}
-            leading={o === current.sort ? <FaIcon name={caret} /> : <span />}
-            onClick={() => {
-              setOpen(false)
-              onChange(nextSort(current, o))
-            }}
-          >
-            {t(sortLabelKey(o))}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenu>
+      {open && anchor && (
+        <Menu
+          at={anchor}
+          label={t('sort')}
+          onClose={() => setOpen(false)}
+          items={options.map((o) => ({
+            id: o,
+            label: t(sortLabelKey(o)),
+            checked: o === current.sort,
+            initial: o === current.sort,
+            icon: o === current.sort ? (up ? 'chevronUp' : 'chevronDown') : undefined,
+            run: () => onChange(nextSort(current, o)),
+          }))}
+        />
+      )}
     </>
   )
 }

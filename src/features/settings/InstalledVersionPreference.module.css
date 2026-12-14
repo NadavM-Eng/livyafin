@@ -1,11 +1,8 @@
-/* Upstream fills this dialog with the release notes (InstallUpdatePage.kt ReleaseNotes): h1 headlineLarge for
-   the version, bodyLarge paragraphs, links bold and underlined in the text color. */
-.heading {
-  composes: t-headlineLarge from global;
-}
-
+/* The About dialog (upstream: the release notes, InstallUpdatePage.kt ReleaseNotes): bodyLarge paragraphs, links bold
+   and underlined in the text color; the frame and its title are the web kit's dialog. */
 .text {
   composes: t-bodyLarge from global;
+  margin: 0;
 }
 
 .facts {
@@ -43,21 +40,4 @@
 :where(:root:not([data-pointer])) .link:focus-visible {
   outline: 2px solid var(--c-border);
   outline-offset: 2px;
-}
-
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-around;
-  gap: 8px;
-  padding-top: 8px;
-}
-
-/* ScrollableDialog's 380dp cap is 70% of the TV's 540dp screen. On a phone the window is far taller and the about
-   text runs past 380dp, cutting the buttons off with nothing showing that the box scrolls: there the dialog may
-   use the whole height (web adaptation; Dialogs.kt ScrollableDialog maxHeight = 380.dp). */
-@media (max-width: 719px) {
-  [role='dialog'].dialog {
-    max-height: 100%;
-  }
 }

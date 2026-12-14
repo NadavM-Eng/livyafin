@@ -2,28 +2,30 @@
 import { isAllPeople } from '../ui/peopleChoice'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { usePlugins, useScheduledTasks, useSessions, useSystemInfo } from '../api/queries'
+import { usePlugins, useScheduledTasks, useSessions, useStorage, useSystemInfo } from '../api/queries'
+import { runningTasks } from '../maintenance/maintenanceModel'
+import { anyDiskNearlyFull } from '../api/useAttention'
 import { isForbiddenError } from '../shell/gate'
 import { AdminForbidden } from '../ui/AdminForbidden'
 import { nav } from '../../../app/nav'
 import { PanelLink } from '../ui/PanelLink'
 import { AppsChart } from './AppsChart'
 import { AttentionDialog } from './AttentionDialog'
-import { BlockEmpty, BlockError, BlockLoading } from './BlockStates'
 import styles from './Dash.module.css'
 import { FilterBar } from './FilterBar'
 import { LibraryChart } from './LibraryChart'
 import { NowPlayingPanel } from './NowPlayingPanel'
-import { activityLink, subjectLink } from './overviewModel'
 import { Panel, PanelGrid, PanelNote } from '../ui/Panel'
 import { PlaysPerDayChart } from './PlaysPerDayChart'
 import { PLAYS_ID } from './sectionIds'
-import { SignInsChart } from './SignInsChart'
+import { SignInsChart } from '../ui/SignInsChart'
 import { StatTiles } from './StatTiles'
 import { TasksSection } from './TasksSection'
 import { useOverviewStats, type OverviewStats } from './useOverviewStats'
 import { VolumesSection } from './VolumesSection'
 import { WatchChart } from './WatchChart'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { activityLink } from '../devices/useActivityParams'
 
 export default function OverviewPage() {
   const { t } = useTranslation()
@@ -31,10 +33,14 @@ export default function OverviewPage() {
   const tasks = useScheduledTasks()
   const sessions = useSessions()
   const plugins = usePlugins()
+  const storage = useStorage()
   const s = useOverviewStats()
   const [attentionOpen, setAttentionOpen] = useState(false)
   // the watching charts lead to the Activity log's plays for the same period and people
   const plays = activityLink('play', s.filters.days, s.filters.people)
+  // owner, d04: these two panels show only when they have something to say; one alone takes the whole row
+  const showTasks = runningTasks(tasks.data).length > 0
+  const showDisks = anyDiskNearlyFull(storage.data)
 
   // A 403 on any read shows the "no permission" message for the whole page (the server decides what an account may read).
   const forbidden = [info, tasks, sessions, plugins].some((q) => q.isError && isForbiddenError(q.error))
@@ -75,18 +81,19 @@ export default function OverviewPage() {
                 {(st) => <PlaysPerDayChart days={st.perDay} />}
               </ChartBody>
             </Panel>
-            <Panel name="apps" span={4} title={t('web_admin_overview_by_app')} end={<PanelLink to={subjectLink('devices', nav.admin.devices())}>{t('web_admin_overview_playing_all')}</PanelLink>}>
+            <Panel name="apps" span={4} title={t('web_admin_overview_by_app')} end={<PanelLink to={nav.admin.devices()}>{t('web_admin_overview_playing_all')}</PanelLink>}>
               <ChartBody s={s} empty={(st) => st.appsKnown && st.totalPlays === 0}>
                 {(st) => (st.appsKnown ? <AppsChart apps={st.apps} total={st.totalPlays} /> : <PanelNote>{t('web_admin_overview_needs_plugin')}</PanelNote>)}
               </ChartBody>
             </Panel>
             <NowPlayingPanel />
             <SignInsPanel s={s} />
-            <VolumesSection />
-            <TasksSection />
+            {showDisks && <VolumesSection span={showTasks ? 6 : 12} />}
+            {showTasks && <TasksSection span={showDisks ? 6 : 12} />}
           </PanelGrid>
           <SourceNotes s={s} />
-          <AttentionDialog open={attentionOpen} onClose={() => setAttentionOpen(false)} />
+          {/* mounted only while open: closed, it would build the tile's attention list a second time */}
+          {attentionOpen && <AttentionDialog onClose={() => setAttentionOpen(false)} />}
         </>
       )}
     </div>

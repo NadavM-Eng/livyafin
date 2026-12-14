@@ -1,22 +1,14 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { useState } from 'react'
 import { useTranslate } from '../common/useTranslate'
 import { buildItemImageUrl, imagePx } from '../../api/images'
 import { useSessionStore } from '../../stores/session'
 import { QuickDetails, StreamChip } from '../../ui'
 import { quickDetails, type TvProgram } from './guideModel'
 import styles from './TvGuideHeader.module.css'
+import { useNow } from '../../lib/useNow'
 
 /** Header image height cap: the header is 30% of the guide area; 400dp covers 1080p at scale 1.25. */
 const IMAGE_HEIGHT_DP = 320
-
-function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs)
-    return () => clearInterval(id)
-  }, [intervalMs])
-  return now
-}
 
 /**
  * `TvGuideHeader` (W/ui/detail/livetv/TvGuideHeader.kt): the focused program's title (75% wide, no logo), episode

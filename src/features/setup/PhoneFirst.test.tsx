@@ -1,4 +1,5 @@
 // "Sign in with your phone": once a Quick Connect code is on screen it tells our server whom it is for (the pop-up), and never the code.
+// @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SavedServer } from '../../api/session'

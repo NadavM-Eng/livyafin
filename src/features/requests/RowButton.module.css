@@ -1,4 +1,4 @@
-/* Row buttons (R-Controls "Row buttons"): the Calendar's square outlined buttons (TitleRow makes them 36 high on phones). */
+/* Row buttons (R-Controls "Row buttons"): outlined web-kit buttons, 40 high on every screen. */
 
 /* A label with a trailing chevron ("Choose seasons ›", "Request ▾"). */
 .withEnd {
@@ -13,22 +13,6 @@
 }
 
 /* The 4K menu: 220 wide, 40-high items with 16 side padding (R-Film, step 3). */
-.menu {
-  display: flex;
-  flex-direction: column;
-  width: 220px;
-  padding-block: 4px;
-}
-
-.menuItem {
-  composes: t-bodyMedium from global;
-  display: flex;
-  align-items: center;
-  height: 40px;
-  padding-inline: 46px 16px;
-  text-align: start;
-}
-
 /* The bubble of a disabled button: under it, start-aligned, 280 wide, on hover or keyboard focus (R-States, "Limit reached"). */
 .reasonWrap {
   position: relative;

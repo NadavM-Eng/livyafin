@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { formatTimeOfDay } from '../../../lib/format'
+import { formatTimeOfDay, plainT } from '../../../lib/format'
 import { MaterialIcon } from '../../../ui'
 import { usePlaybackStore } from '../engine'
 import { MiddleEllipsisText } from './MiddleEllipsisText'
-import { PlaybackButton } from './PlaybackButton'
+import { PlaybackButton } from '../../../ui/buttons/PlaybackButton'
 import styles from './PlayerTopBar.module.css'
-import { itemSubtitleLong, itemTitle, plainT } from './text'
+import { itemTitle } from '../../common/itemText'
+import { itemSubtitleLong } from './text'
 
 export interface PlayerTopBarProps {
   onBack: () => void
@@ -35,9 +36,15 @@ export function PlayerTopBar({ onBack, visible, showClock, showDebug }: PlayerTo
   const [clock, setClock] = useState(() => new Date())
   useEffect(() => {
     if (!visible || !showClock) return
-    setClock(new Date())
-    const id = setInterval(() => setClock(new Date()), 1000)
-    return () => clearInterval(id)
+    // the clock shows minutes: it moves when the next one starts
+    let id: ReturnType<typeof setTimeout>
+    const tick = () => {
+      const now = new Date()
+      setClock(now)
+      id = setTimeout(tick, 60_000 - (now.getTime() % 60_000))
+    }
+    tick()
+    return () => clearTimeout(id)
   }, [visible, showClock])
 
   return (

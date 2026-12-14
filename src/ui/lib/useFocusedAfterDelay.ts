@@ -12,7 +12,7 @@ export function useFocusedAfterDelay(ref: RefObject<HTMLElement | null>, delayMs
     const el = ref.current
     if (!el) return
     let hovered = false
-    // The gallery renders static "focused" samples inside [data-demo-focus].
+    // Static "focused" samples sit inside [data-demo-focus].
     let focused = !!el.closest('[data-demo-focus]')
     let timer: ReturnType<typeof setTimeout> | undefined
     if (focused) timer = setTimeout(() => setActive(true), delayMs)

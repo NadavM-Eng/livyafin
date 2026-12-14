@@ -1,20 +1,10 @@
 import clsx from 'clsx'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
-  type WheelEvent,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ltrValue, plainT } from './ui/text'
 import { toast } from '../../app/toast'
 import { usePrefs } from '../../stores/preferences'
 import { Button, CircularProgress, ErrorMessage, MaterialIcon, TextButton } from '../../ui'
-import { getPlaybackEngine, PLAYBACK_SPEEDS, PlayerSurface, SubtitleLayer, usePlaybackStore } from './engine'
+import { getPlaybackEngine, PlayerSurface, SubtitleLayer, usePlaybackStore } from './engine'
 import { canRetryWithTranscoding, isUnavailable, playbackErrorDetail, playbackErrorText } from './playbackErrors'
 import styles from './PlayerView.module.css'
 import { ChaptersPanel } from './ui/ChaptersPanel'
@@ -22,33 +12,26 @@ import { Controller } from './ui/Controller'
 import { DebugOverlay } from './ui/DebugOverlay'
 import { DownloadSubtitlesDialog } from './ui/DownloadSubtitlesDialog'
 import { DpadSeekOverlay } from './ui/DpadSeekOverlay'
-import { stepSpeed, type Shortcut } from './ui/keymap'
+import type { Shortcut } from './ui/keymap'
 import { NextUpPanel } from './ui/NextUpPanel'
 import { PauseIndicator } from './ui/PauseIndicator'
 import { PlaybackDialogs } from './ui/PlaybackDialogs'
 import { PlayerTopBar } from './ui/PlayerTopBar'
 import { QueuePanel } from './ui/QueuePanel'
-import { SEEK_COMMIT_DEBOUNCE_MS } from './ui/SeekBar'
 import { ShortcutsDialog } from './ui/ShortcutsDialog'
 import { SkipIndicator } from './ui/SkipIndicator'
 import { UnavailableNotice } from './ui/UnavailableNotice'
 import { useSeekHold } from './useSeekHold'
 import { SkipSegmentButton } from './ui/SkipSegmentButton'
 import { STRIP_SHEETS, type ContentScale, type PlayerDialog } from './ui/types'
-import { useControllerView } from './ui/useControllerView'
-import { DOUBLE_TAP_MS, NO_TAP, decideTap, isTap, tapSide } from './ui/touchTaps'
-import { isMouseClick, useMouseClickGate } from './ui/useMouseClickGate'
+import { useControllerView } from '../../ui/lib/useControllerView'
+import { runShortcut } from './ui/playerShortcuts'
+import { useDpadSeek } from './ui/useDpadSeek'
+import { usePictureGestures } from './ui/usePictureGestures'
 import { stepVolume } from './ui/volumeStep'
 import { usePlayerKeys, type PlayerKeyContext } from './ui/usePlayerKeys'
 import { useFullscreen, usePersistentVolume, usePictureInPicture } from './ui/useScreenModes'
-
-/** Accumulated D-pad seek (PlaybackPage.kt skipIndicatorDuration / skipPosition). */
-interface SkipState {
-  total: number
-  position: number
-  /** increments on every step so the indicator animation restarts */
-  seq: number
-}
+import { plainT } from '../../lib/format'
 
 const SEGMENT_NAME: Record<string, string> = { Intro: 'intro', Outro: 'outro', Recap: 'recap', Preview: 'preview', Commercial: 'commercial' }
 
@@ -88,7 +71,6 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
   const autoplayBlocked = usePlaybackStore((s) => s.autoplayBlocked)
   const frameHeld = usePlaybackStore((s) => s.frameHeld)
   const durationMs = usePlaybackStore((s) => s.durationMs)
-  const bufferedMs = usePlaybackStore((s) => s.bufferedMs)
   const allowDirectPlay = usePlaybackStore((s) => s.allowDirectPlay)
   const allowDirectStream = usePlaybackStore((s) => s.allowDirectStream)
   const showSignal = usePlaybackStore((s) => s.showControlsSignal)
@@ -100,17 +82,11 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
   const [dialog, setDialog] = useState<PlayerDialog | null>(null)
   const [showDebug, setShowDebug] = useState(debugPref)
   const [scale, setScale] = useState<ContentScale>(defaultScale)
-  const [skip, setSkip] = useState<SkipState>({ total: 0, position: 0, seq: 0 })
   const [focusPlay, setFocusPlay] = useState(0)
   const [volumeHud, setVolumeHud] = useState(0)
   const [showBuffering, setShowBuffering] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const overlay = useRef<HTMLDivElement>(null)
-  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const skipRef = useRef(skip)
-  useLayoutEffect(() => {
-    skipRef.current = skip
-  })
   // Subtitles go at the skip and come back when the new position is on screen (the TV app keeps them). ASS draws on
   // the video's frames, the others on animation frames.
   const subtitleKind = usePlaybackStore((s) => s.subtitle?.kind)
@@ -121,6 +97,8 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
 
   const visible = controller.visible
   const trickplayMode = dpadSeekMode === 'SEEKBAR_TRICKPLAY'
+  // D-pad seek: immediate seek with the skip indicator, or (trickplay mode) a pending position committed after 750 ms
+  const { skip, seekImmediate, dpadSeek, clearSkip } = useDpadSeek(trickplayMode, visible, pressSeek)
 
   // Video scale is page state (PlaybackPage.kt:176-184), starting from the global preference.
   useEffect(() => {
@@ -128,9 +106,8 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
   }, [engine, scale])
   useEffect(() => () => engine.setContentScale('FIT'), [engine])
 
-  // Showing or hiding the controls cancels the skip indicator (PlaybackPage.kt:217-221).
+  // Hidden controls keep no focus.
   useEffect(() => {
-    setSkip((s) => (s.total === 0 ? s : { ...s, total: 0 }))
     if (!visible && overlay.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
   }, [visible])
 
@@ -145,7 +122,7 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
 
   // Subtitle delay and subtitle search hide the controls so the subtitles stay visible (PlaybackPage.kt:779-782).
   useEffect(() => {
-    if (dialog === 'delay' || dialog === 'search') controller.hide()
+    if (dialog === 'search') controller.hide()
   }, [dialog, controller])
 
   // The engine asks for the controls at the end of an item with "Next up: never" (showControls()).
@@ -199,55 +176,6 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
     return () => clearTimeout(id)
   }, [volumeHud])
 
-  // D-pad seek: immediate seek with the skip indicator, or (trickplay mode) a pending position committed after
-  // 750 ms and cleared 1.5 s after the last change.
-  const updateIndicator = useCallback(
-    (delta: number, position: number) => {
-      setSkip((s) => {
-        const reversed = (s.total > 0 && delta < 0) || (s.total < 0 && delta > 0)
-        return { total: (reversed ? 0 : s.total) + delta, position, seq: s.seq + 1 }
-      })
-    },
-    [],
-  )
-  const seekImmediate = useCallback(
-    (delta: number) => {
-      pressSeek()
-      engine.seekBy(delta)
-      updateIndicator(delta, engine.positionMs())
-    },
-    [engine, updateIndicator, pressSeek],
-  )
-  const dpadSeek = useCallback(
-    (delta: number) => {
-      if (!trickplayMode) {
-        seekImmediate(delta)
-        return
-      }
-      const s = skipRef.current
-      const from = s.total === 0 ? engine.positionMs() : s.position
-      const dur = usePlaybackStore.getState().durationMs
-      const position = Math.min(Math.max(0, from + delta), Math.max(0, dur))
-      updateIndicator(delta, position)
-      pressSeek()
-      if (commitTimer.current) clearTimeout(commitTimer.current)
-      commitTimer.current = setTimeout(() => engine.seekTo(position), SEEK_COMMIT_DEBOUNCE_MS)
-    },
-    [engine, trickplayMode, seekImmediate, updateIndicator, pressSeek],
-  )
-  useEffect(() => {
-    if (!trickplayMode || skip.total === 0) return
-    const id = setTimeout(() => setSkip((s) => ({ ...s, total: 0 })), 1500)
-    return () => clearTimeout(id)
-  }, [trickplayMode, skip.seq, skip.total])
-  useEffect(
-    () => () => {
-      if (commitTimer.current) clearTimeout(commitTimer.current)
-    },
-    [],
-  )
-  const clearSkip = useCallback(() => setSkip((s) => ({ ...s, total: 0 })), [])
-
   const showControls = useCallback(
     (focus: boolean) => {
       controller.show()
@@ -268,83 +196,22 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
   }, [controller, engine, onBack])
 
   const shortcut = useCallback(
-    (s: Shortcut) => {
-      const st = usePlaybackStore.getState()
-      if (typeof s === 'object') {
-        if (st.durationMs > 0) engine.seekTo((st.durationMs * s.percent) / 100)
-        return
-      }
-      switch (s) {
-        case 'toggle-play':
-          engine.togglePlay()
-          break
-        case 'seek-back':
-          seekImmediate(-skipBackMs)
-          break
-        case 'seek-forward':
-          seekImmediate(skipForwardMs)
-          break
-        case 'next':
-          engine.next()
-          break
-        case 'previous':
-          engine.previous()
-          break
-        case 'stop':
-          engine.stop('user')
-          break
-        case 'captions':
-          setDialog('captions')
-          break
-        case 'audio':
-          setDialog('audio')
-          break
-        case 'skip-segment':
-          if (st.segment && !st.segment.interacted) engine.skipSegment()
-          else if (st.segment) engine.seekTo(Math.floor((st.segment.segment.EndTicks ?? 0) / 10_000))
-          break
-        case 'fullscreen':
-          if (fullscreen.supported) fullscreen.toggle()
-          break
-        case 'pip':
-          if (pip.supported) pip.toggle()
-          break
-        case 'mute':
-          engine.setMuted(!st.muted)
-          setVolumeHud(Date.now())
-          break
-        case 'debug':
+    (s: Shortcut) =>
+      runShortcut(s, {
+        t,
+        skipBackMs,
+        skipForwardMs,
+        seekImmediate,
+        openDialog: setDialog,
+        fullscreen,
+        pip,
+        showVolume: () => setVolumeHud(Date.now()),
+        toggleDebug: () => {
           setShowDebug((d) => !d)
           if (!controller.visible) showControls(false)
-          break
-        case 'subtitle-delay-down':
-        case 'subtitle-delay-up':
-          if (st.subtitleIndex != null) {
-            engine.adjustSubtitleDelay(s === 'subtitle-delay-up' ? 250 : -250)
-            toast(`${t('subtitle_delay')}: ${ltrValue(`${usePlaybackStore.getState().subtitleDelayMs} ms`)}`)
-          }
-          break
-        case 'speed-down':
-        case 'speed-up': {
-          const next = stepSpeed(PLAYBACK_SPEEDS, st.playbackRate, s === 'speed-up' ? 1 : -1)
-          if (next != null) {
-            engine.setPlaybackRate(next)
-            toast(`${t('playback_speed')}: ${ltrValue(`${next}x`)}`)
-          }
-          break
-        }
-        case 'help':
-          setDialog('help')
-          break
-        case 'chapters':
-          if (st.chapters.length > 0) setDialog('chapters')
-          break
-        case 'queue':
-          if (st.queue.length > 1) setDialog('queue')
-          break
-      }
-    },
-    [engine, seekImmediate, skipBackMs, skipForwardMs, fullscreen, pip, controller, showControls, t],
+        },
+      }),
+    [seekImmediate, skipBackMs, skipForwardMs, fullscreen, pip, controller, showControls, t],
   )
 
   const adjustVolume = useCallback(
@@ -375,7 +242,7 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
     clearDpadSeek: clearSkip,
     back,
     leave: onBack,
-    closeDialog: () => setDialog((d) => (d === 'speed' || d === 'scale' ? 'settings' : null)),
+    closeDialog: () => setDialog((d) => (d === 'speed' || d === 'scale' || d === 'quality' ? 'settings' : null)),
     shortcut,
   }
   useLayoutEffect(() => {
@@ -393,88 +260,17 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
     }
   }, [])
 
-  // ---------------------------------------------------------------------------------------------
-  // Pointer and touch
-
-  const lastMove = useRef({ x: -1, y: -1, t: 0 })
-  const overlayHovered = useRef(false)
-  const onPointerMove = (e: ReactPointerEvent) => {
-    if (e.pointerType !== 'mouse') return
-    const m = lastMove.current
-    if (Math.abs(e.clientX - m.x) + Math.abs(e.clientY - m.y) < 3) return
-    m.x = e.clientX
-    m.y = e.clientY
-    const now = performance.now()
-    if (now - m.t < 150 && controller.visible) return
-    m.t = now
-    engine.reportInteraction()
-    // moving on the floating Skip button / Next Up card must not raise the controls, which hide them
-    const onPanel = e.target instanceof Element && !!e.target.closest('[data-skip-segment],[data-next-up]')
-    // overlayHovered is only meaningful while the strip shows: a key (Escape, Back) can hide the controls with the
-    // pointer still on the strip, and the inert strip then never sends the pointer-leave that would clear it
-    if (!dialog && !error && !(controller.visible && overlayHovered.current) && !onPanel) controller.show()
-  }
-
-  // Touch (web): a single tap shows / hides the controls once no second tap follows; a double tap on the left or
-  // right third skips back / forward and does nothing else; a double tap in the middle third is fullscreen (touchTaps.ts).
-  const tap = useRef({ state: NO_TAP, timer: null as ReturnType<typeof setTimeout> | null })
-  // the kind of the last press on the picture: Chrome on Android also sends a dblclick for a double tap, which carries
-  // no pointer type and must not reach the mouse's double click (fullscreen) as well
-  const lastPointer = useRef('mouse')
-  // where and when the finger came down: a release after a swipe or a long press is no tap
-  const fingerDown = useRef<{ id: number; x: number; y: number; t: number } | null>(null)
-  const onCatcherPointerUp = (e: ReactPointerEvent<HTMLElement>) => {
-    engine.reportInteraction()
-    if (e.pointerType === 'mouse') return
-    const down = fingerDown.current
-    fingerDown.current = null
-    if (!down || down.id !== e.pointerId || !isTap(down, { x: e.clientX, y: e.clientY, t: e.timeStamp })) return
-    const rect = e.currentTarget.getBoundingClientRect()
-    const side = tapSide(e.clientX, rect.left, rect.width)
-    const tp = tap.current
-    if (tp.timer) clearTimeout(tp.timer)
-    tp.timer = null
-    const { action, next } = decideTap(tp.state, Date.now(), side)
-    tp.state = next
-    if (action === 'skip') seekImmediate(side < 0 ? -skipBackMs : skipForwardMs)
-    else if (action === 'fullscreen') {
-      if (fullscreen.supported) fullscreen.toggle()
-    } else {
-      tp.timer = setTimeout(() => {
-        tp.timer = null
-        tp.state = NO_TAP
-        if (controller.visible) controller.hide()
-        else showControls(false)
-      }, DOUBLE_TAP_MS)
-    }
-  }
-  useEffect(
-    () => () => {
-      if (tap.current.timer) clearTimeout(tap.current.timer)
-    },
-    [],
-  )
-  // Web behaviour (the TV app has no mouse double click): a mouse click's play/pause waits CLICK_WAIT_MS so a double
-  // click (fullscreen) leaves the play state as it was. Touch is handled on pointer up.
-  const clickGate = useMouseClickGate({ isPaused: () => usePlaybackStore.getState().paused, togglePlay: () => engine.togglePlay() })
-  const onCatcherClick = (e: ReactMouseEvent) => {
-    if (!isMouseClick((e.nativeEvent as PointerEvent).pointerType || lastPointer.current)) return
-    clickGate.click()
-  }
-  const onCatcherDoubleClick = (e: ReactMouseEvent) => {
-    if (!isMouseClick((e.nativeEvent as PointerEvent).pointerType || lastPointer.current)) return
-    clickGate.doubleClick()
-    if (fullscreen.supported) fullscreen.toggle()
-  }
-  const onWheel = (e: WheelEvent) => {
-    if (Math.abs(e.deltaY) < 1) return
-    engine.reportInteraction()
-    const st = usePlaybackStore.getState()
-    const v = Math.min(1, Math.max(0, Math.round((st.muted ? 0 : st.volume) * 20 + (e.deltaY < 0 ? 1 : -1)) / 20))
-    engine.setVolume(v)
-    engine.setMuted(v === 0)
-    setVolumeHud(Date.now())
-  }
+  const gestures = usePictureGestures({
+    controller,
+    covered: !!dialog || !!error,
+    stripSheet,
+    fullscreen,
+    skipBackMs,
+    skipForwardMs,
+    seekImmediate,
+    showControls: () => showControls(false),
+    showVolume: () => setVolumeHud(Date.now()),
+  })
 
   // ---------------------------------------------------------------------------------------------
   // Render
@@ -493,25 +289,14 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
       ref={root}
       data-player-root
       className={clsx(styles.root, nextUp && styles.withNextUp, !visible && !dialog && styles.hideCursor)}
-      onPointerMove={onPointerMove}
+      onPointerMove={gestures.onRootPointerMove}
       onPointerDown={() => engine.reportInteraction()}
     >
       <div className={clsx(styles.player, nextUp && styles.shrunk)}>
         <PlayerSurface>
           {/* while the skip indicator or the seek bar shows, text and PGS lines step up as they do for the controls, so they do not sit under it */}
           <SubtitleLayer raised={visible || skip.total !== 0} lifted={skip.total !== 0 && !visible} hidden={seekHeld} />
-          <div
-            className={styles.catcher}
-            onClick={onCatcherClick}
-            onDoubleClick={onCatcherDoubleClick}
-            onPointerDown={(e) => {
-              lastPointer.current = e.pointerType
-              if (e.pointerType !== 'mouse') fingerDown.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp }
-            }}
-            onPointerUp={onCatcherPointerUp}
-            onWheel={onWheel}
-            aria-hidden
-          />
+          <div className={styles.catcher} {...gestures.catcher} aria-hidden />
 
           {loading && (
             <div className={styles.cover} data-player-cover>
@@ -537,7 +322,7 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
             </>
           )}
           {!visible && skip.total !== 0 && trickplayMode && (
-            <DpadSeekOverlay positionMs={skip.position} durationMs={durationMs} bufferedMs={bufferedMs} />
+            <DpadSeekOverlay positionMs={skip.position} durationMs={durationMs} />
           )}
 
           {volumeHud > 0 && (
@@ -553,9 +338,7 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
             className={clsx(styles.overlay, visible && styles.overlayVisible, dimVideo && !showDebug && styles.dim)}
             inert={!visible}
             data-focus-trap={visible && !dialog && !error ? true : undefined}
-            onPointerEnter={(e) => {
-              if (e.pointerType === 'mouse') overlayHovered.current = false
-            }}
+            onPointerEnter={gestures.onOverlayPointerEnter}
           >
             <div className={styles.top}>
               <PlayerTopBar onBack={onBack} visible={visible} showClock={showClock} showDebug={showDebug} />
@@ -571,20 +354,7 @@ export function PlayerView({ onBack }: { onBack: () => void }) {
                 <DebugOverlay />
               </div>
             )}
-            <div
-              className={styles.bottom}
-              onPointerEnter={(e) => {
-                if (e.pointerType !== 'mouse') return
-                overlayHovered.current = true
-                controller.pulse(Infinity)
-              }}
-              onPointerLeave={(e) => {
-                if (e.pointerType !== 'mouse') return
-                overlayHovered.current = false
-                // a sheet opening over the strip takes the pointer from it: the strip stays while the sheet is open
-                if (!stripSheet) controller.pulse()
-              }}
-            >
+            <div className={styles.bottom} {...gestures.strip}>
               {visible && (
                 <div className={styles.slideUp}>
                   <Controller

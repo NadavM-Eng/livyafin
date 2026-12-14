@@ -111,3 +111,41 @@
     min-height: 48px;
   }
 }
+
+/* The Quality list's head: YouTube's "< Quality", back to Settings. */
+.sheetBack {
+  composes: t-titleSmall from global;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px 10px;
+  margin-block-end: 4px;
+  border: 0;
+  border-block-end: 1PX solid var(--fx-m3-outline-variant);
+  border-radius: 8px 8px 0 0;
+  background: none;
+  color: var(--c-on-surface);
+  cursor: pointer;
+  text-align: start;
+}
+
+/* the arrow points back, to the start side, in a right-to-left interface too */
+:global([dir='rtl']) .sheetBack svg {
+  transform: scaleX(-1);
+}
+
+.sheetBack:hover,
+.sheetBack:focus-visible {
+  outline: none;
+  background: rgb(from var(--c-on-surface) r g b / 0.1);
+}
+
+/* YouTube's small 4K / HD mark beside a size */
+.badge {
+  margin-inline-start: 3px;
+  font-size: 0.62em;
+  font-weight: 700;
+  line-height: 0;
+  color: var(--c-primary);
+}

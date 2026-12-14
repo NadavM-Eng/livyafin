@@ -1,5 +1,5 @@
 // The icon of a quick-action button: the same thin line icon the action has on its own page ("+ Add user", "Scan all libraries"), so one action looks the same everywhere (audit F07).
-import { LineIcon, type LineIconName } from '../ui/LineIcon'
+import { LineIcon, type LineIconName } from '../../../ui/web/LineIcon'
 import type { QuickIconName } from './quickActions'
 
 const LINE: Record<QuickIconName, LineIconName> = {

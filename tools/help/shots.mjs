@@ -10,21 +10,19 @@
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from '@playwright/test'
 import { jf, sessionStorageInit, signIn, TS } from '../perf/lib.mjs'
 import { DRAWN_COLOURS, PIC_H, PIC_W } from './drawn-screens.mjs'
 import { routeToStage, seerrStage } from './seerr-stage.mjs'
-import { SCENES } from './scenes.mjs'
+import { devStack, SCENES } from './scenes.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const HELP = path.join(ROOT, 'src/features/help')
 const MANIFEST = path.join(HELP, 'shots.gen.json')
 const PORT = 5611
 const APP = `http://localhost:${PORT}`
-/** A second dev server without the sign-up mock (the mock also stands in for Seerr access): the request guide's pages. */
-const PLAIN_PORT = 5613
-const PLAIN_APP = `http://localhost:${PLAIN_PORT}`
 /** The phone the pictures show: a common Android size; pictures are 2x (780x1688). */
 export const PHONE = { width: 390, height: 844, scale: 2 }
 
@@ -35,17 +33,15 @@ const arg = (name, def) => {
 const LANGS = arg('lang', 'he,en').split(',')
 const ONLY = arg('guide', null)
 const log = (...a) => console.log('[help-shots]', ...a)
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function devServer(port = PORT, mock = true) {
+async function devServer(port = PORT) {
   const app = `http://localhost:${port}`
   try {
     if ((await fetch(app)).ok) return null
   } catch {}
   const child = spawn(process.platform === 'win32' ? 'cmd.exe' : 'sh', [process.platform === 'win32' ? '/c' : '-c', `npx vite --host 127.0.0.1 --port ${port} --strictPort`], {
     cwd: ROOT,
-    // the sign-up mock stands in for our server's sign-up and reset routes (guides 1 and 2; development only)
-    env: { ...process.env, WW_VITE_CACHE: `node_modules/.vite-${port}`, ...(mock ? { VITE_SIGNUP_MOCK: '1' } : {}) },
+    env: { ...process.env, WW_VITE_CACHE: `node_modules/.vite-${port}` },
     stdio: 'ignore',
     windowsHide: true,
   })
@@ -139,7 +135,6 @@ async function drawScene(scene, lang) {
 
 const manifest = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {}
 const server = await devServer()
-let plainServer = null
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] })
 let failures = 0
 try {
@@ -172,18 +167,20 @@ try {
           },
           scene.session === 'signedOut' ? signedOutStorage(sess) : scene.session === 'remembered' ? signedOutStorage(sess, true) : sessionStorageInit(sess),
         )
-        // the sign-up mock with sign-ups and resets open, set before the app loads it
-        if (scene.mock) await context.addInitScript(() => Object.assign(globalThis, { __wwSignupMockSettings: { open: true, resetOpen: true } }))
-        // Request content (no Seerr sign-in): our server's routes and the Seerr stand-in, on the dev server without the mock
+        // sign-up and reset (guides 1 and 2): our real routes on the dev server (tools/dev-stack), sign-ups and resets open
+        if (scene.signup) {
+          await devStack(APP, 'reset', { server: 'test', settings: { open: true, resetOpen: true } })
+          await context.addCookies([{ name: 'wh-dev-stack', value: '1', url: APP }])
+        }
+        // Request content (no Seerr sign-in): our server's routes and the Seerr stand-in with invented films
         let stage = null
         if (scene.seerr) {
-          plainServer ??= (await devServer(PLAIN_PORT, false)) ?? false
           stage = seerrStage({ jellyfinUrl: TS.url, testUserId: sess.user.Id.replace(/-/g, '').toLowerCase(), permissions: scene.seerr.permissions })
-          await routeToStage(context, stage, `localhost:${PLAIN_PORT}`)
+          await routeToStage(context, stage, `localhost:${PORT}`)
         }
         const page = await context.newPage()
         try {
-          const shots = await scene.run({ page, app: scene.seerr ? PLAIN_APP : APP, lang, sleep })
+          const shots = await scene.run({ page, app: APP, lang })
           for (const s of shots) {
             // the page as it is now: the target in view, settled, then the picture and where the spot is
             if (s.target?.scrollIntoViewIfNeeded) await s.target.scrollIntoViewIfNeeded().catch(() => {})
@@ -219,7 +216,6 @@ try {
 } finally {
   await browser.close()
   stopServer(server)
-  if (plainServer) stopServer(plainServer)
   // keys sorted so the file changes only where a picture changed
   const sorted = Object.fromEntries(
     Object.keys(manifest)

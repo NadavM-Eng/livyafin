@@ -7,6 +7,7 @@
  * - qcPopup: our server passes a new device's Quick Connect on to the person's open pages (/wh-api/qc; QC_POPUP_ENABLED).
  * - qcQr: a QR shown at home carries a short-lived number for one-tap sign-in (/wh-api/qc/qr; QC_ONE_TAP).
  * - seerrServer: our server acts for each viewer in Seerr, so nobody signs in to Seerr (/wh-api/seerr, /wh-api/seerr-access; SEERR_SERVER_MODE).
+ * - noPasswordList: our server keeps the list of accounts left without a password (with sign-up or Request content).
  * - settingsDefaults: our server keeps the administrator's default settings and presets (/wh-api/settings; SETTINGS_DEFAULTS_ENABLED).
  * - settingsSync: settings follow each person through their Jellyfin account (SETTINGS_SYNC_ENABLED); off, they stay in the browser.
  */
@@ -23,6 +24,8 @@ export interface AppConfig {
   qcQr?: boolean
   /** Our server acts for each viewer in Seerr with the administrator's key (/wh-api/seerr; SEERR_SERVER_MODE). */
   seerrServer?: boolean
+  /** Our server keeps the list of accounts left without a password (/wh-api/seerr-access/no-password; with sign-up or Request content). */
+  noPasswordList?: boolean
   /** Our server keeps the administrator's default settings and presets (/wh-api/settings; SETTINGS_DEFAULTS_ENABLED). */
   settingsDefaults?: boolean
   /** Settings follow each person through their Jellyfin account, with marks and the row menu (SETTINGS_SYNC_ENABLED). */
@@ -52,6 +55,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
           qcPopup: r.qcPopup === true,
           qcQr: r.qcQr === true,
           seerrServer: r.seerrServer === true,
+          noPasswordList: r.noPasswordList === true,
           settingsDefaults: r.settingsDefaults === true,
           settingsSync: r.settingsSync === true,
         }

@@ -7,6 +7,7 @@
 import type { Page } from '@playwright/test'
 import type { JellyfinApi } from '../fixtures/api'
 import { TAG, expect, test } from '../fixtures'
+import { pauseAt, rememberTracks, serverSession, videoState, waitForPicture } from '../fixtures/player'
 
 test.use({ channel: 'msedge' })
 // one video at a time
@@ -19,35 +20,6 @@ interface PlaybackInfoAnswer {
     MediaStreams?: Array<{ Index?: number; Type?: string; Codec?: string; DeliveryMethod?: string; DeliveryUrl?: string | null }>
   }>
 }
-interface ServerSession {
-  NowPlayingItem?: { Id?: string }
-  PlayState?: { PlayMethod?: string }
-  TranscodingInfo?: { IsVideoDirect?: boolean; IsAudioDirect?: boolean; TranscodeReasons?: string[] } | null
-}
-
-const norm = (id: string) => id.replace(/-/g, '').toLowerCase()
-
-/**
- * The track choice the player remembers for an item (stores/playbackChoices.ts), written before the app starts:
- * the same state as after picking the tracks in the player's dialogs, without depending on their layout.
- */
-async function rememberTracks(page: Page, api: JellyfinApi, itemId: string, tracks: { audio?: number; subtitle?: number }) {
-  const server = await api.get<{ Id: string }>('/System/Info/Public')
-  const key = `wholphin.playbackChoices.v1.${norm(server.Id)}:${norm(api.userId)}`
-  const row = { itemId: norm(itemId), sourceId: norm(itemId), audioIndex: tracks.audio ?? -1, subtitleIndex: tracks.subtitle ?? -1, updated: Date.now() }
-  await page.addInitScript(
-    ({ key, row }) => {
-      try {
-        const doc = (JSON.parse(localStorage.getItem(key) ?? 'null') as { items?: Record<string, unknown> } | null) ?? { items: {}, stc: {}, delays: {} }
-        doc.items = { ...doc.items, [row.itemId]: row }
-        localStorage.setItem(key, JSON.stringify(doc))
-      } catch {
-        // about:blank has no storage
-      }
-    },
-    { key, row },
-  )
-}
 
 /** Opens the player and returns the server's PlaybackInfo answer and the profile the browser sent. */
 async function startPlayer(page: Page, itemId: string) {
@@ -56,20 +28,12 @@ async function startPlayer(page: Page, itemId: string) {
   const res = await answered
   const profile = (JSON.parse(res.request().postData() ?? '{}') as { DeviceProfile?: { DirectPlayProfiles?: Array<{ Container?: string }>; SubtitleProfiles?: Array<{ Format?: string; Method?: string }> } }).DeviceProfile
   const info = (await res.json()) as PlaybackInfoAnswer
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && v.currentTime > 1
-  }, null, { timeout: 30_000 })
+  await waitForPicture(page, 1)
   return { source: info.MediaSources?.[0], profile }
 }
 
 const video = (page: Page) => page.locator('video')
-const time = (page: Page) => video(page).evaluate((v: HTMLVideoElement) => v.currentTime)
-
-/** The server's own view of the playing session (the test user sees its own sessions). */
-async function serverSession(api: JellyfinApi, itemId: string): Promise<ServerSession | undefined> {
-  return (await api.get<ServerSession[]>('/Sessions', { activeWithinSeconds: 60 })).find((s) => s.NowPlayingItem?.Id === itemId)
-}
+const time = (page: Page) => videoState(page).then((v) => v.currentTime)
 
 /**
  * "The server converts nothing": the player's address is the file itself (static=true), which Jellyfin hands out byte
@@ -77,7 +41,7 @@ async function serverSession(api: JellyfinApi, itemId: string): Promise<ServerSe
  * sign-in and so one server session, and another test that plays at the same moment can show its own item there.
  */
 async function expectFileItself(page: Page, api: JellyfinApi, itemId: string) {
-  expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.currentSrc)).toMatch(/\/Videos\/[0-9a-f]+\/stream\?static=true/)
+  expect(await videoState(page).then((v) => v.currentSrc)).toMatch(/\/Videos\/[0-9a-f]+\/stream\?static=true/)
   const method = (await serverSession(api, itemId))?.PlayState?.PlayMethod
   if (method) expect(method).toBe('DirectPlay')
 }
@@ -85,7 +49,10 @@ async function expectFileItself(page: Page, api: JellyfinApi, itemId: string) {
 /** What the player's store says about the library backend (src/features/playback/engine/backends.ts). */
 async function pipeline(page: Page) {
   return page.evaluate(() => {
-    const s = (window as unknown as { __playback: { store: { getState(): { backend: string | null; streamUrl: string | null; stats: { pipeline: { reason: string; sound: string | null } | null } } } } }).__playback.store.getState()
+    const pb = (window as unknown as { __playback: { engine: { watchStats(): () => void }; store: { getState(): { backend: string | null; streamUrl: string | null; stats: { pipeline: { reason: string; sound: string | null } | null } } } } }).__playback
+    // one sample of the numbers the debug overlay shows (the engine samples them only while it is open)
+    pb.engine.watchStats()()
+    const s = pb.store.getState()
     return { backend: s.backend, file: /\/Videos\/[0-9a-f]+\/stream\?static=true/.test(s.streamUrl ?? ''), reason: s.stats.pipeline?.reason ?? null, sound: s.stats.pipeline?.sound ?? null }
   })
 }
@@ -128,14 +95,6 @@ async function pgsPixels(page: Page): Promise<{ count: number; top: number }> {
   })
 }
 
-/** Pauses on an exact time, as dragging the seek bar would. */
-async function pauseAt(page: Page, seconds: number) {
-  await video(page).evaluate((v: HTMLVideoElement, t) => {
-    v.pause()
-    v.currentTime = t
-  }, seconds)
-  await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => !v.seeking && v.readyState >= 2)).toBe(true)
-}
 
 test('a Matroska file is played directly: it starts, seeks to the middle and near the end, and the server converts nothing', { tag: [TAG.writes] }, async ({ page, app, api }) => {
   // 24 s MKV, H.264 + AAC (its VobSub tracks stay off)
@@ -148,9 +107,9 @@ test('a Matroska file is played directly: it starts, seeks to the middle and nea
   expect(profile?.DirectPlayProfiles?.map((p) => p.Container)).toContain('mkv')
   expect(source?.SupportsDirectPlay).toBe(true)
   expect(source?.TranscodingUrl ?? null).toBeNull()
-  expect(await video(page).evaluate((v: HTMLVideoElement) => v.currentSrc)).toMatch(/\/Videos\/[0-9a-f]+\/stream\?static=true/)
+  expect(await videoState(page).then((v) => v.currentSrc)).toMatch(/\/Videos\/[0-9a-f]+\/stream\?static=true/)
   // picture and sound are really decoded
-  expect(await video(page).evaluate((v: HTMLVideoElement) => v.videoWidth)).toBe(1280)
+  expect(await videoState(page).then((v) => v.videoWidth)).toBe(1280)
   expect(await video(page).evaluate((v: HTMLVideoElement) => (v as unknown as { webkitAudioDecodedByteCount: number }).webkitAudioDecodedByteCount)).toBeGreaterThan(0)
 
   // 5 = 50 % (12 s): lands there and keeps playing
@@ -163,7 +122,7 @@ test('a Matroska file is played directly: it starts, seeks to the middle and nea
   await expect.poll(() => time(page), { timeout: 15_000 }).toBeGreaterThan(20)
   // pause before the file ends (the player would leave by itself)
   await page.keyboard.press('k')
-  await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  await expect.poll(() => videoState(page).then((v) => v.paused)).toBe(true)
 
   await expectFileItself(page, api, item.Id)
   await leavePlayer(page, api, item.Id)

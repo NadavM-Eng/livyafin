@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import { Dialog } from '../../ui'
 import styles from './setup.module.css'
-import { revealOnFocus, useKeyboardInset } from './useKeyboardInset'
+import { revealOnFocus, useKeyboardInset } from '../../ui/lib/useKeyboardInset'
 
 export type SetupDialogProps = {
   open: boolean

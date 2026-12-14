@@ -117,6 +117,7 @@ function ElementGrid(props: CardGridProps) {
     // checked once, when the grid mounts
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // eslint-disable-next-line react/incompatible-library -- the app does not use the React Compiler, the only thing this rule protects
   const virtualizer = useVirtualizer({
     count: layout.rows,
     getScrollElement: props.getScrollElement!,

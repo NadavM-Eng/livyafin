@@ -1,4 +1,4 @@
-// Following the sign-up live channel (Server-Sent Events read with fetch): closed while the tab is hidden, reopened when it shows, with backoff after failures; the 60 s polling stays as the fallback.
+// Following the sign-up live channel and the administrator lists' channels of sign-up and Seerr access (Server-Sent Events read with fetch): closed while the tab is hidden, reopened when it shows, with backoff after failures; the 60 s polling stays as the fallback.
 
 export type FollowOptions = {
   /** Opens the stream (fetch with the ticket in the body, or the admin's header). */
@@ -151,4 +151,38 @@ export async function followEvents(o: FollowOptions): Promise<void> {
     backoff = Math.min(backoff * 2, MAX_BACKOFF_MS)
   }
   status(false)
+}
+
+export type AdminFollowOptions = {
+  url: string
+  /** The panel's own Jellyfin authorization header, read at each open; null when signed out. */
+  authorization: () => string | null
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response>
+  /** A `changed` event, with the list's new revision. */
+  onChange: (rev: number) => void
+  signal: AbortSignal
+  onStatus?: (up: boolean) => void
+}
+
+/** Follows an administrator list's live channel (sign-up's or Seerr access's), signed in as the panel. */
+export function followAdminEvents(o: AdminFollowOptions): Promise<void> {
+  return followEvents({
+    open: (s) => {
+      const auth = o.authorization()
+      // signed out: answered like a refusal, so the loop backs off until someone signs in again
+      if (!auth) return Promise.resolve(new Response(null, { status: 401 }))
+      return o.fetchImpl(o.url, { headers: { Accept: 'text/event-stream', Authorization: auth }, credentials: 'omit', cache: 'no-store', signal: s })
+    },
+    onEvent: (event, data) => {
+      if (event !== 'changed') return
+      try {
+        const rev: unknown = (JSON.parse(data) as { rev?: unknown }).rev
+        if (typeof rev === 'number') o.onChange(rev)
+      } catch {
+        // not ours: ignored
+      }
+    },
+    onStatus: o.onStatus,
+    signal: o.signal,
+  })
 }

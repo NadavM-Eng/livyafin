@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { dp, dpCss, useDp } from '../../theme/scale'
+import { observeResize } from '../../ui'
 import eclipse from './assets/eclipse.jpeg'
 import { cueTextStyle, cueWindowColor, DEFAULT_SUBTITLE_STYLE, MEDIA3_EDGE_DP, type SubtitleStyle } from './subtitleStyle'
 import styles from './SubtitlePreview.module.css'
@@ -23,18 +24,12 @@ function useStage() {
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    // next frame, not inside the observer callback (Safari: ResizeObserver loop error, see src/ui/lib/observeResize)
-    let raf = 0
-    const ro = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => setSize((s) => (s.w === width && s.h === height ? s : { w: width, h: height })))
+    // the layout size (offset*, not the bounding box: an opening animation may scale the panel)
+    return observeResize(el, () => {
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      setSize((s) => (s.w === w && s.h === h ? s : { w, h }))
     })
-    ro.observe(el)
-    return () => {
-      cancelAnimationFrame(raf)
-      ro.disconnect()
-    }
   }, [])
   const scale = size.h > 0 ? Math.min(1, size.h / dp(TV_PREVIEW_HEIGHT_DP)) : 1
   return { ref, size, scale }

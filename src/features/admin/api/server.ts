@@ -10,7 +10,7 @@ import { useCallback } from 'react'
 import { useApi } from '../../../api/session'
 import type { FolderEntry } from '../ui/folderPath'
 import { updateConfig, type PathChange } from './configQueue'
-import { adminKey, adminKeys } from './keys'
+import { adminKey } from './keys'
 import { uploadSplashscreen } from './raw'
 import { namedConfigResource, serverConfigResource } from './resources'
 import { useAdminMutation } from './useAdminMutation'
@@ -109,6 +109,3 @@ export function useFolderFetchers(): { fetchDirectory: (path: string) => Promise
   const fetchDrives = useCallback(async () => (await getEnvironmentApi(api).getDrives()).data, [api])
   return { fetchDirectory, fetchDrives }
 }
-
-/** The system info key, re-read after a save (a path change may ask for a restart). */
-export const systemInfoKey = adminKeys.systemInfo

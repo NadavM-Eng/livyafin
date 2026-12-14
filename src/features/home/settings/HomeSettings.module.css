@@ -260,52 +260,6 @@
   cursor: grabbing;
 }
 
-/* ---- slider preference: min height 72, 8dp shape, 16/12 padding, inverseSurface when focused ---- */
-.sliderPref {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
-  min-height: 72px;
-  padding: 12px 16px;
-  border-radius: 8px;
-  color: var(--c-on-surface);
-}
-
-:where(:root:not([data-pointer])) .sliderPref:has(:focus-visible) {
-  background: var(--c-inverse-surface);
-  color: var(--c-inverse-on-surface);
-}
-
-@media (hover: hover) {
-  :where(:root[data-pointer]) .sliderPref:hover {
-    background: var(--c-inverse-surface);
-    color: var(--c-inverse-on-surface);
-  }
-}
-
-.sliderTitle {
-  composes: t-titleSmall from global;
-  padding-bottom: 8px;
-}
-
-.sliderRow {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.sliderRow > :first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.sliderValue {
-  composes: t-bodySmall from global;
-  flex: none;
-  min-width: 48px;
-  text-align: end;
-}
-
 /* ---- preview ---- */
 .previewRows {
   flex: 1 1 auto;
@@ -413,18 +367,4 @@
   composes: t-titleLarge from global;
   color: var(--c-on-background);
   padding-inline-start: 8px;
-}
-
-/* ---- sort dialog: 320dp wide list ---- */
-.sortList {
-  width: 320px;
-  max-width: 90vw;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-}
-
-.caret {
-  display: inline-block;
-  width: 16px;
 }

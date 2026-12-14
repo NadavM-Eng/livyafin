@@ -2,15 +2,20 @@
 // W/ui/util/StreamFormatting.kt (spec 03 §0.4). Functions that need localized strings take the i18next
 // `t` function so they stay pure and testable.
 
+import type { TFunction } from 'i18next'
+
 /** Minimal translate signature compatible with i18next's TFunction. */
 export type Translate = (key: string, options?: Record<string, unknown>) => string
 
-export const TICKS_PER_MS = 10_000
-export const TICKS_PER_SECOND = 10_000_000
+/** i18next's `t` narrowed to the `Translate` signature the format helpers take. */
+export function plainT(t: TFunction): Translate {
+  return (key, options) => String(t(key, (options ?? {}) as never))
+}
 
-export const ticksToMs = (ticks: number): number => Math.floor(ticks / TICKS_PER_MS)
+export const TICKS_PER_MS = 10_000
+
+export const ticksToMs = (ticks: number | null | undefined): number => Math.floor((ticks ?? 0) / TICKS_PER_MS)
 export const msToTicks = (ms: number): number => Math.round(ms * TICKS_PER_MS)
-export const ticksToSeconds = (ticks: number): number => ticks / TICKS_PER_SECOND
 
 /** Dot separator used between quick details: two spaces, bullet, two spaces (Formatting.kt `dot()`). */
 export const DOT = '  •  '
@@ -47,24 +52,21 @@ export function formatRuntime(t: Translate, ticks: number | null | undefined): s
   return rounded > 0 ? formatDuration(t, rounded) : null
 }
 
-/** "{duration} left" for the remaining time (ticks), null when it rounds to 0. */
-export function formatTimeLeft(t: Translate, remainingTicks: number | null | undefined): string | null {
-  const d = formatRuntime(t, remainingTicks)
-  return d ? t('time_left', { p1: d }) : null
-}
-
-/** Remaining ticks from runtime and resume position (`BaseItemDto.timeRemaining`). */
-export function timeRemainingTicks(
-  runTimeTicks: number | null | undefined,
-  positionTicks: number | null | undefined,
-): number | null {
-  if (!runTimeTicks || !positionTicks || positionTicks <= 0) return null
-  return Math.max(0, runTimeTicks - positionTicks)
+// Building an Intl formatter costs far more than using one, and a table formats every cell: one per locale and job.
+const formatters = new Map<string, Intl.DateTimeFormat | Intl.NumberFormat>()
+function cachedFormat<F extends Intl.DateTimeFormat | Intl.NumberFormat>(key: string, locale: string | undefined, make: () => F): F {
+  const k = `${key}|${locale ?? ''}`
+  let f = formatters.get(k) as F | undefined
+  if (!f) {
+    f = make()
+    formatters.set(k, f)
+  }
+  return f
 }
 
 /** Locale time of day, honouring the locale's 12/24h convention (`formatTime`). */
 export function formatTimeOfDay(date: Date, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date)
+  return cachedFormat('time', locale, () => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' })).format(date)
 }
 
 /** "Ends at {time}" for now + remaining ticks. */
@@ -82,15 +84,7 @@ export function formatDate(iso: string | null | undefined, locale?: string): str
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
   if (!m) return null
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(d)
-}
-
-/** Full date + time for timestamps that are real instants (e.g. DateCreated, program start). */
-export function formatDateTime(iso: string | null | undefined, locale?: string): string | null {
-  if (!iso) return null
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return null
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(d)
+  return cachedFormat('date', locale, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })).format(d)
 }
 
 /** Year of an ISO date string without timezone shift. */
@@ -153,11 +147,7 @@ export function abbreviateNumber(n: number, locale?: string): string {
 }
 
 function fixed(n: number, digits: number, locale?: string): string {
-  return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-    useGrouping: false,
-  }).format(n)
+  return cachedFormat(`fixed${digits}`, locale, () => new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })).format(n)
 }
 
 export const BYTE_SUFFIXES = ['B', 'KiB', 'MiB', 'GiB', 'TiB'] as const
@@ -189,13 +179,6 @@ export const MEGA_BIT = 1024 * 1024
 export function formatMaxBitrate(bitrate: number): string {
   return bitrate < MEGA_BIT ? `${Math.floor(bitrate / 1024)} kbps` : `${Math.floor(bitrate / MEGA_BIT)} Mbps`
 }
-
-/** Community rating "7.4" (shown with a star icon). */
-export const formatCommunityRating = (rating: number, locale?: string): string => fixed(rating, 1, locale)
-
-/** Critic rating "87%" (shown with the fresh/rotten icon). */
-export const formatCriticRating = (rating: number): string => `${Math.trunc(rating)}%`
-export const isFreshCriticRating = (rating: number): boolean => rating >= 60
 
 /** `resolutionString` (StreamFormatting.kt). 4K/8K carry no p/i suffix. */
 export function resolutionString(width: number, height: number, interlaced: boolean): string {

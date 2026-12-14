@@ -1,14 +1,16 @@
 // The session buttons on the progress line (Pause or Resume, Stop which asks first, Send a message in a small dialog), 32px icons with a larger touch area; a button the session cannot take is disabled, and your own session only gets the message button.
+import form from '../../../ui/web/DialogForm.module.css'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { notice } from '../ui/notices'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { Confirm } from '../../../ui/web/Confirm'
 import { usePlaystateCommand, useSendSessionMessage } from '../api/serverActions'
-import { AdminButton } from '../ui/AdminButton'
-import { ActionIcon, type ActionIconName } from './ActionIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { LineIcon, type LineIconName } from '../../../ui/web/LineIcon'
 import dialogStyles from './MessageDialog.module.css'
 import styles from './Overview.module.css'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebDialog } from '../../../ui/web/WebDialog'
 
 export type SessionActionsProps = {
   sessionId: string
@@ -58,7 +60,7 @@ export function SessionActions({ sessionId, playing, paused = false, remote, can
     setText('')
   }
 
-  const button = (action: string, icon: ActionIconName, label: string, disabled: boolean, onClick: () => void) => (
+  const button = (action: string, icon: LineIconName, label: string, disabled: boolean, onClick: () => void) => (
     <button
       type="button"
       className={styles.iconButton}
@@ -71,7 +73,7 @@ export function SessionActions({ sessionId, playing, paused = false, remote, can
       data-focusable
       data-admin-session-action={action}
     >
-      <ActionIcon name={icon} />
+      <LineIcon name={icon} />
     </button>
   )
 
@@ -80,18 +82,19 @@ export function SessionActions({ sessionId, playing, paused = false, remote, can
       {control &&
         button(
           'pause',
-          paused ? 'play' : 'pause',
+          paused ? 'resume' : 'pause',
           paused ? t('web_admin_overview_action_resume') : t('web_admin_overview_action_pause'),
           !remote || playstate.isPending,
           () => playstate.mutate({ sessionId, command: paused ? 'Unpause' : 'Pause' }),
         )}
       {control && button('stop', 'stop', t('web_admin_overview_action_stop'), !remote, () => setStopping(true))}
       {button('message', 'message', t('web_admin_overview_action_message'), !canMessage, () => setComposing(true))}
-      <AdminConfirm
+      <Confirm
+        // it ends another person's playback: a stray Enter must not (starts on Cancel)
+        tone="danger"
         open={stopping}
         title={t('web_admin_overview_stop_playback_title', { p1: user })}
         body={t(transcoding ? 'web_admin_overview_stop_playback_body_converting' : 'web_admin_overview_stop_playback_body', { p1: title, p2: device || t('web_admin_overview_stop_playback_device'), p3: user })}
-        cancelLabel={t('web_admin_api_cancel')}
         confirmLabel={t('web_admin_overview_stop_playback_confirm')}
         onCancel={() => setStopping(false)}
         onConfirm={() => {
@@ -99,12 +102,11 @@ export function SessionActions({ sessionId, playing, paused = false, remote, can
           playstate.mutate({ sessionId, command: 'Stop' })
         }}
       />
-      <AdminDialog open={composing} onClose={() => setComposing(false)} label={t('web_admin_overview_message_title', { p1: user })} size="normal">
-        <div className={dialogStyles.dialog}>
-          <h2 className={dialogStyles.title}>{t('web_admin_overview_message_title', { p1: user })}</h2>
+      <WebDialog open={composing} onClose={() => setComposing(false)} title={t('web_admin_overview_message_title', { p1: user })} size="normal">
+        <div className={form.form}>
           {(device || client) && <p className={dialogStyles.sub}>{[device, client].filter(Boolean).join(' · ')}</p>}
-          <label className={dialogStyles.field}>
-            <span className={dialogStyles.label}>{t('web_admin_overview_message_field')}</span>
+          <label className={form.field}>
+            <span className={form.label}>{t('web_admin_overview_message_field')}</span>
             <textarea
               className={dialogStyles.textarea}
               value={text}
@@ -126,16 +128,16 @@ export function SessionActions({ sessionId, playing, paused = false, remote, can
             <span>{t('web_admin_overview_message_note', { p2: user })}</span>
             <span className={dialogStyles.count}>{t('web_admin_overview_message_count', { p1: text.length, p2: MESSAGE_MAX_CHARS })}</span>
           </div>
-          <div className={dialogStyles.buttons} data-admin-dialog-buttons>
-            <AdminButton kind="text" onClick={() => setComposing(false)}>
-              {t('web_admin_api_cancel')}
-            </AdminButton>
-            <AdminButton kind="primary" disabled={text.trim() === ''} onClick={send} data-admin-message-send>
+          <DialogButtons>
+            <WebButton kind="text" onClick={() => setComposing(false)}>
+              {t('web_admin_kit_cancel')}
+            </WebButton>
+            <WebButton kind="primary" disabled={text.trim() === ''} onClick={send} data-admin-message-send>
               {t('web_admin_overview_message_send')}
-            </AdminButton>
-          </div>
+            </WebButton>
+          </DialogButtons>
         </div>
-      </AdminDialog>
+      </WebDialog>
     </span>
   )
 }

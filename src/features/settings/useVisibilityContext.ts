@@ -1,21 +1,12 @@
-import { useSyncExternalStore } from 'react'
 import { usePrefsStore } from '../../stores/preferences'
-import type { VisibilityContext } from './prefModel'
+import { useMediaQuery } from '../../lib/media'
+import type { VisibilityContext } from '../common/prefModel'
 
 const HDR_QUERY = '(dynamic-range: high)'
 
-function subscribeHdr(cb: () => void) {
-  if (typeof matchMedia === 'undefined') return () => {}
-  const mq = matchMedia(HDR_QUERY)
-  mq.addEventListener('change', cb)
-  return () => mq.removeEventListener('change', cb)
-}
-
-const hdrSnapshot = () => (typeof matchMedia === 'undefined' ? false : matchMedia(HDR_QUERY).matches)
-
 /** The display currently reports HDR (re-renders when the window moves to another screen). */
 export function useHdrDisplay(): boolean {
-  return useSyncExternalStore(subscribeHdr, hdrSnapshot, () => false)
+  return useMediaQuery(HDR_QUERY)
 }
 
 /** Inputs of the row visibility rules, re-evaluated on every preference change like upstream. */

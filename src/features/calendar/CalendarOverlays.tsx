@@ -1,15 +1,17 @@
 // Provides the calendar's context and draws what opens over it: the hover bubble (400 ms in, 100 ms out), the right-click menu, the "N more" day list, the details (a sheet on phones), a show's seasons dialog (Request content's) and the notice after a request.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SeasonsDialog } from '../requests/SeasonsDialog'
+import { RequestNotice } from '../common/requests/RequestNotice'
+import { SeasonsDialog } from '../common/requests/SeasonsDialog'
 import { CalModal } from './CalModal'
-import { CalPopover } from './CalPopover'
-import { BUBBLE_IN_MS, BUBBLE_OUT_MS, CalendarUiContext, type CalendarUi, type MenuAnchor } from './calendarUiContext'
+import { Popover } from '../../ui/web/Popover'
+import cal from '../../ui/webLook/webLook.module.css'
+import { BUBBLE_IN_MS, BUBBLE_OUT_MS, CalendarUiContext, type CalendarUi } from './calendarUiContext'
+import type { PopoverAnchor } from '../../ui/web/Popover'
 import { DayListPopup } from './DayListPopup'
 import { DetailsDialog } from './DetailsDialog'
 import { EntryMenu } from './EntryMenu'
 import { HoverBubble } from './HoverBubble'
-import { RequestNotice } from './RequestNotice'
 import type { CalendarDay, CalendarEntry } from './types'
 import { useEntryActions } from './useEntryActions'
 
@@ -27,7 +29,7 @@ export function CalendarOverlays({ locale, now, today, phone, requested, openDay
   const { t } = useTranslation()
   const actions = useEntryActions()
   const [details, setDetails] = useState<CalendarEntry | null>(null)
-  const [menu, setMenu] = useState<{ entry: CalendarEntry; anchor: MenuAnchor } | null>(null)
+  const [menu, setMenu] = useState<{ entry: CalendarEntry; anchor: PopoverAnchor } | null>(null)
   const [dayList, setDayList] = useState<{ day: CalendarDay; anchor: HTMLElement } | null>(null)
   const [bubble, setBubble] = useState<{ entry: CalendarEntry; el: HTMLElement } | null>(null)
   // the open details sheet on a phone, which the request notice must stay clear of
@@ -83,33 +85,22 @@ export function CalendarOverlays({ locale, now, today, phone, requested, openDay
     <CalendarUiContext.Provider value={ui}>
       {children}
       {bubble && !menu && !details && <HoverBubble entry={bubble.entry} anchor={bubble.el} locale={locale} />}
-      <CalPopover
-        open={menu != null}
-        anchor={menu?.anchor ?? null}
-        onClose={() => setMenu(null)}
-        role="menu"
-        gap={2}
-        label={menu?.entry.event.title}
-        listKeys
-        data-calendar-popup="menu"
-      >
-        {menu && <EntryMenu entry={menu.entry} onClose={() => setMenu(null)} />}
-      </CalPopover>
-      <CalPopover
+      {menu && <EntryMenu entry={menu.entry} at={menu.anchor} onClose={() => setMenu(null)} />}
+      <Popover
         open={dayList != null}
         anchor={dayList?.anchor ?? null}
         onClose={() => setDayList(null)}
         label={t('web_calendar_open_day')}
         listKeys
+        className={cal.cal}
         data-calendar-popup="day-list"
       >
         {dayList && <DayListPopup day={dayList.day} onClose={() => setDayList(null)} />}
-      </CalPopover>
+      </Popover>
       <CalModal
         open={details != null}
         onClose={() => setDetails(null)}
         label={details?.event.title ?? t('web_calendar_details')}
-        sheet={phone}
         data-calendar-popup="details"
       >
         {details && (
@@ -118,21 +109,8 @@ export function CalendarOverlays({ locale, now, today, phone, requested, openDay
           </div>
         )}
       </CalModal>
-      <SeasonsDialog
-        target={actions.seasons?.target ?? null}
-        preselect={actions.seasons?.preselect}
-        onClose={actions.closeSeasons}
-        onSent={(_target, r) => actions.seasonsSent(r)}
-        onFailed={() => actions.seasonsFailed()}
-      />
-      {actions.notice && (
-        <RequestNotice
-          title={actions.notice.title}
-          onUndo={() => void actions.undo()}
-          onDismiss={actions.dismissNotice}
-          above={phone && details ? sheetEl : null}
-        />
-      )}
+      <SeasonsDialog flow={actions.flow} />
+      <RequestNotice flow={actions.flow} above={phone && details ? sheetEl : null} />
     </CalendarUiContext.Provider>
   )
 }

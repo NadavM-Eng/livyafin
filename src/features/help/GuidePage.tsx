@@ -2,10 +2,10 @@
 import clsx from 'clsx'
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { nav } from '../../app/nav'
 import { lastInput } from '../../ui'
-import { guideById, guideReady, pictureLanguage, shotFor, visibleSteps } from './guides'
+import { guideById, guideReady, openedFromList, pictureLanguage, shotFor, visibleSteps } from './guides'
 import styles from './GuidePage.module.css'
 import { HelpIcon } from './HelpIcon'
 import { useHelpTexts } from './helpTexts'
@@ -18,6 +18,7 @@ export default function GuidePage() {
   const { t, i18n } = useTranslation()
   const ready = useHelpTexts()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const { guideId } = useParams()
   const [params] = useSearchParams()
   const fromSignIn = params.get('from') === 'signin'
@@ -29,11 +30,20 @@ export default function GuidePage() {
   const nextRef = useRef<HTMLButtonElement>(null)
   const list = nav.help(fromSignIn)
 
+  // Close, Done and Escape return to the list without leaving the guide in the history (pushing the list made Back
+  // from it open the guide again): back to the list's own entry when a tile opened the guide, else the guide's entry
+  // becomes the list
+  const leave = (e?: { preventDefault: () => void }) => {
+    e?.preventDefault()
+    if (openedFromList(state)) void navigate(-1)
+    else void navigate(list, { replace: true })
+  }
+
   const go = (i: number) => {
     if (!guide) return
-    // steps replace each other in the history: Back leaves the guide
-    if (i >= count) void navigate(list)
-    else if (i >= 0) void navigate(nav.helpGuide(guide.id, i + 1, fromSignIn), { replace: true })
+    // steps replace each other in the history, keeping the entry's state: Back leaves the guide
+    if (i >= count) leave()
+    else if (i >= 0) void navigate(nav.helpGuide(guide.id, i + 1, fromSignIn), { replace: true, state })
   }
 
   // arrows turn the pages in the reading direction; Escape closes the guide
@@ -44,7 +54,7 @@ export default function GuidePage() {
       const backward = rtl ? 'ArrowRight' : 'ArrowLeft'
       if (e.key === forward && index < count - 1) go(index + 1)
       else if (e.key === backward && index > 0) go(index - 1)
-      else if (e.key === 'Escape') void navigate(list)
+      else if (e.key === 'Escape') leave()
       else return
       e.preventDefault()
     }
@@ -77,7 +87,7 @@ export default function GuidePage() {
     return (
       <div className={styles.page} data-help-guide="missing">
         <p className={styles.sentence}>{t('web_help_not_found')}</p>
-        <Link className={styles.allGuides} to={list} data-focusable>
+        <Link className={styles.allGuides} to={list} onClick={leave} data-focusable>
           {t('web_help_all_guides')}
         </Link>
       </div>
@@ -92,7 +102,7 @@ export default function GuidePage() {
       <div className={styles.page} data-help-guide={guide.id} data-help-step={index + 1} role="dialog" aria-label={t(guide.title)}>
         <header className={styles.head}>
           <h1 className={styles.title}>{t(guide.title)}</h1>
-          <Link className={styles.close} to={list} aria-label={t('web_help_close')} data-focusable data-help-close>
+          <Link className={styles.close} to={list} onClick={leave} aria-label={t('web_help_close')} data-focusable data-help-close>
             <HelpIcon name="close" size={24} strokeWidth={2.2} />
           </Link>
         </header>

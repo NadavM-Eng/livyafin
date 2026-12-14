@@ -1,9 +1,9 @@
 // A phone day heading: "Today · Monday, December 7" in the primary colour for today, "Tomorrow · …", else the full date.
 import clsx from 'clsx'
-import { dayKey } from './calendarDates'
 import { formatDayHeading, relativeDayName } from './calendarFormat'
 import { useCalendarUi } from './calendarUiContext'
 import styles from './PhoneDayList.module.css'
+import { dayKey } from '../../lib/localDay'
 
 export function PhoneDayHeading({ day }: { day: string }) {
   const ui = useCalendarUi()

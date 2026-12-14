@@ -1,6 +1,6 @@
 // A risky action at the end of a page (design D): a red-edged strip with what it does, and a quiet red button that asks first.
 import type { ReactNode } from 'react'
-import { AdminButton } from './AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import styles from './DangerStrip.module.css'
 
 export type DangerStripProps = {
@@ -21,9 +21,9 @@ export function DangerStrip({ title, body, action, onAction, disabled, disabledR
         <span className={styles.title}>{title}</span>
         <span className={styles.body}>{disabled && disabledReason ? disabledReason : body}</span>
       </span>
-      <AdminButton kind="textDanger" onClick={onAction} disabled={disabled} className={styles.button}>
+      <WebButton kind="textDanger" onClick={onAction} disabled={disabled} className={styles.button}>
         {action}
-      </AdminButton>
+      </WebButton>
     </section>
   )
 }

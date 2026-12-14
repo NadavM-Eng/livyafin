@@ -5,14 +5,15 @@ import { DisplayMenu } from '../shell/DisplayMenu'
 import { RestartBanner } from '../shell/RestartBanner'
 import { QuickActionsRow } from '../shell/QuickActionsRow'
 import { PeoplePicker } from '../ui/PeoplePicker'
-import { Select } from '../ui/Select'
+import { Select } from '../../../ui/web/Select'
 import styles from './Dash.module.css'
-import { addDays, localDay, periodStart, type LibraryRef } from './statsModel'
 import { useLogRetention } from '../api/statsQueries'
 import { daysBetween } from '../ui/calendar'
 import { DateRangePicker } from '../ui/DateRangePicker'
 import { PERIODS, type OverviewFilters } from './useOverviewFilters'
-import { useNow } from './useNow'
+import { useNow } from '../../../lib/useNow'
+import type { LibraryRef } from '../api/statsTypes'
+import { addDays, localDay, periodStart } from '../ui/calendar'
 
 export type FilterBarProps = {
   filters: OverviewFilters

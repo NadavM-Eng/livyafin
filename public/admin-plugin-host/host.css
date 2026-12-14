@@ -17,10 +17,10 @@
   --h-error: #ffb4ab; /* --c-error */
   --h-error-container: #93000a; /* --c-error-container */
   --h-on-error-container: #ffdad6;
-  --h-ring: #a071f8; /* --admin-ring: the keyboard ring and the focused field's edge */
-  --h-field-hover: #6a6278; /* --admin-field-hover */
-  --h-pop: #2a2433; /* --admin-pop: hover fills, the raised surface */
-  --h-pop-line: #3a3446; /* --admin-pop-line: pressed fills, lines */
+  --h-ring: #a071f8; /* --web-ring: the keyboard ring and the focused field's edge */
+  --h-field-hover: #6a6278; /* --web-field-hover */
+  --h-pop: #2a2433; /* --web-pop: hover fills, the raised surface */
+  --h-pop-line: #3a3446; /* --web-pop-line: pressed fills, lines */
   color-scheme: dark;
   font-family: Roboto, system-ui, sans-serif;
   font-size: 16px;

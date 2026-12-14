@@ -4,16 +4,17 @@ import { useTranslation } from 'react-i18next'
 import type { AccessRow } from '../../../api/seerrAccess/types'
 import { isolate } from '../../../lib/bidi'
 import { useUsersList } from '../api/users'
-import { normaliseId } from '../overview/statsModel'
-import { AdminButton } from '../ui/AdminButton'
-import { Avatar } from '../ui/Avatar'
-import { LineIcon } from '../ui/LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
+import { useAdminAction } from '../ui/useAdminAction'
 import { durationText } from '../signups/signupsModel'
-import styles from '../signups/Signups.module.css'
+import { AccessNameCells } from './AccessNameCells'
+import listCss from '../ui/WaitingList.module.css'
 import own from './AccessLine.module.css'
-import { autoApproveShortKey, errorKey, grantKey, REASON_KEY } from './accessModel'
+import { autoApproveShortKey, errorKey, grantKey, reasonKey } from './accessModel'
 import { accessAdminApi, useDecidedAccess, useRefreshAccess } from './accessQueries'
+import { normaliseId } from '../api/ids'
 
 export function DecidedAccess({ now }: { now: number }) {
   const { t, i18n } = useTranslation()
@@ -21,7 +22,7 @@ export function DecidedAccess({ now }: { now: number }) {
   const users = useUsersList()
   const refresh = useRefreshAccess()
   const [open, setOpen] = useState(false)
-  const [removing, setRemoving] = useState<string | null>(null)
+  const removing = useAdminAction<AccessRow>((e, row) => t('web_admin_access_remove_failed', { p1: isolate(row.name), p2: t(errorKey(e)) }), refresh)
   const rows = [...(decided.data ?? [])].sort((a, b) => Date.parse(b.decidedAt ?? b.createdAt) - Date.parse(a.decidedAt ?? a.createdAt))
   if (rows.length === 0) return null
 
@@ -32,29 +33,23 @@ export function DecidedAccess({ now }: { now: number }) {
   const remove = async (row: AccessRow) => {
     const api = accessAdminApi()
     if (!api) return
-    setRemoving(row.id)
-    try {
+    await removing.run(async () => {
       await api.remove(row.id)
       notice(t('web_admin_access_removed_notice', { p1: isolate(row.name) }))
-    } catch (e) {
-      notice(t('web_admin_access_remove_failed', { p1: isolate(row.name), p2: t(errorKey(e)) }), { kind: 'error' })
-    } finally {
-      setRemoving(null)
-      void refresh()
-    }
+    }, row)
   }
 
   return (
     // the table box sets the rows' columns (and the phone cards below its width), as for the waiting list
-    <div className={styles.tableBox} data-admin-access-decided={open ? 'open' : 'closed'}>
-      <AdminButton kind="text" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={own.decidedToggle} data-admin-access-decided-toggle>
+    <div className={listCss.tableBox} data-admin-access-decided={open ? 'open' : 'closed'}>
+      <WebButton kind="text" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={own.decidedToggle} data-admin-access-decided-toggle>
         <span className={open ? own.chevronOpen : own.chevron} aria-hidden="true">
           ›
         </span>
         {t('web_admin_access_decided', { count: rows.length })}
-      </AdminButton>
+      </WebButton>
       {open && (
-        <ul className={styles.list} aria-label={t('web_admin_access_decided', { count: rows.length })}>
+        <ul className={listCss.list} aria-label={t('web_admin_access_decided', { count: rows.length })}>
           {rows.map((row) => {
             const approved = row.state === 'approved'
             const ago = durationText(Math.max(0, now - Date.parse(row.decidedAt ?? row.createdAt)), i18n.language)
@@ -64,24 +59,10 @@ export function DecidedAccess({ now }: { now: number }) {
               .filter(Boolean)
               .join(' · ')
             return (
-              <li key={row.id} className={styles.row} data-admin-access-decided-row={row.id} data-state={row.state}>
-                <span className={styles.nameCell}>
-                  <Avatar name={row.name} id={row.jellyfinUserId} size={32} />
-                  <span className={styles.nameLines}>
-                    <span className={styles.name} dir="auto">
-                      {row.name}
-                    </span>
-                    <span className={own.tag}>
-                      <LineIcon name="request" size={12} />
-                      {t('web_admin_access_tag')}
-                    </span>
-                  </span>
-                </span>
-                <span className={`${styles.langCell} ${own.langNone}`}>
-                  <span className={own.none}>{t('web_admin_access_language_none')}</span>
-                </span>
-                <span className={`${styles.noteCell} ${own.reasonCell}`}>
-                  <span>{t(REASON_KEY[row.reason])}</span>
+              <li key={row.id} className={listCss.row} data-admin-access-decided-row={row.id} data-state={row.state}>
+                <AccessNameCells row={row} />
+                <span className={`${listCss.noteCell} ${own.reasonCell}`}>
+                  <span>{t(reasonKey(row))}</span>
                   <span className={own.outcome} dir="auto">
                     {outcome}
                   </span>
@@ -92,13 +73,13 @@ export function DecidedAccess({ now }: { now: number }) {
                     </span>
                   )}
                 </span>
-                <span className={styles.whenCell}>
-                  <span className={approved ? undefined : styles.warnText}>{t(approved ? 'web_admin_access_state_approved_ago' : 'web_admin_access_state_declined_ago', { p1: ago })}</span>
+                <span className={listCss.whenCell}>
+                  <span className={approved ? undefined : listCss.warnText}>{t(approved ? 'web_admin_access_state_approved_ago' : 'web_admin_access_state_declined_ago', { p1: ago })}</span>
                 </span>
-                <span className={styles.actions}>
-                  <AdminButton kind="text" loading={removing === row.id} onClick={() => void remove(row)} data-admin-access-action="remove">
+                <span className={listCss.actions}>
+                  <WebButton kind="text" loading={removing.busyKey?.id === row.id} onClick={() => void remove(row)} data-admin-access-action="remove">
                     {t('web_admin_access_remove')}
-                  </AdminButton>
+                  </WebButton>
                 </span>
               </li>
             )

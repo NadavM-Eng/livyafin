@@ -2,7 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import { nav } from '../../../app/nav'
 import styles from './AdminForbidden.module.css'
-import { AdminButton } from './AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 
 export function AdminForbidden() {
   const { t } = useTranslation()
@@ -11,7 +11,7 @@ export function AdminForbidden() {
       <h2 className={styles.title}>{t('web_admin_shell_forbidden_title')}</h2>
       <p className={styles.message}>{t('web_admin_shell_forbidden_message')}</p>
       <div>
-        <AdminButton to={nav.home()}>{t('web_admin_shell_go_home')}</AdminButton>
+        <WebButton to={nav.home()}>{t('web_admin_shell_go_home')}</WebButton>
       </div>
     </div>
   )

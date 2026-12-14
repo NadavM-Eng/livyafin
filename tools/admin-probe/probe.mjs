@@ -1,7 +1,7 @@
 // Admin-panel trial T2: probes the throwaway test Jellyfin for transport and API facts (CORS, WebSocket, SDK paths, body shapes, config round trips) and prints a sanitized report.
 //
-// Usage: node tools/admin-probe/probe.mjs [--instance admin]   (or TESTSRV_INSTANCE=admin: the second server, port 8098)
-// Safety: refuses any server but the selected throwaway one (loopback, port 8097 or 8098). Credentials come from the same
+// Usage: node tools/admin-probe/probe.mjs [--instance admin|jf12]   (or TESTSRV_INSTANCE=admin: the second server, port 8098; jf12: Jellyfin 12, port 8099)
+// Safety: refuses any server but the selected throwaway one (loopback, port 8097, 8098 or 8099). Credentials come from the same
 // .env.local keys that tools/testserver/setup.mjs uses and are never printed (all output is scrubbed).
 // Every write is reverted in the same run; created objects are named wholphin-e2e-*.
 
@@ -9,28 +9,19 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { selectInstance } from '../testserver/instances.mjs';
+import { readEnvLocal } from '../lib/env.ts';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SDK = path.join(REPO, 'node_modules', '@jellyfin', 'sdk', 'lib');
 
 // ------------------------------------------------------------------ env, guard, output scrubbing
-function readEnv() {
-  const out = {};
-  const f = path.join(REPO, '.env.local');
-  if (!existsSync(f)) return out;
-  for (const line of readFileSync(f, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
-    if (m) out[m[1]] = m[2].replace(/^["']|["']$/g, '');
-  }
-  return out;
-}
-const env = readEnv();
+const env = readEnvLocal();
 const { instance: INSTANCE } = selectInstance();
 const BASE = (env[INSTANCE.envUrl] || INSTANCE.url).replace(/\/+$/, '');
 const API_KEY = env[INSTANCE.envApiKey];
 let parsed;
 try { parsed = new URL(BASE); } catch { console.error('The throwaway server address is not configured.'); process.exit(2); }
-if (parsed.port !== String(INSTANCE.port) || !['8097', '8098'].includes(parsed.port) || !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
+if (parsed.port !== String(INSTANCE.port) || !['8097', '8098', '8099'].includes(parsed.port) || !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
   console.error(`Refusing to run: this probe talks only to the throwaway test server (port ${INSTANCE.port}).`);
   process.exit(2);
 }
@@ -405,7 +396,9 @@ await section('4d. Environment (folder picker)', async () => {
   const dd = await req('GET', '/Environment/DefaultDirectoryBrowser'); out(`  GET DefaultDirectoryBrowser: status ${dd.status}; shape:`); showShape(dd.data ?? {});
   const vp = await req('POST', '/Environment/ValidatePath', { json: { Path: '/', ValidateWriteable: false, IsFile: false } }); out(`  POST ValidatePath: status ${vp.status}`);
   const vp2 = await req('POST', '/Environment/ValidatePath', { json: { Path: '/does-not-exist-wholphin', ValidateWriteable: false, IsFile: false } }); out(`  POST ValidatePath for a missing path: status ${vp2.status}`);
-  const ns = await req('GET', '/Environment/NetworkShares'); out(`  GET NetworkShares: status ${ns.status}; ${Array.isArray(ns.data) ? ns.data.length + ' entries' : 'body ' + typeOf(ns.data)}`);
+  // Jellyfin 12 removed /Environment/NetworkShares (release notes v12.0, "Developers")
+  if (Number(String(info0.data?.Version ?? '').split('.')[0]) >= 12) out('  GET NetworkShares: removed in Jellyfin 12, not asked');
+  else { const ns = await req('GET', '/Environment/NetworkShares'); out(`  GET NetworkShares: status ${ns.status}; ${Array.isArray(ns.data) ? ns.data.length + ' entries' : 'body ' + typeOf(ns.data)}`); }
 });
 
 await section('5a. Slow-response fields and unknown-field round trip', async () => {

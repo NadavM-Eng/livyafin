@@ -5,14 +5,14 @@ import { useHideBackButton } from '../../app/shell'
 import { useGoBack } from '../../app/shell/useGoBack'
 import { usePrefs } from '../../stores/preferences'
 import { useMusicQueue, type AudioItem } from '../../stores/musicQueue'
-import { ContextMenu, DrawableIcon, FaIcon, LoadingPage, MaterialIcon } from '../../ui'
+import { ContextMenu, DrawableIcon, FaIcon, LoadingPage, MaterialIcon, type MenuAt } from '../../ui'
 import { useTranslate } from '../common/useTranslate'
-import { PlaybackButton } from '../playback/ui/PlaybackButton'
-import { useControllerView } from '../playback/ui/useControllerView'
+import { PlaybackButton } from '../../ui/buttons/PlaybackButton'
+import { useControllerView } from '../../ui/lib/useControllerView'
 import { useLyrics } from './data/musicQueries'
 import { buildQueueMenu } from './menu/musicMenu'
 import { BarVisualizer } from './nowplaying/BarVisualizer'
-import { currentLyricIndex, hasLyricLines, LYRIC_TICK_MS } from './nowplaying/lyricsModel'
+import { hasLyricLines } from './nowplaying/lyricsModel'
 import { LyricsPane } from './nowplaying/LyricsPane'
 import { MusicSeekBar } from './nowplaying/MusicSeekBar'
 import { MusicViewOptionsDialog } from './nowplaying/MusicViewOptionsDialog'
@@ -24,7 +24,6 @@ import {
   enableVisualizer,
   hasNext,
   moveToNext,
-  musicElement,
   next,
   playIndex,
   previous,
@@ -60,9 +59,6 @@ export default function NowPlayingPage() {
   const current = useMusicQueue((s) => s.entries[s.currentIndex] ?? null)
   const status = useMusicQueue((s) => s.status)
   const loading = useMusicQueue((s) => s.loading)
-  const positionMs = useMusicQueue((s) => s.positionMs)
-  const durationMs = useMusicQueue((s) => s.durationMs)
-  const bufferedMs = useMusicQueue((s) => s.bufferedMs)
   const shuffle = useMusicQueue((s) => s.shuffle)
   const repeat = useMusicQueue((s) => s.repeat)
   const canNext = useMusicQueue(hasNext)
@@ -71,8 +67,7 @@ export default function NowPlayingPage() {
   const [queueFocused, setQueueFocused] = useState(false)
   const [deepQueue, setDeepQueue] = useState(false)
   const [options, setOptions] = useState(false)
-  const [menu, setMenu] = useState<{ entry: AudioItem; index: number } | null>(null)
-  const [lyricIndex, setLyricIndex] = useState<number | null>(null)
+  const [menu, setMenu] = useState<{ entry: AudioItem; index: number; at: MenuAt | null } | null>(null)
   const lyricsRef = useRef<HTMLDivElement>(null)
   const pageRef = useRef<HTMLDivElement>(null)
   // Read from the DOM, not kept as state: a focused line removed by a track change fires no blur, and a stale
@@ -83,23 +78,11 @@ export default function NowPlayingPage() {
   // The TV page shows nothing but the art while the controls are hidden: the shell's floating Back button comes
   // and goes with the controls (as in the video player). It stays while there is nothing to play.
   useHideBackButton(!controls.visible && hasQueue)
-  const lyricsQ = useLyrics(current?.id, current?.hasLyrics ?? false)
+  // Upstream fetches the lyrics and runs the line loop with the pane off too; here only while they can be seen.
+  const lyricsQ = useLyrics(current?.id, showLyrics && (current?.hasLyrics ?? false))
   // lyrics are reset on every track change; the query key changes with the song id
   const lyrics = lyricsQ.data ?? null
   const lyricsShown = showLyrics && hasLyricLines(lyrics)
-
-  // 150 ms loop: current lyric line
-  useEffect(() => {
-    if (!lyrics || !hasLyricLines(lyrics)) return
-    const tick = () => {
-      const el = musicElement()
-      const pos = el && !el.paused ? el.currentTime * 1000 : useMusicQueue.getState().positionMs
-      setLyricIndex(currentLyricIndex(lyrics, pos))
-    }
-    tick()
-    const id = setInterval(tick, LYRIC_TICK_MS)
-    return () => clearInterval(id)
-  }, [lyrics])
 
   // The visualizer preference only works once the analyser tap exists (MU-4: a reload loses it).
   useEffect(() => {
@@ -257,7 +240,6 @@ export default function NowPlayingPage() {
           <div ref={lyricsRef} className={styles.lyrics}>
             <LyricsPane
               lyrics={lyrics}
-              current={lyricIndex}
               onSeek={(ms) => seekTo(ms)}
               onFocusChange={(f) => {
                 if (f) controls.hide()
@@ -274,9 +256,6 @@ export default function NowPlayingPage() {
         aria-hidden={!controls.visible || undefined}
       >
         <MusicSeekBar
-          positionMs={positionMs}
-          durationMs={durationMs}
-          bufferedMs={bufferedMs}
           onSeek={seekTo}
           onInteract={interact}
           stepBackMs={SEEK_BACK_MS}
@@ -336,7 +315,7 @@ export default function NowPlayingPage() {
         </div>
         <div className={styles.queue}>
           <QueueList
-            onMenu={(entry, index) => setMenu({ entry, index })}
+            onMenu={(entry, index, at) => setMenu({ entry, index, at })}
             onFocusChange={setQueueFocused}
             onDeepFocus={setDeepQueue}
             onInteract={() => controls.show(NOW_PLAYING_CONTROLS_TIMEOUT_MS * 3)}
@@ -347,7 +326,7 @@ export default function NowPlayingPage() {
 
       {!controls.visible && !hasQueue && <p className={styles.noItems}>{t('web_music_no_items')}</p>}
       {loading && <LoadingPage className={styles.loading} label={t('loading')} />}
-      {menu && <ContextMenu open title={menu.entry.title ?? ''} items={queueMenuItems} point={null} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu open title={menu.entry.title ?? ''} items={queueMenuItems} point={menu.at} onClose={() => setMenu(null)} />}
       {options && <MusicViewOptionsDialog onClose={() => setOptions(false)} />}
     </div>
   )

@@ -3,32 +3,29 @@ import type { ListingsProviderInfo, LiveTvOptions, TunerHostInfo } from '@jellyf
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { shortNumber } from '../overview/statsModel'
 import { useApi } from '../../../api/session'
 import { REFRESH_GUIDE_KEY, liveTvKeys, saveLiveTvSettings, useChannelCount, useLiveTvConfig, useProviderReadings, useRefreshGuide, useRemoveProvider, useRemoveTuner, useTunerTypes } from '../api/livetv'
 import { useScheduledTasks } from '../api/queries'
-import { describeAdminError } from '../api/useAdminMutation'
 import { useDraft } from '../api/useDraft'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
-import { isForbiddenError } from '../shell/gate'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminConfirm } from '../ui/AdminConfirm'
-import { AdminForbidden } from '../ui/AdminForbidden'
-import { LineIcon } from '../ui/LineIcon'
+import { useDraftSave } from '../api/useDraftSave'
+import { WebButton } from '../../../ui/web/WebButton'
+import { Confirm } from '../../../ui/web/Confirm'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { SaveBar } from '../ui/SaveBar'
 import { StatTile, StatTiles, TileIcon } from '../ui/StatTile'
 import styles from './LiveTv.module.css'
 import { isRecordingField, providerName, summarize, type MappingReading } from './liveTvModel'
-import { EmptyBlock } from './EmptyBlock'
-import { LIVETV_ICONS as ICONS } from './livetvIcons'
+import { EmptyState } from '../ui/EmptyState'
 import { MappingDialog, type MappingTarget } from './MappingDialog'
 import { ProviderDialog, type ProviderDialogTarget } from './ProviderDialog'
 import { ProviderRows } from './ProviderRows'
 import { RecordingPanel } from './RecordingPanel'
 import { TunerDialog, type TunerDialogTarget } from './TunerDialog'
 import { TunerRows } from './TunerRows'
+import { shortNumber } from '../ui/shortNumber'
+import { pageGate } from '../ui/pageGate'
 
 export default function LiveTvAdminPage() {
   const { t, i18n } = useTranslation()
@@ -45,8 +42,7 @@ export default function LiveTvAdminPage() {
   const providers = useMemo(() => config.data?.ListingProviders ?? [], [config.data])
   const readings = useProviderReadings(providers.map((p) => p.Id ?? ''))
   const draft = useDraft<LiveTvOptions>(config.data)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const { saving, error: saveError, save: saveDraft } = useDraftSave(draft)
   const [tunerDialog, setTunerDialog] = useState<TunerDialogTarget>(null)
   const [providerDialog, setProviderDialog] = useState<ProviderDialogTarget>(null)
   const [mapping, setMapping] = useState<MappingTarget>(null)
@@ -59,62 +55,39 @@ export default function LiveTvAdminPage() {
   const guideRunning = guideTask?.State === 'Running'
 
   const refreshButton = (
-    <AdminButton kind="text" onClick={() => refresh.mutate(undefined, { onSuccess: () => notice(t('web_admin_livetv_refresh_started')) })} loading={refresh.isPending || guideRunning} data-admin-livetv-refresh>
+    <WebButton kind="text" onClick={() => refresh.mutate(undefined, { onSuccess: () => notice(t('web_admin_livetv_refresh_started')) })} loading={refresh.isPending || guideRunning} data-admin-livetv-refresh>
       {!(refresh.isPending || guideRunning) && <LineIcon name="refresh" />}
       {guideRunning ? t('web_admin_livetv_refreshing', { p1: Math.round(guideTask?.CurrentProgressPercentage ?? 0) }) : t('web_admin_livetv_refresh')}
-    </AdminButton>
+    </WebButton>
   )
   const empty = config.data != null && tuners.length === 0 && providers.length === 0
   const bar = <PageBar title={t('web_admin_livetv_title')} end={config.data && !empty ? refreshButton : undefined} />
 
-  if (config.isError && isForbiddenError(config.error)) {
-    return (
-      <DashPage name="livetv">
-        {bar}
-        <AdminForbidden />
-      </DashPage>
-    )
-  }
-  if (!config.data || !draft.value) {
-    return (
-      <DashPage name="livetv">
-        {bar}
-        {config.isError ? <BlockError onRetry={() => void config.refetch()} /> : <BlockLoading />}
-      </DashPage>
-    )
-  }
+  const gated = pageGate('livetv', bar, [config], !!config.data && !!draft.value)
+  // the second test only tells TypeScript what the gate already checked
+  if (gated || !config.data) return gated
 
   const typeList = types.data ?? []
   const nameOf = (x: TunerHostInfo) => x.FriendlyName || x.Url || ''
   const openMapping = (provider: ListingsProviderInfo, filter: 'all' | 'none') => setMapping({ provider, name: providerName(provider), filter })
   const changedKeys = new Set(draft.changes.map((c) => String(c.path[0])))
 
-  const save = async () => {
-    setSaving(true)
-    setSaveError(null)
-    try {
+  const save = () =>
+    saveDraft(async () => {
       await saveLiveTvSettings(api, draft.changes.filter((c) => isRecordingField(String(c.path[0]))))
       await qc.invalidateQueries({ queryKey: liveTvKeys.config() })
-      draft.reset()
-      notice(t('web_admin_livetv_saved'))
-    } catch (e) {
-      setSaveError(describeAdminError(e))
-    } finally {
-      setSaving(false)
-    }
-  }
+    }, t('web_admin_livetv_saved'))
 
   const dialogs = (
     <>
       <TunerDialog target={tunerDialog} types={typeList} onClose={() => setTunerDialog(null)} />
       <ProviderDialog target={providerDialog} tuners={tuners} onClose={() => setProviderDialog(null)} />
       <MappingDialog target={mapping} tuners={tuners} onClose={() => setMapping(null)} />
-      <AdminConfirm
+      <Confirm
         open={removingTuner != null}
         tone="danger"
         title={t('web_admin_livetv_remove_tuner_title', { p1: removingTuner ? nameOf(removingTuner) : '' })}
         body={t('web_admin_livetv_remove_tuner_body')}
-        cancelLabel={t('web_admin_livetv_cancel')}
         confirmLabel={t('web_admin_livetv_remove_tuner_button')}
         busy={removeTuner.isPending}
         onCancel={() => setRemovingTuner(null)}
@@ -128,12 +101,11 @@ export default function LiveTvAdminPage() {
         }}
         marker="admin-livetv-remove-tuner"
       />
-      <AdminConfirm
+      <Confirm
         open={removingProvider != null}
         tone="danger"
         title={t('web_admin_livetv_remove_provider_title', { p1: removingProvider ? providerName(removingProvider) : '' })}
         body={t('web_admin_livetv_remove_provider_body')}
-        cancelLabel={t('web_admin_livetv_cancel')}
         confirmLabel={t('web_admin_livetv_remove_provider_button')}
         busy={removeProvider.isPending}
         onCancel={() => setRemovingProvider(null)}
@@ -165,21 +137,31 @@ export default function LiveTvAdminPage() {
             <h2 id="livetv-tuners-empty" className={styles.panelTitle}>
               {t('web_admin_livetv_tuners')}
             </h2>
-            <EmptyBlock icon={ICONS.tv} title={t('web_admin_livetv_no_tuner')} text={t('web_admin_livetv_no_tuner_text')}>
-              <AdminButton kind="primary" onClick={() => setTunerDialog('new')} data-admin-livetv-add-tuner>
-                {t('web_admin_livetv_add_tuner')}
-              </AdminButton>
-            </EmptyBlock>
+            <EmptyState
+              icon="tv"
+              title={t('web_admin_livetv_no_tuner')}
+              hint={t('web_admin_livetv_no_tuner_text')}
+              action={
+                <WebButton kind="primary" onClick={() => setTunerDialog('new')} data-admin-livetv-add-tuner>
+                  {t('web_admin_livetv_add_tuner')}
+                </WebButton>
+              }
+            />
           </section>
           <section className={styles.emptyPanel} aria-labelledby="livetv-providers-empty" data-admin-panel="providers">
             <h2 id="livetv-providers-empty" className={styles.panelTitle}>
               {t('web_admin_livetv_providers')}
             </h2>
-            <EmptyBlock icon={ICONS.cal} title={t('web_admin_livetv_no_provider')} text={t('web_admin_livetv_no_provider_text')}>
-              <AdminButton kind="outline" disabled data-admin-livetv-add-provider>
-                {t('web_admin_livetv_add_provider')}
-              </AdminButton>
-            </EmptyBlock>
+            <EmptyState
+              icon="calendar"
+              title={t('web_admin_livetv_no_provider')}
+              hint={t('web_admin_livetv_no_provider_text')}
+              action={
+                <WebButton kind="outline" disabled data-admin-livetv-add-provider>
+                  {t('web_admin_livetv_add_provider')}
+                </WebButton>
+              }
+            />
             <p className={styles.firstNote}>{t('web_admin_livetv_add_tuner_first')}</p>
           </section>
         </div>
@@ -196,17 +178,15 @@ export default function LiveTvAdminPage() {
       <StatTiles label={t('web_admin_livetv_tiles')}>
         <StatTile
           name="tuners"
-         
-          icon={<TileIcon>{ICONS.tv}</TileIcon>}
+          icon={<TileIcon name="tv" />}
           value={String(tuners.length)}
           caption={summary.offline > 0 ? t('web_admin_livetv_tile_tuners_offline', { count: summary.offline }) : t('web_admin_livetv_tile_tuners')}
         />
-        <StatTile name="channels" icon={<TileIcon>{ICONS.live}</TileIcon>} value={channelCount.data != null ? shortNumber(channelCount.data, i18n.language) : dash} caption={t('web_admin_livetv_tile_channels')} />
-        <StatTile name="with-guide" icon={<TileIcon>{ICONS.cal}</TileIcon>} value={summary.loading && summary.withGuide === 0 ? dash : shortNumber(summary.withGuide, i18n.language)} caption={t('web_admin_livetv_tile_with_guide')} />
+        <StatTile name="channels" icon={<TileIcon name="playCircle" />} value={channelCount.data != null ? shortNumber(channelCount.data, i18n.language) : dash} caption={t('web_admin_livetv_tile_channels')} />
+        <StatTile name="with-guide" icon={<TileIcon name="calendar" />} value={summary.loading && summary.withGuide === 0 ? dash : shortNumber(summary.withGuide, i18n.language)} caption={t('web_admin_livetv_tile_with_guide')} />
         <StatTile
           name="guide-days"
-         
-          icon={<TileIcon>{ICONS.time}</TileIcon>}
+          icon={<TileIcon name="time" />}
           value={config.data.GuideDays ? t('web_admin_livetv_days', { count: config.data.GuideDays }) : t('web_admin_livetv_auto')}
           caption={t(config.data.GuideDays ? 'web_admin_livetv_tile_guide_data' : 'web_admin_livetv_tile_guide_days')}
         />
@@ -238,7 +218,6 @@ export default function LiveTvAdminPage() {
         dirty={draft.dirty}
         changeCount={changedKeys.size}
         names={[...changedKeys].map((k) => t(`web_admin_livetv_change_${k}`, { defaultValue: k }))}
-        saving={saving}
         onSave={() => void save()}
         onDiscard={draft.reset}
         blocker={draft.blocker}

@@ -37,3 +37,23 @@ describe('stylesheets for the oldest supported engines', () => {
     expect(uses).toEqual(['theme/global.css'])
   })
 })
+
+// The shared web look (src/ui/webLook) draws buttons and checkboxes outside the calendar too: a --cal-* variable is set
+// only under the calendar's root, and outside it the pressed fill went missing (dark text on a dark page).
+describe('the shared web look', () => {
+  // the web kit (ui/web) took over most of the web look's parts; both must stay free of calendar-only variables
+  const webLook = sheets.filter((s) => s.file.startsWith('ui/webLook/') || s.file.startsWith('ui/web/'))
+
+  it('uses no calendar-only variable', () => {
+    expect(webLook.length).toBeGreaterThan(1)
+    expect(webLook.filter((s) => /var\(--cal-/.test(s.css)).map((s) => s.file)).toEqual([])
+  })
+
+  it('presses with a fill every theme defines', () => {
+    expect(webLook.find((s) => s.file === 'ui/webLook/webLook.module.css')?.css).toMatch(/:active[^{]*\{[^}]*background: var\(--c-inverse-surface-pressed\)/)
+    const tokens = sheets.find((s) => s.file === 'theme/tokens.css')?.css ?? ''
+    const themes = tokens.match(/--c-inverse-surface:/g)?.length ?? 0
+    expect(themes).toBeGreaterThan(1)
+    expect(tokens.match(/--c-inverse-surface-pressed:/g)?.length).toBe(themes)
+  })
+})

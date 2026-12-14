@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import en from '../i18n/locales/en.json'
 import {
   abbreviateNumber,
@@ -6,8 +6,6 @@ import {
   formatBitrate,
   formatBytes,
   formatClock,
-  formatCommunityRating,
-  formatCriticRating,
   formatDate,
   formatDuration,
   formatEndsAt,
@@ -15,14 +13,13 @@ import {
   formatRuntime,
   formatSeasonEpisode,
   formatSubtitleCodec,
-  formatTimeLeft,
+  formatTimeOfDay,
   formatVideoRange,
   msToTicks,
   resolutionString,
   roundMinutesMs,
   seriesProductionYears,
   ticksToMs,
-  timeRemainingTicks,
   type Translate,
 } from './format'
 
@@ -39,6 +36,7 @@ const hour = 60 * min
 describe('durations', () => {
   it('converts ticks', () => {
     expect(ticksToMs(10_000_000)).toBe(1000)
+    expect(ticksToMs(null)).toBe(0)
     expect(msToTicks(1000)).toBe(10_000_000)
   })
   it('rounds minutes like Duration.roundMinutes', () => {
@@ -55,13 +53,10 @@ describe('durations', () => {
     expect(formatDuration(t, 61_000)).toBe('1m 1s')
     expect(formatDuration(t, 5_000)).toBe('5s')
   })
-  it('formats runtime and time left', () => {
+  it('formats runtime', () => {
     expect(formatRuntime(t, msToTicks(2 * hour + 3 * min + 40_000))).toBe('2h 4m')
     expect(formatRuntime(t, msToTicks(10_000))).toBeNull()
     expect(formatRuntime(t, null)).toBeNull()
-    expect(formatTimeLeft(t, msToTicks(30 * min))).toBe('30m left')
-    expect(timeRemainingTicks(1000, 400)).toBe(600)
-    expect(timeRemainingTicks(1000, 0)).toBeNull()
   })
   it('formats ends at', () => {
     const now = new Date(2024, 0, 1, 10, 0).getTime()
@@ -107,10 +102,6 @@ describe('numbers', () => {
     expect(formatMaxBitrate(512_000)).toBe('500 kbps')
     expect(formatMaxBitrate(104_857_600)).toBe('100 Mbps')
   })
-  it('formats ratings', () => {
-    expect(formatCommunityRating(7.45, 'en')).toBe('7.5')
-    expect(formatCriticRating(87.9)).toBe('87%')
-  })
 })
 
 describe('streams', () => {
@@ -137,5 +128,23 @@ describe('streams', () => {
     expect(formatAudioCodec(t, null, null)).toBeNull()
     expect(formatSubtitleCodec('subrip')).toBe('SRT')
     expect(formatSubtitleCodec('ass')).toBe('ASS')
+  })
+})
+
+describe('Intl formatters are built once per locale', () => {
+  it('formats the same as a new formatter, and builds it once for many calls', () => {
+    const date = vi.spyOn(Intl, 'DateTimeFormat')
+    const number = vi.spyOn(Intl, 'NumberFormat')
+    const at = new Date(2026, 11, 13, 21, 5)
+    const fresh = new Intl.DateTimeFormat('fr-CA', { hour: 'numeric', minute: '2-digit' }).format(at)
+    date.mockClear()
+    for (let i = 0; i < 50; i++) expect(formatTimeOfDay(at, 'fr-CA')).toBe(fresh)
+    expect(formatDate('2000-08-24', 'fr-CA')).toBe(formatDate('2000-08-24', 'fr-CA'))
+    expect(date).toHaveBeenCalledTimes(2)
+    for (let i = 0; i < 50; i++) formatBytes(1536, undefined, undefined, 'fr-CA')
+    expect(number).toHaveBeenCalledTimes(1)
+    expect(formatTimeOfDay(at, 'he')).toBe(new Intl.DateTimeFormat('he', { hour: 'numeric', minute: '2-digit' }).format(at))
+    date.mockRestore()
+    number.mockRestore()
   })
 })

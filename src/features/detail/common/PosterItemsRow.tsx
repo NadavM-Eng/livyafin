@@ -5,7 +5,6 @@ import { posterCardProps, useCardContext } from '../../common/cardAdapters'
 import type { ItemMenuOptions } from '../../common/itemMenu'
 import { useLinkClick } from '../../common/links'
 import type { ItemContextMenu } from '../../common/useItemContextMenu'
-import { useTranslate } from '../../common/useTranslate'
 
 /**
  * A row of `SeasonCard`s (detail-page / person rows): Primary image at `height`, width from the item's own
@@ -37,7 +36,6 @@ export function PosterItemsRow({
   restoreKey: string
   gap?: number
 }) {
-  const { t } = useTranslate()
   const ctx = useCardContext()
   const linkClick = useLinkClick()
   const n = count ?? items?.length ?? 0
@@ -54,8 +52,6 @@ export function PosterItemsRow({
         return height * Math.max(a && a > 0 ? a : 2 / 3, 2 / 3)
       }}
       restoreKey={restoreKey}
-      previousLabel={t('web_previous')}
-      nextLabel={t('web_next')}
       getItemKey={(i) => `${at(i)?.Id ?? 'p'}:${i}`}
       renderItem={(i) => {
         const it = at(i)

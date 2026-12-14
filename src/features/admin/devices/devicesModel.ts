@@ -1,11 +1,11 @@
 // The device list's pure logic: rows from the server's devices and sessions (active now, this browser), search and filters, and which devices a clean-up would remove, grouped by person.
 import type { DeviceInfoDto, SessionInfoDto } from '@jellyfin/sdk/lib/generated-client/models'
-import { normaliseId } from '../overview/statsModel'
+import { normaliseId } from '../api/ids'
+import { DAY_MS } from '../ui/calendar'
 
 /** Devices unused this long are marked (a gold date) and counted on the last tile. */
 export const STALE_DAYS = 90
 export const CLEANUP_DAYS = [30, 60, 90, 180, 365] as const
-const DAY = 86_400_000
 
 export interface DeviceRow {
   id: string
@@ -50,11 +50,11 @@ export function filterDevices(rows: readonly DeviceRow[], query: string, userId:
   )
 }
 
-export const isStale = (r: DeviceRow, now: number) => r.lastUsed > 0 && now - r.lastUsed > STALE_DAYS * DAY
+export const isStale = (r: DeviceRow, now: number) => r.lastUsed > 0 && now - r.lastUsed > STALE_DAYS * DAY_MS
 
 /** Days a device counts as recently used (the "Used in the last 30 days" tile). */
 export const RECENT_DAYS = 30
-export const isRecent = (r: DeviceRow, now: number) => r.lastUsed > 0 && now - r.lastUsed <= RECENT_DAYS * DAY
+export const isRecent = (r: DeviceRow, now: number) => r.lastUsed > 0 && now - r.lastUsed <= RECENT_DAYS * DAY_MS
 
 /** The tile filters of the Devices page (`?show=`), as on Users. */
 export const DEVICE_SHOWS = ['all', 'active', 'recent', 'stale'] as const
@@ -76,7 +76,7 @@ export function byShow(rows: readonly DeviceRow[], show: DeviceShow, now: number
  * sign-in of a browser someone else used yesterday stays).
  */
 export function cleanupCandidates(rows: readonly DeviceRow[], days: number, now: number): DeviceRow[] {
-  const old = (r: DeviceRow) => !r.own && !r.active && now - r.lastUsed > days * DAY
+  const old = (r: DeviceRow) => !r.own && !r.active && now - r.lastUsed > days * DAY_MS
   const kept = new Set(rows.filter((r) => !old(r)).map((r) => r.id))
   return rows.filter((r) => old(r) && !kept.has(r.id))
 }

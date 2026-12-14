@@ -1,4 +1,5 @@
 // The /play address follows the queue without restarting playback: a chain of Next, Next, Next, Previous keeps one session.
+// @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'

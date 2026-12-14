@@ -4,11 +4,8 @@
 }
 
 .quietCell {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--c-on-surface-variant);
 }
 
@@ -18,10 +15,8 @@
 }
 
 .mono {
+  composes: adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: 'Roboto Mono', ui-monospace, monospace;
   font-size: 16px;
   color: var(--c-on-surface-variant);
@@ -35,15 +30,13 @@
 
 /* ---- rows ---- */
 .rows {
+  composes: adm-plain-list from global;
   display: flex;
   flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .row {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: grid;
   gap: 0 14px;
   align-items: center;
@@ -68,19 +61,13 @@
 }
 
 .rowName {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label adm-ellipsis w-bare-button from global;
   min-width: 0;
   min-height: 40px;
   padding: 0;
-  overflow: hidden;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
   color: var(--c-on-surface);
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
   outline: none;
 }
 
@@ -101,15 +88,12 @@
 }
 
 .rowAction {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label w-bare-button from global;
   min-height: 36px;
   padding: 0 8px;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
   color: var(--c-primary);
   white-space: nowrap;
-  cursor: pointer;
   outline: none;
   opacity: 0;
 }
@@ -142,7 +126,7 @@
 
 /* ---- channels without a guide ---- */
 .unguided {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -160,13 +144,10 @@
 }
 
 .inlineLink {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label w-bare-button from global;
   padding: 0;
-  border: 0;
   border-radius: 2px;
-  background: transparent;
   color: var(--c-primary);
-  cursor: pointer;
   outline: none;
 }
 
@@ -188,7 +169,7 @@
 }
 
 .note {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -202,7 +183,7 @@
 }
 
 .subhead {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   margin: 12px 0 0;
   color: var(--c-on-surface-variant);
 }
@@ -221,22 +202,16 @@
   inline-size: 70px;
 }
 
-.unit {
-  composes: secondary from '../ui/AdminType.module.css';
-  color: var(--c-on-surface-variant);
-  white-space: nowrap;
-}
-
 /* ---- not set up ---- */
 .banner {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 12px;
   margin: 0;
   padding: 14px 16px;
   border-radius: 4px;
-  background: var(--admin-panel);
+  background: var(--web-panel);
 }
 
 .banner > svg {
@@ -255,65 +230,29 @@
 }
 
 .emptyPanel {
-  display: flex;
-  flex-direction: column;
+  composes: w-column from global;
   gap: 14px;
-  min-width: 0;
   padding: 16px 16px 18px;
   border-radius: 4px;
-  background: var(--admin-panel);
+  background: var(--web-panel);
 }
 
 .panelTitle {
-  composes: heading from '../ui/AdminType.module.css';
+  composes: w-heading from global;
   margin: 0;
 }
 
 .firstNote {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   padding-block-end: 4px;
   text-align: center;
   color: var(--c-on-surface-variant);
 }
 
-.emptyBlock {
-  composes: secondary from '../ui/AdminType.module.css';
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 28px 16px;
-  text-align: center;
-}
-
-.emptyIcon {
-  inline-size: 36px;
-  block-size: 36px;
-  fill: none;
-  stroke: var(--c-on-surface-variant);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.emptyTitle {
-  composes: heading from '../ui/AdminType.module.css';
-}
-
-.emptyBlock > .quiet {
-  max-inline-size: 520px;
-}
-
-.emptyAction {
-  display: inline-flex;
-  gap: 8px;
-  padding-top: 6px;
-}
-
 /* ---- dialogs ---- */
 .found {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -379,7 +318,7 @@
 }
 
 .okLine {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -387,13 +326,11 @@
 }
 
 .details {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  composes: adm-stack-8 from global;
 }
 
 .summary {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   inline-size: max-content;
   border-radius: 2px;
   color: var(--c-primary);
@@ -414,10 +351,7 @@
 
 /* the mapping dialog */
 .mapTools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  composes: w-wrap-row from global;
 }
 
 .search {
@@ -459,19 +393,19 @@
 }
 
 .mapHead {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
   padding-block: 6px;
-  background: var(--admin-dialog);
+  background: var(--web-dialog);
   color: var(--c-on-surface-variant);
 }
 
 .mapRow {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   min-block-size: 56px;
-  border-block-end: 1PX solid var(--admin-grid);
+  border-block-end: 1PX solid var(--web-grid);
 }
 
 .mapRow > [role='cell']:not([data-mapped]) :is(button, button *) {
@@ -479,20 +413,14 @@
 }
 
 .channelName {
+  composes: adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .mapFoot {
-  composes: secondary from '../ui/AdminType.module.css';
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  composes: w-secondary w-wrap-row from global;
   justify-content: space-between;
-  gap: 8px;
 }
 
 /* ---- narrower pages ---- */

@@ -31,7 +31,7 @@ describe('filters and pages', () => {
   it('filters by person, kind and device (a device keeps plays alone), newest first', () => {
     expect(filterEvents(events, { people: { kind: 'only', ids: ['u1'] }, device: null, kind: null }).map((e) => e.at)).toEqual([d(4, 11), d(4, 9), d(3, 9)])
     expect(filterEvents(events, { people: { kind: 'all' }, device: deviceKey('Phone', 'App'), kind: null }).map((e) => e.userId)).toEqual(['u1', 'u2'])
-    expect(countKinds(events)).toEqual({ play: 3, signin: 1, failed: 0, change: 0, system: 0 })
+    expect(countKinds(events)).toEqual({ play: 3, signin: 1, failed: 0, quickconnect: 0, change: 0, system: 0 })
   })
   it('counts plays per local day', () => {
     expect(playsPerDay(events, 2, d(4, 12)).map((x) => x.count)).toEqual([1, 2])
@@ -56,5 +56,31 @@ describe('addressIn', () => {
     expect(addressIn('IP address: 2001:db8::1')).toBe('2001:db8::1')
     expect(addressIn('Version 10.11')).toBeNull()
     expect(addressIn(null)).toBeNull()
+  })
+})
+
+describe('qcToEvents', () => {
+  it('lists the Quick Connect entries of the period, naming a typed name only when no person id came', async () => {
+    const { qcToEvents } = await import('./activityModel')
+    const device = { browser: 'chrome', system: 'android' } as const
+    const events = qcToEvents(
+      [
+        { at: 2000, what: 'notme', person: { userId: 'AB-CD' }, device, home: true },
+        { at: 1500, what: 'dropped', why: 'paused', person: { name: 'kim' }, device, home: false },
+        { at: 500, what: 'dropped', why: 'busy', person: { name: 'old' }, device, home: false },
+      ],
+      1000,
+    )
+    expect(events.map((e) => [e.kind, e.userId, e.qc?.what, e.qc?.why, e.qc?.name])).toEqual([
+      ['quickconnect', 'abcd', 'notme', undefined, null],
+      ['quickconnect', null, 'dropped', 'paused', 'kim'],
+    ])
+  })
+})
+
+describe('deviceKey', () => {
+  it('counts our old app name as Livyafin, so a device keeps its plays from before the rename', () => {
+    expect(deviceKey('Phone', 'Wholphin Web')).toBe(deviceKey('Phone', 'Livyafin'))
+    expect(deviceKey('Phone', 'Wholphin')).not.toBe(deviceKey('Phone', 'Livyafin'))
   })
 })

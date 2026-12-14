@@ -2,8 +2,9 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import { setPref, usePrefs } from '../../stores/preferences'
-import { dayKey, fromDayKey } from './calendarDates'
+import { fromDayKey } from './calendarDates'
 import { CALENDAR_VIEWS, type CalendarFilter, type CalendarView, type FilterMode, type FilterState } from './types'
+import { dayKey } from '../../lib/localDay'
 
 const isView = (v: string | null): v is CalendarView => !!v && (CALENDAR_VIEWS as readonly string[]).includes(v)
 

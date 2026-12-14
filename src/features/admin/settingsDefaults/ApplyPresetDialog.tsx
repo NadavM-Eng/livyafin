@@ -2,21 +2,17 @@
 import type { UserConfiguration } from '@jellyfin/sdk/lib/generated-client/models'
 import { useTranslation } from 'react-i18next'
 import type { Layers } from '../../../api/settingsCatalog/layers'
-import type { JellyfinField, Preset } from '../../../api/settingsCatalog/types'
-import { JELLYFIN_FIELDS } from '../../../api/settingsCatalog/types'
-import type { PreferenceKey } from '../../../stores/preferences.gen'
+import type { Preset } from '../../../api/settingsCatalog/types'
 import { describeAdminError } from '../api/useAdminMutation'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
 import { notice } from '../ui/notices'
 import { ApplyError, useApplyPreset } from './settingsQueries'
-import { isolate, personValue, portableGroups, presetName } from './settingsModel'
+import { portableGroups, presetLines, presetName } from './settingsModel'
 import styles from './ApplyPresetDialog.module.css'
 import { useJellyfinText } from './useJellyfinText'
 import { useValueText } from './useValueText'
-
-/** The app's own "use your profile setting" overrides: listed only when they change (otherwise they only repeat the Jellyfin rows). */
-const PROFILE_OVERRIDES: ReadonlySet<string> = new Set(['preferredAudioLang', 'preferredSubtitleLang', 'subtitleMode'])
+import { isolate } from '../../../lib/bidi'
 
 export type ApplyPresetDialogProps = {
   userId: string
@@ -43,21 +39,11 @@ export function ApplyPresetDialog({ userId, personName, preset, layers, config, 
   const all = portableGroups().flatMap((g) => g.settings)
   const name = isolate(presetName(preset, t))
 
-  const lines: Line[] = []
-  for (const [k, to] of Object.entries(preset.prefs)) {
-    const d = all.find((s) => s.key === k)
-    if (!d) continue
-    const from = personValue(k as PreferenceKey, layers).value
-    const changes = JSON.stringify(from) !== JSON.stringify(to)
-    if (!changes && PROFILE_OVERRIDES.has(k)) continue
-    lines.push({ key: k, setting: t(d.titleKey), now: text(d, from), after: text(d, to), changes })
-  }
-  for (const f of JELLYFIN_FIELDS) {
-    if (!(f in preset.jellyfin)) continue
-    const to = preset.jellyfin[f]
-    const from = (config as Record<JellyfinField, unknown> | undefined)?.[f]
-    lines.push({ key: f, setting: jf.label(f), now: jf.value(f, from), after: jf.value(f, to), changes: (from ?? '') !== (to ?? '') })
-  }
+  const lines: Line[] = presetLines(preset, layers, config).flatMap((l) => {
+    if (l.kind === 'jellyfin') return [{ key: l.key, setting: jf.label(l.key), now: jf.value(l.key, l.from), after: jf.value(l.key, l.to), changes: l.changes }]
+    const d = all.find((s) => s.key === l.key)
+    return d ? [{ key: l.key, setting: t(d.titleKey), now: text(d, l.from), after: text(d, l.to), changes: l.changes }] : []
+  })
   const count = lines.filter((l) => l.changes).length
 
   const run = () =>
@@ -75,7 +61,7 @@ export function ApplyPresetDialog({ userId, personName, preset, layers, config, 
     })
 
   return (
-    <AdminDialog
+    <WebDialog
       open
       onClose={onClose}
       title={t('web_admin_settings_apply_question', { p1: name, p2: personName })}
@@ -84,12 +70,12 @@ export function ApplyPresetDialog({ userId, personName, preset, layers, config, 
       marker="settings-apply"
       buttons={
         <>
-          <AdminButton kind="text" onClick={onClose}>
+          <WebButton kind="text" onClick={onClose}>
             {t('cancel')}
-          </AdminButton>
-          <AdminButton kind="primary" loading={apply.isPending} onClick={run}>
+          </WebButton>
+          <WebButton kind="primary" loading={apply.isPending} onClick={run}>
             {t('web_admin_settings_apply_to_person', { p1: personName })}
-          </AdminButton>
+          </WebButton>
         </>
       }
     >
@@ -121,6 +107,6 @@ export function ApplyPresetDialog({ userId, personName, preset, layers, config, 
         </table>
         {Object.keys(preset.jellyfin).length > 0 && <p className={styles.note}>{t('web_admin_settings_apply_jf_note', { p1: personName })}</p>}
       </div>
-    </AdminDialog>
+    </WebDialog>
   )
 }

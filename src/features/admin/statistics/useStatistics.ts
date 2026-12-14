@@ -1,16 +1,16 @@
 // Statistics' data: every Seerr request (through the proxy, with the admin's Seerr session), the requested titles in Jellyfin, each person's watch state on them (UserData), first plays from Playback Reporting where it is installed, and titles not in the library yet from Seerr; cached 10 minutes, Refresh reads again.
 import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto, UserDto } from '@jellyfin/sdk/lib/generated-client/models'
-import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
+import { getItemsByIds } from '../../../api/library/getItemsByIds'
 import { useApi } from '../../../api/session'
 import { hasPermission, seerrApi, useSeerrSession, type MediaRequest } from '../../../api/seerr'
 import { adminKey } from '../api/keys'
 import { fromServerLocal, playbackReportingActive, readServerOffset, select } from '../api/playStats'
 import { usePlugins } from '../api/queries'
 import { useUsersList } from '../api/users'
-import type { ItemInfo, StatsRequest, Viewing } from './statsModel'
+import { normal, type ItemInfo, type StatsRequest, type Viewing } from './statsModel'
 
 /** Statistics are read again after this long (or on Refresh). */
 export const STATS_STALE_MS = 10 * 60_000
@@ -57,18 +57,11 @@ export function toStatsRequest(r: MediaRequest): StatsRequest {
   }
 }
 
-const chunks = <T,>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size))
-
 async function readItems(api: Api, ids: readonly string[], signal?: AbortSignal): Promise<Map<string, ItemInfo>> {
   const out = new Map<string, ItemInfo>()
-  for (const part of chunks(ids, ID_CHUNK)) {
-    const res = await getLibraryApi(api).getItems({ ids: part, fields: ['MediaSources'], enableUserData: false }, { signal })
-    for (const it of res.data.Items ?? []) out.set(normal(it.Id), toItemInfo(it))
-  }
+  for (const it of await getItemsByIds(api, ids, { fields: ['MediaSources'], enableUserData: false }, { chunk: ID_CHUNK, signal })) out.set(normal(it.Id), toItemInfo(it))
   return out
 }
-
-const normal = (id: string | null | undefined) => (id ?? '').replace(/-/g, '').toLowerCase()
 
 export function toItemInfo(it: BaseItemDto): ItemInfo {
   const size = it.MediaSources?.[0]?.Size
@@ -98,14 +91,11 @@ async function readViews(api: Api, users: readonly UserDto[], ids: readonly stri
   for (const u of users) {
     const uid = normal(u.Id)
     if (!uid) continue
-    for (const part of chunks(ids, ID_CHUNK)) {
-      const res = await getLibraryApi(api).getItems({ userId: u.Id, ids: part, enableUserData: true, enableImages: false, fields: [] }, { signal })
-      for (const it of res.data.Items ?? []) {
-        const v = viewingOf(uid, it)
-        if (!v) continue
-        const id = normal(it.Id)
-        out.set(id, [...(out.get(id) ?? []), v])
-      }
+    for (const it of await getItemsByIds(api, ids, { userId: u.Id, enableUserData: true, enableImages: false, fields: [] }, { chunk: ID_CHUNK, signal })) {
+      const v = viewingOf(uid, it)
+      if (!v) continue
+      const id = normal(it.Id)
+      out.set(id, [...(out.get(id) ?? []), v])
     }
   }
   return out

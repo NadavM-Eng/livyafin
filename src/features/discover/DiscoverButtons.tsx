@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { noHover } from '../../lib/media'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { primaryButton, type Availability } from '../../api/seerr'
+import { useNav } from '../../app/nav'
 import { mayTakeInitialFocus } from '../../app/shell'
-import { DialogPopup, ExpandableButton, FaIcon, MaterialIcon } from '../../ui'
-import type { Trailer } from './detailHelpers'
+import { ExpandableButton, FaIcon, MaterialIcon } from '../../ui'
+import { useLinkClick } from '../common/links'
+import { STATUS_KEY } from '../common/requests/requestText'
+import { TrailerButton } from '../common/TrailerButton'
+import type { Trailer } from '../common/trailers'
 import styles from './DiscoverDetails.module.css'
-import { useSpaLink } from './useSpaLink'
 
 export type DiscoverButtonsProps = {
   availability: Availability
@@ -21,11 +25,6 @@ export type DiscoverButtonsProps = {
   goToHref: string | null
   onGoToMissing: () => void
   onCancel: () => void
-}
-
-/** Only web links are opened; anything else Seerr might send (javascript:, data:, …) is ignored. */
-const openTrailer = (t: Trailer) => {
-  if (/^https?:$/.test(protocolOf(t.url))) window.open(t.url, '_blank', 'noopener,noreferrer')
 }
 
 /**
@@ -45,14 +44,14 @@ export function DiscoverButtons({
   onCancel,
 }: DiscoverButtonsProps) {
   const { t } = useTranslation()
-  const link = useSpaLink()
-  const [chooser, setChooser] = useState(false)
+  const link = useLinkClick()
+  const go = useNav()
   const rowRef = useRef<HTMLDivElement>(null)
   // Upstream focuses the button row when the page opens (LaunchedEffect -> HEADER_ROW). Only with a hover
   // pointer (keyboard / remote), and only when nothing else holds focus yet.
   useEffect(() => {
     if (!mayTakeInitialFocus()) return
-    if (!matchMedia('(hover: hover)').matches) return
+    if (noHover()) return
     rowRef.current?.querySelector<HTMLElement>('[data-focusable]')?.focus({ preventScroll: true })
   }, [])
   const state = primaryButton(availability, canRequest, openRequest)
@@ -61,7 +60,8 @@ export function DiscoverButtons({
       label: t('request'),
       icon: <FaIcon name="download" size={16} />,
     },
-    pending: { label: t('pending'), icon: <FaIcon name="clock" size={16} /> },
+    // Request content's words: approved and on its way, or still waiting (a Deleted title asked for again too)
+    pending: { label: t(STATUS_KEY[availability === 'PROCESSING' ? 'approved' : 'waiting']), icon: <FaIcon name="clock" size={16} /> },
     goTo: { label: t('go_to'), icon: <FaIcon name="play" size={16} /> },
     deleted: { label: t('delete'), icon: <FaIcon name="video" size={16} /> },
     blocklisted: {
@@ -75,7 +75,6 @@ export function DiscoverButtons({
     else if (state.kind === 'pending') onPending?.()
     else if (state.kind === 'goTo' && !goToHref) onGoToMissing()
   }
-  const trailerLabel = trailers.length === 0 ? t('no_trailers') : trailers.length === 1 ? t('play_trailer') : t('trailers_title')
   return (
     <div ref={rowRef} className={styles.buttons} data-focus-group>
       <ExpandableButton
@@ -104,41 +103,8 @@ export function DiscoverButtons({
           }}
         />
       )}
-      <ExpandableButton
-        iconKind="fa"
-        icon={<FaIcon name="film" size={16} />}
-        label={trailerLabel}
-        disabled={trailers.length === 0}
-        onClick={() => (trailers.length === 1 ? openTrailer(trailers[0]) : setChooser(true))}
-      />
-      <DialogPopup
-        open={chooser}
-        title={t('trailers_title')}
-        onClose={() => setChooser(false)}
-        items={trailers.map((tr, i) => ({
-          key: `${i}`,
-          headline: <span dir="auto">{tr.name}</span>,
-          supporting: /^(www\.)?youtube\.com$/.test(hostOf(tr.url)) ? t('web_seerr_youtube') : undefined,
-          leading: <FaIcon name="film" size={16} />,
-          onSelect: () => openTrailer(tr),
-        }))}
-      />
+      <TrailerButton trailers={trailers} navigate={go.to} />
     </div>
   )
 }
 
-function protocolOf(url: string): string {
-  try {
-    return new URL(url).protocol
-  } catch {
-    return ''
-  }
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return ''
-  }
-}

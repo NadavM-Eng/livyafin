@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PLAYBACK_SPEEDS } from '../engine'
 import { HoldSeek } from './holdSeek'
 import { shortcutFor, stepSpeed } from './keymap'
-import { episodeLine, itemSubtitleLong, itemTitle, kotlinDuration, speedLabel, streamLabels } from './text'
+import { episodeLine, itemSubtitleLong, speedLabel, streamLabels } from './text'
 
 const t = (key: string, o?: Record<string, unknown>) => {
   if (key === 'season_episode_number') return `S${o?.p1} E${o?.p2}`
@@ -77,15 +77,6 @@ describe('shortcutFor', () => {
 })
 
 describe('text', () => {
-  it('formats Kotlin durations', () => {
-    expect(kotlinDuration(0)).toBe('0s')
-    expect(kotlinDuration(250)).toBe('250ms')
-    expect(kotlinDuration(-50)).toBe('-50ms')
-    expect(kotlinDuration(1500)).toBe('1.5s')
-    expect(kotlinDuration(-1000)).toBe('-1s')
-    expect(kotlinDuration(62_500)).toBe('1m 2.5s')
-  })
-
   it('labels speeds like upstream', () => {
     expect(speedLabel(0.25)).toBe('.25')
     expect(speedLabel(1)).toBe('1.0')
@@ -94,7 +85,6 @@ describe('text', () => {
 
   it('builds episode title lines', () => {
     const ep = { Type: 'Episode', Name: 'Departure', SeriesName: 'Orbital Drift', ParentIndexNumber: 1, IndexNumber: 1 } as const
-    expect(itemTitle(ep)).toBe('Orbital Drift')
     expect(itemSubtitleLong(t, ep)).toBe('S01E01 - Departure')
     expect(episodeLine(t, { ...ep, IndexNumber: 2, Name: 'Dead Reckoning' })).toBe('S1 E2 - Dead Reckoning')
     expect(itemSubtitleLong(t, { Type: 'Movie', Name: 'X', ProductionYear: 2008 })).toBe('2008')

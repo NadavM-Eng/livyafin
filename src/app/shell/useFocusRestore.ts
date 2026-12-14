@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { bringIntoView } from '../../ui/lib/bringIntoView'
 import { lastInput, setOpenersGoneHandler } from '../../ui/lib/inputModality'
+import { sessionTable } from '../../lib/sessionTable'
 import { focusPageFromNowhere } from './shellFocus'
 
 // Restores the focused element when coming Back to a history entry (upstream keeps the focused row/card
@@ -27,33 +28,11 @@ interface Saved {
   path?: string
 }
 
-const STORAGE_KEY = 'wholphin.focus.v1'
-const MAX = 200
 const RESTORE_MS = 2500
 /** How long after the last resize event a re-layout may still take focus away with a rebuilt element. */
 const RESIZE_SETTLE_MS = 1000
 
-function load(): Record<string, Saved> {
-  try {
-    return JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, Saved>
-  } catch {
-    return {}
-  }
-}
-
-let cache: Record<string, Saved> | null = null
-const all = () => (cache ??= load())
-
-function persist() {
-  const c = all()
-  const keys = Object.keys(c)
-  for (let i = 0; i < keys.length - MAX; i++) delete c[keys[i]]
-  try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(c))
-  } catch {
-    // ignore
-  }
-}
+const remembered = sessionTable<Saved>('wholphin.focus.v1', 200)
 
 function pageRoot(): Element | null {
   return document.querySelector(`[${PAGE_ROOT_ATTR}]`)
@@ -134,7 +113,7 @@ export function recoverLostFocus(fallback = true): boolean {
   if (a && a !== document.body) return false
   if (document.querySelector('[data-focus-trap]:not([data-shell-trap])')) return false
   const scroll = lastInput() === 'keyboard'
-  const saved = shownEntry == null ? undefined : all()[shownEntry]
+  const saved = shownEntry == null ? undefined : remembered.get(shownEntry)
   const el = saved && (saved.path == null || saved.path === window.location.pathname) ? find(saved) : null
   if (el) {
     el.focus({ preventScroll: true })
@@ -197,8 +176,7 @@ export function useFocusRestore() {
       lastFocused = { el: e.target, entry: shownEntry }
       const d = describe(e.target)
       if (!d) return
-      all()[keyRef.current] = { ...d, path: window.location.pathname }
-      persist()
+      remembered.set(keyRef.current, { ...d, path: window.location.pathname })
     }
     // a press puts focus where it lands (a focusin follows) or on nothing, which is then the user's choice
     const onPress = () => {
@@ -214,7 +192,7 @@ export function useFocusRestore() {
 
   useEffect(() => {
     if (navType !== 'POP') return
-    const saved = all()[location.key]
+    const saved = remembered.get(location.key)
     if (!saved || (saved.path != null && saved.path !== location.pathname)) return
     const start = performance.now()
     let raf = 0

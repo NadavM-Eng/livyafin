@@ -1,4 +1,5 @@
 // Test that the delete dialog belongs to one title: when the page shows another title (a new key), an open dialog is gone.
+// @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'

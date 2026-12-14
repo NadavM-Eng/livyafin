@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
+import { setAutoScaleOverride } from '../../theme/scale'
 import { capturePageSnapshot, dropPageSnapshot, isPanelPath, mountPageSnapshot, returnFromPanel } from './pageSnapshot'
 
 function shell(html: string): HTMLElement {
@@ -30,7 +31,10 @@ describe('isPanelPath', () => {
 describe('page snapshot', () => {
   it('copies the page without anything code or a label could address, and without media', () => {
     const style = document.createElement('style')
-    style.textContent = '[data-card-state="played"] { opacity: 0.5 } .x[data-open] { width: 10px }'
+    // the last rule selects on the hooks (as the toast's does): they still go
+    style.textContent =
+      '[data-card-state="played"] { opacity: 0.5 } .x[data-open] { width: 10px } ' +
+      'body:has([data-focus-trap], [data-focusable], [data-page-root], [data-shell]) .t { top: 0 }'
     document.head.append(style)
     const owner = 's1:u1'
     const el = shell(`
@@ -69,6 +73,36 @@ describe('page snapshot', () => {
     expect(host.childElementCount).toBe(0)
     // still there for the next Settings screen
     expect(mountPageSnapshot(host, owner)).toBeTypeOf('function')
+  })
+
+  it('keeps the size the page had when the scale changes under Settings (the admin panel keeps scale 1)', () => {
+    const wide = Object.getOwnPropertyDescriptor(window, 'innerWidth')!
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 2000 })
+    try {
+      setAutoScaleOverride(1)
+      const owner = 's1:u1'
+      const el = shell('<main><div style="width: 100px; height: 2rem">tile</div><svg width="300" height="150" viewBox="0 0 300 150"><text>9</text></svg></main>')
+      capturePageSnapshot(el, '/admin', owner)
+      el.remove()
+      // Settings: the automatic scale of a 2000 px window is 1.25
+      setAutoScaleOverride(null)
+      const host = document.createElement('div')
+      document.body.append(host)
+      const unmount = mountPageSnapshot(host, owner)!
+      expect(host.style.zoom).toBe('0.8')
+      // sizes in rem shrink with the zoom; pixels written by code are divided by it, so both keep their old size
+      expect(host.querySelector('main > div')!.getAttribute('style')).toBe('width: 125px; height: 2rem')
+      expect(host.querySelector('svg')!.getAttribute('width')).toBe('375')
+      expect(host.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 300 150')
+      // back at the page's own scale (Back to the admin panel): no zoom, the pixels as they were
+      setAutoScaleOverride(1)
+      expect(host.style.zoom).toBe('')
+      expect(host.querySelector('main > div')!.getAttribute('style')).toBe('width: 100px; height: 2rem')
+      unmount()
+    } finally {
+      setAutoScaleOverride(null)
+      Object.defineProperty(window, 'innerWidth', wide)
+    }
   })
 
   it('is never shown to another session', () => {

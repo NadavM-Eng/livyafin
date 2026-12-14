@@ -31,6 +31,34 @@ export function authHeader(deviceId: string, token?: string): string {
   return `MediaBrowser Client="${CLIENT}", Device="e2e api", DeviceId="${deviceId}", Version="1"${token ? `, Token="${token}"` : ''}`
 }
 
+/** A session `signInAs` opened: its user, token and Authorization header, and its sign-out. */
+export interface Session {
+  userId: string
+  token: string
+  authorization: string
+  signOut(): Promise<void>
+}
+
+/**
+ * `POST /Users/AuthenticateByName` as `name` from `deviceId`: the HTTP status and, after a success, the session.
+ * The password goes to the server only; nothing here logs it.
+ */
+export async function signInAs(baseUrl: string, deviceId: string, name: string, password: string): Promise<{ status: number; session?: Session }> {
+  const res = await fetch(`${baseUrl}/Users/AuthenticateByName`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: authHeader(deviceId) },
+    body: JSON.stringify({ Username: name, Pw: password }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!res.ok) return { status: res.status }
+  const body = (await res.json()) as { AccessToken: string; User: { Id: string } }
+  const authorization = authHeader(deviceId, body.AccessToken)
+  const signOut = async () => {
+    await fetch(`${baseUrl}/Sessions/Logout`, { method: 'POST', headers: { Authorization: authorization }, signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
+  }
+  return { status: res.status, session: { userId: body.User.Id, token: body.AccessToken, authorization, signOut } }
+}
+
 export class JellyfinApi {
   readonly baseUrl: string
   readonly userId: string
@@ -52,15 +80,10 @@ export class JellyfinApi {
    */
   static async signIn(deviceId: string, which: 'user' | 'user2' = 'user'): Promise<JellyfinApi> {
     const env = testServerEnv()
-    const res = await fetch(`${env.url}/Users/AuthenticateByName`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: authHeader(deviceId) },
-      body: JSON.stringify(which === 'user' ? { Username: env.user, Pw: env.password } : { Username: env.user2, Pw: env.password2 }),
-      signal: AbortSignal.timeout(15_000),
-    })
-    if (!res.ok) throw new Error(`e2e api: sign-in as the ${which === 'user' ? 'test user' : 'second test user'} failed (HTTP ${res.status})`)
-    const body = (await res.json()) as { AccessToken: string; User: { Id: string } }
-    return new JellyfinApi(env.url, body.User.Id, body.AccessToken, deviceId)
+    const [name, password] = which === 'user' ? [env.user, env.password] : [env.user2, env.password2]
+    const { status, session } = await signInAs(env.url, deviceId, name, password)
+    if (!session) throw new Error(`e2e api: sign-in as the ${which === 'user' ? 'test user' : 'second test user'} failed (HTTP ${status})`)
+    return new JellyfinApi(env.url, session.userId, session.token, deviceId)
   }
 
   private url(path: string, query: Query = {}): string {

@@ -5,24 +5,26 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { nav } from '../../../app/nav'
 import { useSetTriggers, useTask } from '../api/maintenance'
-import { useStartTask, useStopTask } from '../api/serverActions'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { useNow } from '../overview/useNow'
+import { useStartTask } from '../api/serverActions'
+import { StopTaskConfirm } from './StopTaskConfirm'
 import { isForbiddenError } from '../shell/gate'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { WebButton } from '../../../ui/web/WebButton'
+import { Confirm } from '../../../ui/web/Confirm'
 import { AdminForbidden } from '../ui/AdminForbidden'
 import { Badge } from '../ui/Badge'
-import { FormRow, RowValue } from '../ui/FormRow'
-import { LineIcon } from '../ui/LineIcon'
+import { FormRow, RowValue } from '../../../ui/web/FormRow'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelColumns, PanelNote } from '../ui/Panel'
 import { ProgressBar2 } from '../ui/ProgressBar2'
-import devices from '../devices/Devices.module.css'
+import tableCss from '../ui/tableTools.module.css'
 import styles from './Maintenance.module.css'
-import { categoryLabel, fullWhenText, nextRun, taskRow, toDraft, tookText, type TriggerDraft } from './maintenanceModel'
+import { categoryLabel, fullWhenText, nextRun, progressText, taskRow, toDraft, tookText, untilText, type TriggerDraft } from './maintenanceModel'
 import { TriggerDialog } from './TriggerDialog'
+import { useNow } from '../../../lib/useNow'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { formatTimeOfDay } from '../../../lib/format'
 
 /** "log_20261205.log": the server's log file of the day a run started. */
 const dayLog = (ms: number) => {
@@ -36,15 +38,14 @@ export default function TaskPage() {
   const { taskId = '' } = useParams()
   const task = useTask(taskId)
   const start = useStartTask()
-  const stop = useStopTask()
   const setTriggers = useSetTriggers(taskId)
-  const now = useNow()
+  const now = useNow(30_000)
   const [editing, setEditing] = useState<{ index: number | null } | null>(null)
   const [removing, setRemoving] = useState<number | null>(null)
   const [stopping, setStopping] = useState(false)
 
   const triggerText = (d: TriggerDraft) => {
-    const at = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }).format(new Date(2024, 0, 1, Math.floor(d.at), Math.round((d.at % 1) * 60)))
+    const at = formatTimeOfDay(new Date(2024, 0, 1, Math.floor(d.at), Math.round((d.at % 1) * 60)), lang)
     const title =
       d.kind === 'DailyTrigger'
         ? t('web_admin_maint_trigger_daily', { p1: at })
@@ -92,14 +93,14 @@ export default function TaskPage() {
         parent={{ label: t('web_admin_maint_tab_tasks'), to: nav.admin.tasks() }}
         end={
           row.result === 'running' ? (
-            <AdminButton kind="text" onClick={() => setStopping(true)} disabled={row.cancelling} data-admin-action="stop-task">
+            <WebButton kind="text" onClick={() => setStopping(true)} disabled={row.cancelling} data-admin-action="stop-task">
               {t('web_admin_overview_stop')}
-            </AdminButton>
+            </WebButton>
           ) : (
-            <AdminButton kind="text" onClick={() => start.mutate(taskId)} loading={start.isPending} data-admin-action="run-task">
+            <WebButton kind="text" onClick={() => start.mutate(taskId)} loading={start.isPending} data-admin-action="run-task">
               <LineIcon name="play" />
               {t('web_admin_maint_run_now')}
-            </AdminButton>
+            </WebButton>
           )
         }
       />
@@ -109,8 +110,8 @@ export default function TaskPage() {
             <Panel name="last-run" title={t('web_admin_maint_last_run')}>
               {row.result === 'running' ? (
                 <div className={styles.runningBlock}>
-                  <ProgressBar2 value={row.percent ?? 0} label={row.name} size={6} />
-                  <span className={styles.muted}>{row.percent != null ? `${Math.round(row.percent)}%` : t('web_admin_overview_task_waiting')}</span>
+                  <ProgressBar2 value={row.percent ?? 0} label={row.name} />
+                  <span className={styles.muted}>{progressText(row, t)}</span>
                 </div>
               ) : row.lastRan == null ? (
                 <PanelNote>{t('web_admin_maint_never_ran')}</PanelNote>
@@ -143,10 +144,10 @@ export default function TaskPage() {
               name="triggers"
               title={t('web_admin_maint_triggers')}
               end={
-                <AdminButton kind="text" onClick={() => setEditing({ index: null })} data-admin-action="add-trigger">
+                <WebButton kind="text" onClick={() => setEditing({ index: null })} data-admin-action="add-trigger">
                   <LineIcon name="plus" />
                   {t('web_admin_maint_add_trigger')}
-                </AdminButton>
+                </WebButton>
               }
             >
               <p className={styles.help}>{t('web_admin_maint_triggers_help')}</p>
@@ -163,11 +164,11 @@ export default function TaskPage() {
                           <span className={styles.triggerTitle}>{title}</span>
                           {sub && <span className={styles.muted}>{sub}</span>}
                         </span>
-                        <span className={devices.rowActions}>
-                          <button type="button" className={devices.rowAction} onClick={() => setEditing({ index: i })} data-focusable data-admin-trigger-action="edit">
+                        <span className={tableCss.rowActions}>
+                          <button type="button" className={tableCss.rowAction} onClick={() => setEditing({ index: i })} data-focusable data-admin-trigger-action="edit">
                             {t('web_admin_maint_edit')}
                           </button>
-                          <button type="button" className={`${devices.rowAction} ${devices.danger}`} onClick={() => setRemoving(i)} data-focusable data-admin-trigger-action="remove">
+                          <button type="button" className={`${tableCss.rowAction} ${tableCss.danger}`} onClick={() => setRemoving(i)} data-focusable data-admin-trigger-action="remove">
                             {t('web_admin_maint_remove')}
                           </button>
                         </span>
@@ -191,7 +192,7 @@ export default function TaskPage() {
                 <code className={styles.mono}>{info.Key}</code>
               </FormRow>
               <FormRow label={t('web_admin_maint_next_run')}>
-                <RowValue>{next != null ? t('web_admin_maint_next_in', { p1: fullWhen(next).replace(/ · /, ', '), p2: new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(Math.round((next - now) / 60_000) >= 60 ? Math.round((next - now) / 3_600_000) : Math.max(1, Math.round((next - now) / 60_000)), Math.round((next - now) / 60_000) >= 60 ? 'hour' : 'minute') }) : t('web_admin_maint_next_none')}</RowValue>
+                <RowValue>{next != null ? t('web_admin_maint_next_in', { p1: fullWhen(next).replace(/ · /, ', '), p2: untilText(next, now, lang) }) : t('web_admin_maint_next_none')}</RowValue>
               </FormRow>
             </div>
           </Panel>
@@ -213,12 +214,11 @@ export default function TaskPage() {
           })
         }}
       />
-      <AdminConfirm
+      <Confirm
         open={removing != null}
         tone="danger"
         title={t('web_admin_maint_remove_trigger_title')}
         body={removing != null && triggers[removing] ? t('web_admin_maint_remove_trigger_body', { p1: triggerText(toDraft(triggers[removing]!)).title }) : null}
-        cancelLabel={t('web_admin_api_cancel')}
         confirmLabel={t('web_admin_maint_remove')}
         onCancel={() => setRemoving(null)}
         onConfirm={() => {
@@ -227,18 +227,7 @@ export default function TaskPage() {
           if (i != null) save(triggers.filter((_, j) => j !== i), t('web_admin_maint_trigger_removed'))
         }}
       />
-      <AdminConfirm
-        open={stopping}
-        title={t('web_admin_overview_stop_title')}
-        body={t('web_admin_maint_stop_body', { p1: row.name, p2: row.percent != null ? Math.round(row.percent) : 0 })}
-        cancelLabel={t('web_admin_api_cancel')}
-        confirmLabel={t('web_admin_overview_stop_confirm')}
-        onCancel={() => setStopping(false)}
-        onConfirm={() => {
-          setStopping(false)
-          stop.mutate(taskId)
-        }}
-      />
+      <StopTaskConfirm task={stopping ? { id: taskId, name: row.name, percent: row.percent } : null} onClose={() => setStopping(false)} />
     </DashPage>
   )
 }

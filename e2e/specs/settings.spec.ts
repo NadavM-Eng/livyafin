@@ -141,15 +141,19 @@ test('the drawer opens Settings; its quick rows and its subjects lead to their s
 })
 
 test('every subject shows its rows, and the addresses of the upstream screens that became subjects lead there', { tag: [TAG.desktop] }, async ({ page, app }) => {
-  const rows = () => page.locator('[data-settings-list] [data-pref-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-pref-id')))
+  // "Remove picture" shows only while the account has a picture, which other tests may change
+  const rows = () =>
+    page
+      .locator('[data-settings-list] [data-pref-id]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-pref-id')).filter((id) => id !== 'WebRemovePicture'))
   const SUBJECTS: Record<string, string[]> = {
-    profile: ['ProtectProfilePreference', 'SignInAuto', 'QuickConnect', 'WebSignOut'],
+    profile: ['ProtectProfilePreference', 'SignInAuto', 'QuickConnect', 'WebChangeName', 'WebChangePassword', 'WebChangePicture', 'WebSignOut'],
     interface: ['ThemeColors', 'WebInterfaceScale', 'UserInterfaceLanguage', 'BackdropStylePref', 'ShowClock', 'ShowLogos', 'DisplayTogglesPref', 'ManageMedia', 'RememberSelectedTab', 'PlayThemeMusic'],
     home: ['CustomizeHome', 'UserPinnedNavDrawerItems', 'SeerrIntegration'],
     playback: ['SkipForward', 'SkipBack', 'SkipBackOnResume', 'OneClickPause', 'ControllerTimeout', 'WebPlayerDimVideo', 'GlobalContentScale', 'DpadSeekModePref', 'CinemaMode', 'SkipSegments', 'ShowNextUpTiming', 'AutoPlayNextUp', 'AutoPlayNextDelay', 'PassOutProtection'],
     subtitles: ['PreferredSubtitleLang', 'SubtitleModePref', 'SubtitleStyle', 'AssSubtitleMode', 'DirectPlayPgs'],
     audio: ['PreferredAudioLang', 'DownMixStereo', 'Ac3Supported'],
-    video: ['MaxBitrate', 'MaxResolutionPref', 'DecodeAv1', 'HdrFormatSettings', 'WebDecodeAudioInBrowser'],
+    video: ['MaxBitrate', 'MaxResolutionPref', 'HdrFormatSettings', 'WebDecodeAudioInBrowser'],
     screensaver: ['ScreensaverSettings', 'SlideshowDuration', 'SlideshowPlayVideos'],
     about: ['InstalledVersion', 'OssLicenseInfo', 'PlaybackDebugInfo', 'DebugLogging', 'SendAppLogs', 'ClearImageCache', 'ExperimentalEnable', 'WebResetPreferences'],
   }
@@ -171,6 +175,14 @@ test('every subject shows its rows, and the addresses of the upstream screens th
   await expect(page).toHaveURL(/\/settings\/skip_segments$/)
   await page.goBack()
   await expect(page).toHaveURL(/\/settings\/topic\/playback$/)
+
+  // Profile › Quick Connect opens the Quick Connect page, the one place codes are typed (owner, d02), and Back returns
+  await app.goto('/settings/topic/profile')
+  await page.locator('[data-pref-id="QuickConnect"] [data-focusable]').first().click()
+  await expect(page).toHaveURL(/\/quick-connect$/)
+  await expect(page.locator('[data-quick-connect-approve] input[name="quick-connect-code"]')).toBeFocused()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/settings\/topic\/profile$/)
 
   // old addresses, and one that names no subject
   for (const [old, now] of [
@@ -244,14 +256,18 @@ test('the language list is in a solid box like every other choice, over the page
       transparent: s.backgroundColor === 'transparent' || s.backgroundColor === 'rgba(0, 0, 0, 0)',
       alpha: m ? Number(m[1]) : 1,
       radius: parseFloat(s.borderTopLeftRadius),
-      padding: parseFloat(s.paddingTop),
-      // the long list leaves a gap above and below (the TV's dialog runs from the top of the screen to its bottom)
-      inside: r.top >= 16 && r.bottom <= document.documentElement.clientHeight - 16 && r.left >= 0 && r.right <= document.documentElement.clientWidth,
+      // the web kit's frame inside the box brings the padding (the TV's list: the box itself)
+      padding: parseFloat(getComputedStyle(el.querySelector('[data-web-dialog]') ?? el).paddingTop),
+      // the long list leaves a gap above and below (the TV's dialog runs from the top of the screen to its bottom). A
+      // fraction of a pixel is allowed: WebKit at a fractional device pixel ratio (Windows display scaling) snaps the
+      // 16px margin to device pixels, 15.995 CSS px.
+      inside: r.top >= 15.9 && r.bottom <= document.documentElement.clientHeight - 15.9 && r.left >= 0 && r.right <= document.documentElement.clientWidth,
     }
   })
-  // upstream draws this one list without the popup's container; on the web it has it (owner request)
+  // upstream draws this one list without the popup's container; on the web it has it (owner request): after a
+  // mouse the web kit's dialog, with its 8px corners
   expect(look).toEqual({ transparent: false, alpha: 1, radius: look.radius, padding: look.padding, inside: true })
-  expect(look.radius).toBeGreaterThan(8)
+  expect(look.radius).toBeGreaterThanOrEqual(8)
   expect(look.padding).toBeGreaterThan(8)
   // the box is as wide as the longest name needs, not the TV's fixed 440dp: no empty half beside the names
   const fit = await dialog.evaluate((el) => {
@@ -858,6 +874,9 @@ test('phone width: Settings is the whole width and keeps its Back button, which 
   await row.scrollIntoViewIfNeeded()
   await app.tap(row)
   await expect(page).toHaveURL(/\/settings\/topic\/profile$/)
+  // the subject's screen draws its own Back button: tap the one that stays (on a loaded full run, WebKit's tap landed
+  // on the button being replaced and nothing happened)
+  await app.settle()
   await expect(settingsBack(page)).toBeVisible()
   await app.tap(settingsBack(page))
   await expect(page).toHaveURL(/\/settings$/)

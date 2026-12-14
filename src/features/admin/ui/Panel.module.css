@@ -14,20 +14,16 @@
 }
 
 .column {
-  display: flex;
-  flex-direction: column;
+  composes: w-column from global;
   gap: 16px;
-  min-width: 0;
 }
 
 .panel {
-  display: flex;
-  flex-direction: column;
+  composes: w-column from global;
   gap: 14px;
-  min-width: 0;
   padding: 16px 16px 18px;
   border-radius: 4px;
-  background: var(--admin-panel);
+  background: var(--web-panel);
   scroll-margin-top: 16px;
 }
 
@@ -88,27 +84,25 @@
 }
 
 .titles {
-  display: flex;
+  composes: w-column from global;
   flex: 1 0 auto;
-  flex-direction: column;
   gap: 2px;
-  min-width: 0;
   max-inline-size: 100%;
 }
 
 .panelTitle {
-  composes: heading from './AdminType.module.css';
+  composes: w-heading from global;
   margin: 0;
 }
 
 .sub {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   color: var(--c-on-surface-variant);
 }
 
 .note {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   color: var(--c-on-surface-variant);
 }
@@ -137,38 +131,6 @@
   stroke-linejoin: round;
 }
 
-/* refreshing: the old rows stay, dimmed, and a thin line moves under the head */
-.refreshLine {
-  position: relative;
-  display: block;
-  block-size: 2px;
-  margin-block: -8px -6px;
-  overflow: hidden;
-  background: var(--c-surface-variant);
-}
-
-.refreshLine::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inline-size: 30%;
-  background: var(--c-primary);
-  animation: sweep 1.2s ease-in-out infinite;
-}
-
-@keyframes sweep {
-  from {
-    inset-inline-start: -30%;
-  }
-  to {
-    inset-inline-start: 100%;
-  }
-}
-
-.panel[aria-busy='true'] > :not(.panelHead, .refreshLine) {
-  opacity: 0.6;
-}
-
 /* first load: grey rows where the content will be */
 .skeleton {
   display: flex;
@@ -188,14 +150,14 @@
   inline-size: 28px;
   block-size: 28px;
   border-radius: 50%;
-  background: var(--admin-pop);
+  background: var(--web-pop);
 }
 
 .skeletonBar {
   display: block;
   block-size: 12px;
   border-radius: 6px;
-  background: linear-gradient(90deg, var(--admin-pop), var(--admin-pop-line), var(--admin-pop));
+  background: linear-gradient(90deg, var(--web-pop), var(--web-pop-line), var(--web-pop));
 }
 
 /* the container is the page (DashPage or the Overview's page) */

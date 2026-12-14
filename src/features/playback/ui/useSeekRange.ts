@@ -11,8 +11,9 @@ export interface SeekRange {
 }
 
 /**
- * Position and range for the seek bar, refreshed every 250 ms like upstream (PlaybackControls.kt:256-263).
- * Live TV channels use the element's seekable window (spec 05 §B4 Live TV).
+ * Position and range for the seek bar, refreshed about every 250 ms like upstream (PlaybackControls.kt:256-263): a
+ * film by the store's `timeupdate` writes (4 Hz), a Live TV channel by a 250 ms tick, because its seekable window
+ * (spec 05 §B4 Live TV) moves without an event.
  */
 export function useSeekRange(): SeekRange {
   const isLive = usePlaybackStore((s) => s.isLiveTv)
@@ -21,9 +22,10 @@ export function useSeekRange(): SeekRange {
   const bufferedMs = usePlaybackStore((s) => s.bufferedMs)
   const [tick, setTick] = useState(0)
   useEffect(() => {
+    if (!isLive) return
     const id = setInterval(() => setTick((n) => n + 1), 250)
     return () => clearInterval(id)
-  }, [])
+  }, [isLive])
   void tick
   const v = getPlaybackEngine().video
   // a TV channel is live even when hls.js reports the growing playlist's finite duration

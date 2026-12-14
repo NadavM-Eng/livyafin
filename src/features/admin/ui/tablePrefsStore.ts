@@ -1,10 +1,7 @@
 // Each admin table's column choices (order, hidden, widths, sort), saved in this browser per server, user and table (localStorage), with the parsing of what was saved.
 import { useCallback } from 'react'
-import { create } from 'zustand'
-import { useSession } from '../../../api/session'
 import type { TablePrefs } from './dataTableModel'
-
-const STORAGE_KEY = 'wholphin.admin.tables.v1'
+import { createPerUserStore, parseSavedMap } from './perUserStore'
 
 const strings = (v: unknown): string[] | undefined => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : undefined)
 
@@ -29,58 +26,34 @@ export function parsePrefs(v: unknown): TablePrefs {
   return out
 }
 
-type Saved = Record<string, Record<string, TablePrefs>>
-
-export function parseSavedTables(raw: string | null): Saved {
-  if (!raw) return {}
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
-    const out: Saved = Object.create(null)
-    for (const [user, tables] of Object.entries(parsed)) {
-      if (user === '__proto__' || typeof tables !== 'object' || tables === null) continue
-      const t: Record<string, TablePrefs> = Object.create(null)
-      for (const [id, p] of Object.entries(tables)) if (id !== '__proto__') t[id] = parsePrefs(p)
-      out[user] = t
-    }
-    return out
-  } catch {
-    return {}
-  }
+/** One person's tables: each table's choices, malformed ones emptied. */
+const clean = (tables: unknown): Record<string, TablePrefs> | null => {
+  if (typeof tables !== 'object' || tables === null) return null
+  const out: Record<string, TablePrefs> = Object.create(null)
+  for (const [id, p] of Object.entries(tables)) if (id !== '__proto__') out[id] = parsePrefs(p)
+  return out
 }
 
-function load(): Saved {
-  try {
-    return parseSavedTables(localStorage.getItem(STORAGE_KEY))
-  } catch {
-    return {}
-  }
-}
+export const parseSavedTables = (raw: string | null): Record<string, Record<string, TablePrefs>> => parseSavedMap(raw, clean)
 
-const useStore = create<{ saved: Saved }>()(() => ({ saved: load() }))
-
-function save(user: string, table: string, prefs: TablePrefs | null) {
-  const saved = { ...useStore.getState().saved }
-  const mine = { ...saved[user] }
-  if (prefs) mine[table] = prefs
-  else delete mine[table]
-  saved[user] = mine
-  useStore.setState({ saved })
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
-  } catch {
-    // private mode or full storage: the choice lasts until the page is closed
-  }
-}
+const useSaved = createPerUserStore('wholphin.admin.tables.v1', clean)
 
 const EMPTY: TablePrefs = {}
 
 /** The signed-in user's choices for one table, a setter, and a reset to the table's defaults. */
 export function useTablePrefs(tableId: string): [TablePrefs, (next: TablePrefs) => void, () => void] {
-  const session = useSession()
-  const user = session ? `${session.server.id}:${session.user.id}` : ''
-  const prefs = useStore((s) => (user ? s.saved[user]?.[tableId] : undefined)) ?? EMPTY
-  const set = useCallback((next: TablePrefs) => user && save(user, tableId, next), [user, tableId])
-  const reset = useCallback(() => user && save(user, tableId, null), [user, tableId])
-  return [prefs, set, reset]
+  const [saved, update] = useSaved()
+  const put = useCallback(
+    (prefs: TablePrefs | null) =>
+      update((current) => {
+        const mine = { ...current }
+        if (prefs) mine[tableId] = prefs
+        else delete mine[tableId]
+        return mine
+      }),
+    [update, tableId],
+  )
+  const set = useCallback((next: TablePrefs) => put(next), [put])
+  const reset = useCallback(() => put(null), [put])
+  return [saved?.[tableId] ?? EMPTY, set, reset]
 }

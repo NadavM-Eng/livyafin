@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { LineIcon, type LineIconName } from './LineIcon'
+import { LineIcon, type LineIconName } from '../../../ui/web/LineIcon'
 import styles from './NoticeStack.module.css'
 import { closeNotice, useNotices, type Notice } from './notices'
 

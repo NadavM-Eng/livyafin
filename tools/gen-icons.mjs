@@ -1,23 +1,24 @@
 #!/usr/bin/env node
-// Renders the app's icons (browser tab, home screen, web app manifest) from the app's logo artwork; no new artwork.
+// Renders the app's icons (browser tab, home screen, web app manifest) from the Livyafin icon, tools/livyafin-icon.svg.
 //
 //   node tools/gen-icons.mjs           -> public/favicon.ico, public/icons/*.png
 //
-// The source is Wholphin's launcher foreground (src/ui/assets/app_logo_foreground.webp, an Android adaptive-icon
-// layer: the logo sits in its middle two thirds) on Wholphin's launcher background colour #101010. Home-screen and
-// manifest icons show the layer whole, as a launcher would; the small browser-tab icons zoom in so the logo fills them
-// (at 16px the whole layer would leave a speck). Headless, muted Chromium draws them (tools/quiet-playwright.mjs).
+// The SVG is the owner's pick C1 (d21, 2026-12-13): a 512 square tile, the whale on a blue gradient, square corners and
+// the whale at full size. Each icon sets the tile's corner radius (its `rx`) and the whale's zoom (its `scale`); the small
+// browser-tab icons zoom in a little so the whale still reads at 16px. Headless, muted Chromium draws them
+// (tools/quiet-playwright.mjs).
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const LOGO = path.join(ROOT, 'src', 'ui', 'assets', 'app_logo_foreground.webp')
+const SVG = fs.readFileSync(path.join(ROOT, 'tools', 'livyafin-icon.svg'), 'utf8')
 const OUT = path.join(ROOT, 'public')
-const BACKGROUND = '#101010'
+// a redrawn SVG without these would otherwise render every size the same
+if (!SVG.includes('rx="0"') || !SVG.includes('scale(1)')) throw new Error('livyafin-icon.svg: expected rx="0" and scale(1) to set per size')
 
-/** name, size in px, corner radius as a share of the size, zoom of the logo layer */
+/** name, size in px, corner radius as a share of the size, zoom of the whale */
 const ICONS = [
   // the web app manifest: "any" with rounded corners, "maskable" full bleed (the launcher cuts the shape)
   { file: 'icons/icon-192.png', size: 192, radius: 0.22, zoom: 1 },
@@ -25,14 +26,11 @@ const ICONS = [
   { file: 'icons/icon-maskable-512.png', size: 512, radius: 0, zoom: 1 },
   // iOS home screen: full bleed, iOS rounds the corners itself
   { file: 'icons/apple-touch-icon.png', size: 180, radius: 0, zoom: 1 },
-  // the browser tab: the logo fills the square
-  { file: 'icons/favicon-16.png', size: 16, radius: 0.2, zoom: FAV_ZOOM() },
-  { file: 'icons/favicon-32.png', size: 32, radius: 0.2, zoom: FAV_ZOOM() },
-  { file: 'icons/favicon-48.png', size: 48, radius: 0.2, zoom: FAV_ZOOM() },
+  // the browser tab: the whale nearer the edges
+  { file: 'icons/favicon-16.png', size: 16, radius: 0.2, zoom: 1.18 },
+  { file: 'icons/favicon-32.png', size: 32, radius: 0.2, zoom: 1.18 },
+  { file: 'icons/favicon-48.png', size: 48, radius: 0.2, zoom: 1.18 },
 ]
-function FAV_ZOOM() {
-  return 1.55
-}
 
 /** A .ico holding PNG images (every current browser reads PNG entries). */
 function ico(pngs) {
@@ -56,16 +54,15 @@ function ico(pngs) {
   return Buffer.concat([head, ...pngs.map((p) => p.data)])
 }
 
-const logo = `data:image/webp;base64,${fs.readFileSync(LOGO).toString('base64')}`
 const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] })
 const page = await browser.newPage({ deviceScaleFactor: 1 })
 const rendered = new Map()
 for (const icon of ICONS) {
   await page.setViewportSize({ width: icon.size, height: icon.size })
+  const svg = SVG.replace('rx="0"', `rx="${icon.radius * 512}"`).replace('scale(1)', `scale(${icon.zoom})`)
   await page.setContent(
-    `<html><body style="margin:0;background:transparent">` +
-      `<div style="width:${icon.size}px;height:${icon.size}px;border-radius:${icon.radius * 100}%;overflow:hidden;` +
-      `background:${BACKGROUND} url(${logo}) center/${icon.zoom * 100}% ${icon.zoom * 100}% no-repeat"></div></body></html>`,
+    `<body style="margin:0;background:transparent"><img width="${icon.size}" height="${icon.size}" style="display:block" ` +
+      `src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}"></body>`,
   )
   await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode())))
   const data = await page.screenshot({ omitBackground: true })

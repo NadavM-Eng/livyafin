@@ -25,6 +25,7 @@
 // After a move the focused element is scrolled to the TV's pivot (src/ui/lib/bringIntoView.ts).
 // Arrow keys are never hijacked while typing in inputs or when a handler already called preventDefault().
 
+import { isTextEntry } from '../ui/lib/focus'
 import { bringIntoView } from '../ui/lib/bringIntoView'
 
 export type Direction = 'up' | 'down' | 'left' | 'right'
@@ -308,16 +309,6 @@ export function moveFocus(dir: Direction): boolean {
   return search(false) || ((dir === 'up' || dir === 'down') && search(true))
 }
 
-function isTypingTarget(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false
-  if (el.isContentEditable) return true
-  if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true
-  if (el instanceof HTMLInputElement) {
-    return !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'image', 'color', 'file'].includes(el.type)
-  }
-  return false
-}
-
 function isNativeActivator(el: HTMLElement): boolean {
   return (
     el instanceof HTMLButtonElement ||
@@ -331,7 +322,7 @@ function isNativeActivator(el: HTMLElement): boolean {
 
 function onKeyDown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
-  if (isTypingTarget(e.target)) return
+  if (isTextEntry(e.target)) return
   const dir = KEY_DIRECTIONS[e.key]
   if (dir) {
     if (e.shiftKey) return

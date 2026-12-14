@@ -1,8 +1,8 @@
 // Pure helpers of the Windows-native hosting scripts (configuration parser, size-capped log, safe state writer,
-// release picker, lockfile check), shared by supervise.mjs, native-cli.mjs and their unit tests; no side effects on import.
+// release picker, lockfile check, the download's configuration check), shared by supervise.mjs, native-cli.mjs and their unit tests; no side effects on import.
 
 import * as nodeFs from 'node:fs'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 
 /** Settings the server itself reads (server/config.ts). */
 export const SERVER_KEYS = [
@@ -63,6 +63,57 @@ export function healthHost(host) {
   if (h === '::' || h === '::1') return '[::1]'
   if (h.includes(':')) return `[${h}]`
   return h
+}
+
+/**
+ * The address the server binds for a HOST setting: blank in any form (empty, spaces, a tab, quoted) is 127.0.0.1.
+ * The one rule for "empty": the server reads a blank HOST it is given as 0.0.0.0, every network.
+ */
+export function bindHost(host) {
+  return (host ?? '').trim() || '127.0.0.1'
+}
+
+/** Whether a bind address keeps the server on this PC. */
+export function isLoopbackHost(host) {
+  return /^(127\.\d+\.\d+\.\d+|::1|localhost)$/.test(bindHost(host))
+}
+
+/**
+ * The server's environment (supervise.mjs): this account's, without any server setting of its own, so nothing there
+ * can change them by accident, plus the configuration's, with HOST through bindHost.
+ */
+export function serverEnv(cfg, baseEnv, port, distDir) {
+  const env = { ...baseEnv }
+  // Windows environment names are case-insensitive; the copy is a plain object, so match without case.
+  for (const k of Object.keys(env)) if ([...SERVER_KEYS, 'DIST_DIR', 'NODE_ENV'].includes(k.toUpperCase())) delete env[k]
+  for (const k of SERVER_KEYS) if (cfg[k] !== undefined && cfg[k] !== '') env[k] = cfg[k]
+  env.PORT = String(port)
+  env.HOST = bindHost(env.HOST)
+  env.DIST_DIR = distDir
+  env.NODE_ENV = 'production'
+  return env
+}
+
+/**
+ * Why the Windows download's tray app (package-release.ps1) will not start the server with this configuration, in
+ * plain words, or null. A trusted proxy on an address other devices reach lets anyone forge X-Forwarded-For, which
+ * dodges the per-address limits and the "at home" test of QR sign-in (the server's TRUST_PROXY default is on, for the
+ * Docker image behind a proxy). DATA_DIR inside appDir would sit beside the dist/ folder the server sends to browsers.
+ */
+export function releaseConfigProblem(config, appDir) {
+  const trust = (config.TRUST_PROXY ?? '').trim()
+  if ((trust === '' || /^(1|true|yes|on)$/i.test(trust)) && !isLoopbackHost(config.HOST)) {
+    return 'HOST lets other devices reach the server directly, so TRUST_PROXY must be false: with it on, anyone could pretend to come from another address. Set TRUST_PROXY=false, or keep HOST=127.0.0.1 behind a reverse proxy on this PC.'
+  }
+  const data = (config.DATA_DIR ?? '').trim()
+  if (data) {
+    if (!win32.isAbsolute(data)) return 'DATA_DIR must be a full path, such as C:\\Users\\you\\Livyafin-data.'
+    const rel = win32.relative(win32.resolve(appDir), win32.resolve(data))
+    if (!rel || !(rel === '..' || rel.startsWith('..\\') || win32.isAbsolute(rel))) {
+      return 'DATA_DIR must be outside the app folder, where the files the server sends to browsers live: use the data folder beside the exe, for example.'
+    }
+  }
+  return null
 }
 
 /** Whether a bundled server.js stops on the supervisor's IPC request (server/index.ts after the Windows-native work). */

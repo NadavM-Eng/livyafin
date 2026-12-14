@@ -41,19 +41,11 @@ export type MusicQueueState = {
   status: MusicStatus
   /** `loadingState == Loading` while a queue or instant mix is being fetched (Now Playing shows a spinner) */
   loading: boolean
-  /** increments on every queue change (upstream `queueVersion`) */
-  version: number
   /** when the status last became PAUSED (the drawer entry hides 2 h later) */
   pausedAt: number | null
   positionMs: number
   durationMs: number
   bufferedMs: number
-  /** the element is waiting for data */
-  buffering: boolean
-  volume: number
-  muted: boolean
-  /** last playback error text, cleared on the next track */
-  error: string | null
 }
 
 export const MUSIC_QUEUE_EMPTY: MusicQueueState = {
@@ -64,25 +56,10 @@ export const MUSIC_QUEUE_EMPTY: MusicQueueState = {
   repeat: 'off',
   status: 'idle',
   loading: false,
-  version: 0,
   pausedAt: null,
   positionMs: 0,
   durationMs: 0,
   bufferedMs: 0,
-  buffering: false,
-  volume: 1,
-  muted: false,
-  error: null,
 }
 
 export const useMusicQueue = create<MusicQueueState>()(() => ({ ...MUSIC_QUEUE_EMPTY }))
-
-/** The entry being played, or null. */
-export function currentEntry(s: Pick<MusicQueueState, 'entries' | 'currentIndex'>): AudioItem | null {
-  return s.entries[s.currentIndex] ?? null
-}
-
-/** Hook: the entry being played. */
-export function useCurrentAudio(): AudioItem | null {
-  return useMusicQueue((s) => s.entries[s.currentIndex] ?? null)
-}

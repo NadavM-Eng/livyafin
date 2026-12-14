@@ -138,9 +138,6 @@ export function searchCardKind(type: BaseItemKind): SearchCardKind {
   }
 }
 
-export const isProgramType = (type: BaseItemKind | null | undefined) =>
-  type === 'Program' || type === 'TvProgram' || type === 'LiveTvProgram'
-
 /** Card width in dp per kind (row virtualizer estimate): Cards.height2x3 = 172, heightEpisode = 128, HEIGHT_LIVE_TV = 96. */
 export function searchCardWidthDp(kind: SearchCardKind): number {
   switch (kind) {

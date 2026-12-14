@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elapsed, restartLine, RESTART_BACK_MS, RESTART_SLOW_MS } from './restartLine'
+import { restartLine, RESTART_BACK_MS, RESTART_SLOW_MS } from './restartLine'
 
 const base = { serverState: 'running' as const, serverStateAt: 0, serverDownAt: null, backAt: null }
 
@@ -23,9 +23,5 @@ describe('restartLine', () => {
     expect(restartLine(p, true, 1000 + RESTART_BACK_MS - 1)).toEqual({ kind: 'back' })
     expect(restartLine(p, true, 1000 + RESTART_BACK_MS)).toEqual({ kind: 'needed' })
     expect(restartLine(p, false, 1000 + RESTART_BACK_MS)).toBeNull()
-  })
-  it('elapsed is m:ss', () => {
-    expect(elapsed(12)).toBe('0:12')
-    expect(elapsed(75)).toBe('1:15')
   })
 })

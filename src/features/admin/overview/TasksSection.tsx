@@ -1,50 +1,36 @@
-// The Overview's "Running tasks" panel: each running task on one line (name · category, bar, percent) with a Stop button that asks first.
+// The Overview's "Running tasks" panel, shown only while a task runs: each running task on one line (name · category, bar, percent) with a Stop button that asks first.
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { nav } from '../../../app/nav'
-import { AdminConfirm } from '../ui/AdminConfirm'
 import { useScheduledTasks } from '../api/queries'
-import { useStopTask } from '../api/serverActions'
+import { StopTaskConfirm } from '../maintenance/StopTaskConfirm'
 import { categoryLabel } from '../maintenance/maintenanceModel'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { ProgressBar2 } from '../ui/ProgressBar2'
-import { BlockEmpty, BlockError, BlockLoading } from './BlockStates'
 import dash from './Dash.module.css'
 import styles from './Overview.module.css'
-import { runningTasks, subjectLink, type RunningTask } from './overviewModel'
 import { Panel } from '../ui/Panel'
-import { TASKS_ID } from './sectionIds'
+import { runningTasks, type TaskRow } from '../maintenance/maintenanceModel'
 
-export function TasksSection() {
+export function TasksSection({ span }: { span: 6 | 12 }) {
   const { t } = useTranslation()
   const query = useScheduledTasks()
   const rows = useMemo(() => runningTasks(query.data), [query.data])
-  const stop = useStopTask()
-  const [stopping, setStopping] = useState<RunningTask | null>(null)
-  const all = subjectLink('maintenance', nav.admin.tasks())
+  const [stopping, setStopping] = useState<TaskRow | null>(null)
+  const all = nav.admin.tasks()
 
   return (
     <Panel
-      id={TASKS_ID}
       name="tasks"
-      span={6}
+      span={span}
       title={t('web_admin_overview_tasks')}
       end={
-        all ? (
-          <AdminButton kind="text" to={all} className={dash.headLink}>
-            {t('web_admin_overview_tasks_all')}
-          </AdminButton>
-        ) : undefined
+        <WebButton kind="text" to={all} className={dash.headLink}>
+          {t('web_admin_overview_tasks_all')}
+        </WebButton>
       }
     >
-      {query.isError && !query.data ? (
-        <BlockError onRetry={() => void query.refetch()} />
-      ) : query.isPending ? (
-        <BlockLoading />
-      ) : rows.length === 0 ? (
-        <BlockEmpty text={t('web_admin_overview_tasks_empty')} />
-      ) : (
-        <ul className={styles.list}>
+      <ul className={styles.list}>
           {rows.map((task) => {
             const note = task.cancelling
               ? t('web_admin_overview_task_cancelling')
@@ -63,7 +49,7 @@ export function TasksSection() {
                   className={styles.taskBar}
                 />
                 <span className={styles.pct}>{task.percent == null ? '' : `${Math.round(task.percent)}%`}</span>
-                <AdminButton
+                <WebButton
                   kind="text"
                   label={t('web_admin_overview_stop_task_label', { p1: task.name })}
                   disabled={task.cancelling}
@@ -72,25 +58,12 @@ export function TasksSection() {
                   data-admin-stop-task
                 >
                   {t('web_admin_overview_stop')}
-                </AdminButton>
+                </WebButton>
               </li>
             )
           })}
-        </ul>
-      )}
-      <AdminConfirm
-        open={stopping != null}
-        tone="danger"
-        title={t('web_admin_overview_stop_title')}
-        body={t('web_admin_overview_stop_body', { p1: stopping?.name ?? '' })}
-        cancelLabel={t('web_admin_api_cancel')}
-        confirmLabel={t('web_admin_overview_stop_confirm')}
-        onCancel={() => setStopping(null)}
-        onConfirm={() => {
-          if (stopping) stop.mutate(stopping.id)
-          setStopping(null)
-        }}
-      />
+      </ul>
+      <StopTaskConfirm task={stopping} onClose={() => setStopping(null)} />
     </Panel>
   )
 }

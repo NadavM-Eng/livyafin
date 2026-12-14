@@ -94,12 +94,3 @@ export function updateConfig<T extends object>(resource: ConfigResource<T>, chan
   })
   return run
 }
-
-/** Convenience for one field. */
-export function updateConfigPath<T extends object>(
-  resource: ConfigResource<T>,
-  path: readonly PathSegment[],
-  value: unknown,
-): Promise<T> {
-  return updateConfig(resource, [{ path, value }])
-}

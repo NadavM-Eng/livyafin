@@ -32,6 +32,8 @@ const episode: BaseItemDto = {
 describe('titles', () => {
   it('episodes use the series name as title and "S1 E3 - name" as subtitle', () => {
     expect(itemTitle(episode)).toBe('The Bakery on Elm Street')
+    // an episode the server sends without its series name keeps its own name (the player's rule; owner, d17)
+    expect(itemTitle({ ...episode, SeriesName: undefined })).toBe('The Cockatoo')
     expect(itemSubtitle(t, episode)).toBe('S1 E3 - The Cockatoo')
     expect(headerTitle(episode)).toBe('The Bakery on Elm Street')
     expect(headerSubtitle(episode)).toBe('The Cockatoo')

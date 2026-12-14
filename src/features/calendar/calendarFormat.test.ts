@@ -1,7 +1,8 @@
 // Intl formatting of the calendar in English and Hebrew: day headings, Today, times, period titles, weekday order and episode codes.
 import { describe, expect, it } from 'vitest'
 import { localeWeekStart } from './calendarDates'
-import { episodeCode, formatDayHeading, formatPeriodTitle, formatTime, ltr, relativeDayName, weekdayNames } from './calendarFormat'
+import { episodeCode, formatDayHeading, formatPeriodTitle, formatTime, relativeDayName, weekdayNames } from './calendarFormat'
+import { ltr } from '../../lib/bidi'
 
 const today = new Date(2026, 10, 23, 10, 0) // Monday 23 November 2026
 

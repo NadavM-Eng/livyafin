@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUSY_SERVER_TIMEOUT_MS, CURRENT_USER_TIMEOUT_MS, getPublicUsers, handleUnauthorized, initSession, jellyfin, retryStartup } from './session'

@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { useSession } from '../../api/session'
 import { Clock } from '../../app/shell/Clock'
 import { usePrefs } from '../../stores/preferences'
-import { onScreensaverStart } from '../settings/screensaverEvents'
+import { swallowNextClick } from '../../ui/lib/swallowNextClick'
 import styles from './AppScreensaver.module.css'
 import { screenImageEdge } from './slideshowModel'
 import { fetchScreensaverPage, SCREENSAVER_PAGE_SIZE, screensaverRequest, screensaverView, type ScreensaverItemView } from './screensaverItems'
-import { dimShown, installScreensaverService, pulse, screensaverShown, start, stop, useScreensaverStore } from './screensaverService'
+import { dimShown, installScreensaverService, pulse, screensaverShown, stop, useScreensaverStore } from '../common/screensaverService'
 
 /** ScreensaverService.enterAnimation / exitAnimation. */
 const ENTER_MS = 1000
@@ -46,14 +46,19 @@ export function AppScreensaver() {
 }
 
 function ScreensaverHost() {
-  const state = useScreensaverStore()
+  const saverOn = useScreensaverStore((s) => s.enabled || s.enabledTemp)
+  const dimOn = useScreensaverStore((s) => s.dimEnabled)
+  const show = useScreensaverStore(screensaverShown)
+  const dimNow = useScreensaverStore(dimShown)
   const dimPercent = usePrefs('screensaverDimPercent')
 
   useEffect(() => installScreensaverService(), [])
-  useEffect(() => onScreensaverStart(() => start()), [])
 
-  // input: MainActivity.dispatchKeyEvent (any key wakes; the waking key is consumed), plus pointer / touch / wheel
+  // input: MainActivity.dispatchKeyEvent (any key wakes; the waking key is consumed), plus pointer / touch / wheel.
+  // Only while the screensaver or the dimming is on: with both off (the default) every event would do nothing.
+  const listening = saverOn || dimOn
   useEffect(() => {
+    if (!listening) return
     let lastPulse = 0
     const awake = () => {
       const s = useScreensaverStore.getState()
@@ -70,22 +75,16 @@ function ScreensaverHost() {
         return
       }
       const now = performance.now()
-      // pointer moves arrive at 60+ Hz; re-arming the timers twice a second is plenty
-      if (e.type === 'pointermove' && now - lastPulse < 500) return
+      // pointer moves, wheel and held keys arrive at 30-120 Hz; re-arming the timers twice a second is plenty
+      if (now - lastPulse < 500) return
       lastPulse = now
       pulse()
     }
-    // the click that follows a waking pointerdown must not reach the page
-    let swallowClick = false
     const onKey = (e: KeyboardEvent) => wake(e, true)
-    const onClick = (e: MouseEvent) => {
-      if (!swallowClick) return
-      swallowClick = false
-      e.preventDefault()
-      e.stopPropagation()
-    }
     const onDownCapture = (e: PointerEvent) => {
-      swallowClick = awake()
+      // the click that follows a waking press must not reach the page; this outlives these listeners (waking "Start
+      // screensaver" turns them off before the click comes)
+      if (awake()) swallowNextClick()
       wake(e, true)
     }
     const onMove = (e: Event) => wake(e, false)
@@ -100,7 +99,6 @@ function ScreensaverHost() {
     }
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('pointerdown', onDownCapture, true)
-    window.addEventListener('click', onClick, true)
     window.addEventListener('pointermove', onMove, { capture: true, passive: true })
     window.addEventListener('wheel', onMove, { capture: true, passive: true })
     window.addEventListener('touchstart', onMove, { capture: true, passive: true })
@@ -109,18 +107,17 @@ function ScreensaverHost() {
     return () => {
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('pointerdown', onDownCapture, true)
-      window.removeEventListener('click', onClick, true)
       window.removeEventListener('pointermove', onMove, true)
       window.removeEventListener('wheel', onMove, true)
       window.removeEventListener('touchstart', onMove, true)
       document.removeEventListener('visibilitychange', onVisibility)
       document.removeEventListener('playing', onPlaying, true)
     }
-  }, [])
+  }, [listening])
 
-  const show = screensaverShown(state)
-  const saver = usePresence((state.enabled || state.enabledTemp) && show)
-  const dim = usePresence(dimShown(state) || (state.dimEnabled && show))
+  // `show` already implies enabled || enabledTemp
+  const saver = usePresence(show)
+  const dim = usePresence(dimNow || (dimOn && show))
 
   if (!saver.mounted && !dim.mounted) return null
   return createPortal(
@@ -166,13 +163,11 @@ function ScreensaverContent() {
     const edge = screenImageEdge({ width: window.innerWidth, height: window.innerHeight }, window.devicePixelRatio || 1)
     const req = screensaverRequest({ userId: session.user.id, itemTypes, maxAge })
     const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-    const preload = (url: string) =>
-      new Promise<void>((resolve, reject) => {
-        const img = new Image()
-        img.onload = () => resolve()
-        img.onerror = () => reject(new Error('image'))
-        img.src = url
-      })
+    const preload = (url: string) => {
+      const img = new Image()
+      img.src = url
+      return img.decode()
+    }
     void (async () => {
       let total: number
       const pages = new Map<number, Awaited<ReturnType<typeof fetchScreensaverPage>>['items']>()

@@ -44,9 +44,3 @@ export function movedIndex(index: number, step: -1 | 1, count: number): number |
   const next = index + step
   return next < 0 || next >= count ? null : next
 }
-
-export function sizeLabel(bytes: number | null | undefined): string {
-  if (!bytes || bytes <= 0) return ''
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}

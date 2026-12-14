@@ -4,7 +4,9 @@
 // The shell and Settings are different route layouts, so the shell page unmounts when Settings opens. What stays
 // is a lifeless copy of its DOM: no React, no listeners, no focusable or addressable element. Keeping the real
 // page mounted instead would leave its key handlers, focus logic and queries running under Settings.
+import { prefersReducedMotion } from '../../lib/media'
 import { useSessionStore, userKey, type CurrentSession } from '../../stores/session'
+import { getScale, subscribeScale } from '../../theme/scale'
 import { forgetBackdrop, keepBackdrop, resumeBackdrop } from './backdropService'
 import styles from './PageUnderlay.module.css'
 
@@ -20,6 +22,11 @@ type Snapshot = {
   width: number
   /** scrolled elements inside the copy: offsets are lost whenever a node leaves the document */
   scrolls: { el: Element; top: number; left: number }[]
+  /** the interface scale and the rail's counter-scale (--shell-k) the page was drawn at, and the copy's sizes
+   *  written in pixels by code (inline styles, outer SVG sizes), which the copy's zoom must not shrink */
+  scale: number
+  shellK: string
+  pixels: { el: Element; style: string | null; width: string | null; height: string | null }[]
 }
 
 let snapshot: Snapshot | null = null
@@ -61,6 +68,10 @@ function styledDataAttrs(): Set<string> {
   return names
 }
 
+// Hooks the copy never keeps, even when a stylesheet selects on them too (the toast's `body:has([data-focus-trap]…)`):
+// a copied trap could become spatialNav's last trap in the document, a copied page root or shell would answer lookups.
+const HOOKS = new Set(['data-focusable', 'data-focus-trap', 'data-shell', 'data-page-root'])
+
 /** Copies the shell page as it looks now. Call while it is still in the document (a layout-effect cleanup). */
 export function capturePageSnapshot(shell: HTMLElement, path: string, owner: string | null) {
   const node = shell.cloneNode(true) as HTMLElement
@@ -70,6 +81,7 @@ export function capturePageSnapshot(shell: HTMLElement, path: string, owner: str
   const scrolls: Snapshot['scrolls'] = []
   const remove: Element[] = []
   const drawer = shell.querySelector('[data-shell-drawer]')
+  const pixels: Snapshot['pixels'] = []
   copy.forEach((el, i) => {
     const from = source[i]
     // never a second player: a copied media element could start playing
@@ -83,13 +95,16 @@ export function capturePageSnapshot(shell: HTMLElement, path: string, owner: str
       // ids outside SVG (paint references need theirs) could answer a label or getElementById of the live page
       if ((name === 'id' && !(el instanceof SVGElement)) || name === 'for' || name === 'autofocus' || name === 'tabindex') el.removeAttribute(name)
       else if (name === 'data-open' && inDrawer) el.removeAttribute(name)
-      else if (name.startsWith('data-') && !keep.has(name)) el.removeAttribute(name)
+      else if (name.startsWith('data-') && (HOOKS.has(name) || !keep.has(name))) el.removeAttribute(name)
     }
     if (el instanceof HTMLImageElement) {
       el.setAttribute('loading', 'eager')
       el.setAttribute('decoding', 'sync')
     } else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
       el.value = (from as HTMLInputElement).value
+    } else if (el instanceof SVGElement && (el.localName === 'text' || el.localName === 'tspan')) {
+      // text inside a chart keeps its size in the chart's own units, whatever the root size is later
+      el.style.fontSize = getComputedStyle(from).fontSize
     } else if (el instanceof HTMLCanvasElement) {
       try {
         el.getContext('2d')?.drawImage(from as HTMLCanvasElement, 0, 0)
@@ -97,10 +112,18 @@ export function capturePageSnapshot(shell: HTMLElement, path: string, owner: str
         // an empty canvas in the copy
       }
     }
+    const outerSvg = el instanceof SVGSVGElement && !el.parentElement?.closest('svg')
+    if (outerSvg || !(el instanceof SVGElement)) {
+      const style = el.getAttribute('style')
+      const width = outerSvg ? el.getAttribute('width') : null
+      const height = outerSvg ? el.getAttribute('height') : null
+      if (style?.includes('px') || width || height) pixels.push({ el, style, width, height })
+    }
   })
   for (const el of remove) el.remove()
   keepBackdrop()
-  set({ node, path, owner, scrollY: window.scrollY, width: shell.getBoundingClientRect().width, scrolls })
+  const shellK = document.documentElement.style.getPropertyValue('--shell-k')
+  set({ node, path, owner, scrollY: window.scrollY, width: shell.getBoundingClientRect().width, scrolls, scale: getScale(), shellK, pixels })
 }
 
 export function dropPageSnapshot() {
@@ -109,28 +132,58 @@ export function dropPageSnapshot() {
   set(null)
 }
 
-function place(host: HTMLElement, s: Snapshot) {
+/** A length in pixels divided by the copy's zoom, so that it keeps its size on screen. */
+const unzoom = (value: string, k: number) => value.replace(/(-?\d*\.?\d+)px/g, (_, n: string) => `${Number(n) / k}px`)
+const unzoomNumber = (value: string | null, k: number) => (value && /^\d*\.?\d+$/.test(value) ? String(Number(value) / k) : value)
+
+/**
+ * Draws the copy at the size it had. The root font size carries the interface scale, and it changes when the
+ * page that set it leaves (the admin panel keeps scale 1 on every width; Settings has the automatic one): the
+ * copy is zoomed back by the ratio, its rail gets the counter-scale it had, and the pixel sizes code wrote into
+ * it (charts, column widths) are divided by the zoom.
+ */
+function fit(host: HTMLElement, s: Snapshot, width: number) {
+  const k = s.scale / getScale()
+  host.style.zoom = k === 1 ? '' : String(k)
+  if (s.shellK) host.style.setProperty('--shell-k', s.shellK)
+  host.style.width = `${width / k}px`
+  for (const p of s.pixels) {
+    if (p.style != null) p.el.setAttribute('style', k === 1 ? p.style : unzoom(p.style, k))
+    if (p.width != null) p.el.setAttribute('width', unzoomNumber(p.width, k) ?? '')
+    if (p.height != null) p.el.setAttribute('height', unzoomNumber(p.height, k) ?? '')
+  }
+}
+
+/** Puts the copy into `host` at its old size and scroll offsets; returns the cleanup of what keeps it so. */
+function place(host: HTMLElement, s: Snapshot): () => void {
   // the width the page was laid out at: the window may have had a scrollbar then and none now (or the reverse)
-  host.style.width = `${s.width}px`
+  let width = s.width
   host.append(s.node)
+  fit(host, s, width)
   for (const { el, top, left } of s.scrolls) {
     el.scrollTop = top
     el.scrollLeft = left
   }
   host.scrollTop = s.scrollY
+  const stop = subscribeScale(() => fit(host, s, width))
+  const onResize = () => {
+    width = document.documentElement.clientWidth
+    fit(host, s, width)
+  }
+  window.addEventListener('resize', onResize)
+  return () => {
+    stop()
+    window.removeEventListener('resize', onResize)
+  }
 }
 
 /** Puts the copy into `host` (the underlay behind the panel). Returns the cleanup, or undefined without a copy. */
 export function mountPageSnapshot(host: HTMLElement, owner: string | null): (() => void) | undefined {
   const s = snapshot
   if (!s || s.owner !== owner) return undefined
-  place(host, s)
-  const onResize = () => {
-    host.style.width = ''
-  }
-  window.addEventListener('resize', onResize)
+  const release = place(host, s)
   return () => {
-    window.removeEventListener('resize', onResize)
+    release()
     s.node.remove()
   }
 }
@@ -154,7 +207,7 @@ export function returnFromPanel(path: string, owner: string | null): boolean {
   }
   // the page shows its backdrop again at once, with or without the cover
   resumeBackdrop()
-  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (prefersReducedMotion()) {
     s.node.remove()
     return false
   }
@@ -163,8 +216,11 @@ export function returnFromPanel(path: string, owner: string | null): boolean {
   host.setAttribute('inert', '')
   host.setAttribute('aria-hidden', 'true')
   document.body.append(host)
-  place(host, s)
-  const done = () => host.remove()
+  const release = place(host, s)
+  const done = () => {
+    release()
+    host.remove()
+  }
   if (typeof host.animate !== 'function') {
     window.setTimeout(done, HOLD_MS)
     return true

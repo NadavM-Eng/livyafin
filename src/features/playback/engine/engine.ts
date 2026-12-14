@@ -8,7 +8,6 @@ import { getMediaInfoApi } from '@jellyfin/sdk/lib/utils/api/media-info-api'
 import { getMediaSegmentApi } from '@jellyfin/sdk/lib/utils/api/media-segment-api'
 import { getSessionApi } from '@jellyfin/sdk/lib/utils/api/session-api'
 import i18next from 'i18next'
-import { create } from 'zustand'
 import { itemImageUrl } from '../../../api/images'
 import { getSession } from '../../../api/session'
 import { toast } from '../../../app/toast'
@@ -16,21 +15,21 @@ import { getPrefs } from '../../../stores/preferences'
 import {
   getItemPlayback,
   getSeriesTrackChoices,
-  getSubtitleDelay,
-  saveSubtitleDelay,
   saveTrackSelection,
 } from '../../../stores/playbackChoices'
 import { createBackend, type PlayerBackend } from './backends'
 import { browserDecodePlan } from './browserDecode'
-import { detectCapabilities, type Capabilities } from './capabilities'
-import { buildDeviceProfile, profileOptionsFromPrefs } from './deviceProfile'
-import { describePath, initialLadder, isVideoCopy, restartFlags, stepDown, transcodeReasons, type FallbackLadder } from './fallback'
+import { detectCapabilities, type Capabilities } from '../../../api/playback/capabilities'
+import { buildDeviceProfile, profileOptionsFromPrefs } from '../../../api/playback/deviceProfile'
+import { initialLadder, isVideoCopy, onStreamFailure, restartFlags, transcodeReasons, type FallbackLadder, type FallbackStep } from './fallback'
 import { endOfItemAction, nextUpCountdownStart, previousAction, shouldAutoPlayNextUp } from './nextUp'
 import { buildPlaybackInfoDto, resolvePlaybackInfo } from './playbackInfo'
-import { bindMediaSession, hasPrimaryArtwork, keepScreenOn, setMediaMetadata, updateMediaPosition } from './platform'
+import { bindMediaSession, hasPrimaryArtwork, setMediaMetadata, updateMediaPosition } from '../../../api/playback/platform'
+import { holdScreenOn } from '../../../lib/screenWakeLock'
 import { createQueue, isSameMedia, PLAYABLE_KINDS, queueForPlayedItem, queuePosition, SUPPORTED_ITEM_KINDS, type QueueEntry } from './queue'
-import { ProgressReporter } from './reporting'
+import { ProgressReporter } from '../../../api/playback/reporting'
 import { evaluateSegments, SEGMENT_POLL_MS, segmentEndMs } from './segments'
+import { endPositionMs, leaveReport, playerPositionMs, type Clock, type LeaveCause } from './leave'
 import {
   chooseAudioStream,
   chooseSource,
@@ -40,113 +39,44 @@ import {
   type ChoicePrefs,
   type ItemPlayback,
   type ServerUserConfig,
-} from './streamChoice'
+} from '../../../api/playback/streamChoice'
 import { loadSubtitle } from './subtitles/loader'
 import { createTrackSelections } from './trackSelection'
 import { pickTrickplayInfo, trickplayImageAt, trickplaySheetCount, type TrickplayImage } from './trickplay'
 import { trickplayTileUrl } from '../../../api/playback/urls'
-import { onItemPatched } from '../../common/itemCache'
-import { episodeLine, itemTitle } from '../ui/text'
+import { itemTitle } from '../../common/itemText'
+import { episodeLine } from '../ui/text'
 import type { Chapter, ExitReason, PlaybackDestination, PlaybackEngineState, PlaybackError } from './types'
 import { FrameWatchdog, type WatchdogReason } from './watchdog'
-import { canCheckFile, checkFile } from './fileCheck'
+import { canCheckFile, checkFile, type FileState } from './fileCheck'
 import { requestError, SERVER_ANSWER_TIMEOUT_MS } from './requestErrors'
+import { firstVideoIndex, withVideoStream } from './videoTracks'
+import { qualityRequest } from './quality'
+import { DEFAULT_BITRATE, initialPlaybackState, usePlaybackStore } from './store'
+import { ticksToMs } from '../../../lib/format'
+import { normalizeId } from '../../../lib/ids'
 
-/** `AppPreference.DEFAULT_BITRATE`: 100 "Mbit" where 1 M = 1,048,576. */
-export const DEFAULT_BITRATE = 100 * 1024 * 1024
 /** A stream that has not produced `canplay` by then counts as failed to start. */
 const START_TIMEOUT_DIRECT_MS = 20_000
 const START_TIMEOUT_HLS_MS = 45_000
-const SUBTITLE_DELAY_SAVE_MS = 1500
-
-const initialState: PlaybackEngineState = {
-  status: 'idle',
-  error: null,
-  exit: null,
-  autoplayBlocked: false,
-  frameHeld: false,
-  destination: null,
-  queue: [],
-  index: 0,
-  hasNext: false,
-  hasPrevious: false,
-  item: null,
-  entryKind: null,
-  isLiveTv: false,
-  source: null,
-  playMethod: null,
-  backend: null,
-  streamUrl: null,
-  playSessionId: null,
-  liveStreamId: null,
-  fallbackPath: [],
-  allowDirectPlay: true,
-  allowDirectStream: true,
-  transcodeReasons: [],
-  videoCopy: false,
-  transcodeInfo: null,
-  audioStreams: [],
-  subtitleStreams: [],
-  audioIndex: null,
-  subtitleChoice: TrackIndex.UNSPECIFIED,
-  subtitleIndex: null,
-  audioReason: null,
-  subtitleReason: null,
-  subtitle: null,
-  subtitleLoading: false,
-  subtitleDelayMs: 0,
-  subtitleSample: false,
-  positionMs: 0,
-  durationMs: 0,
-  bufferedMs: 0,
-  paused: true,
-  muted: false,
-  volume: 1,
-  playbackRate: 1,
-  maxBitrate: DEFAULT_BITRATE,
-  videoWidth: 0,
-  videoHeight: 0,
-  chapters: [],
-  trickplay: null,
-  segment: null,
-  segments: [],
-  autoSkipped: null,
-  nextUp: null,
-  showControlsSignal: 0,
-  stats: { droppedFrames: 0, totalFrames: 0, bandwidthEstimate: null, pipeline: null },
-  lastReport: null,
-}
-
-export const usePlaybackStore = create<PlaybackEngineState>()(() => ({ ...initialState }))
 
 const set = (patch: Partial<PlaybackEngineState>) => usePlaybackStore.setState(patch)
 const get = () => usePlaybackStore.getState()
 const t = (key: string, opts: Record<string, unknown> = {}) => i18next.t(key, opts)
-const norm = (id: string | null | undefined) => id?.replace(/-/g, '').toLowerCase() ?? null
-
-// The store keeps its own copies of items (the playing item, the queue entries, next up) that the query caches do
-// not reach: a favourite or watched change made anywhere (the player's own favourite button, a web addition) is
-// applied to them as well, so the state shown is right at once, after a rollback, and when the queue comes back
-// to the entry and its reload fails.
-onItemPatched((itemId, fn) => {
-  const st = get()
-  const same = (item: BaseItemDto | null | undefined): item is BaseItemDto => !!item?.Id && norm(item.Id) === norm(itemId)
-  const patch: Partial<PlaybackEngineState> = {}
-  if (same(st.item)) patch.item = fn(st.item)
-  if (st.queue.some((e) => same(e.item))) patch.queue = st.queue.map((e) => (same(e.item) ? { ...e, item: fn(e.item) } : e))
-  if (st.nextUp && same(st.nextUp.item)) patch.nextUp = { ...st.nextUp, item: fn(st.nextUp.item) }
-  if (patch.item || patch.queue || patch.nextUp) set(patch)
-})
 
 interface StreamRequest {
   item: BaseItemDto
   sourceId: string | null
+  /** a video stream other than the file's first, played through a remux (videoTracks.ts); null for the first */
+  videoIndex: number | null
   audioIndex: number | null
   subtitleIndex: number | null
   positionMs: number
   enableDirectPlay: boolean
   enableDirectStream: boolean
   maxBitrate: number
+  /** the picture's height cap of a Quality choice below the film's own (quality.ts); null for none */
+  maxHeight: number | null
 }
 
 interface SessionCtx {
@@ -173,6 +103,12 @@ function sessionCtx(): SessionCtx | null {
   }
 }
 
+/** The bitrate cap set in Settings (Max bitrate), the player's default (spec 05 §3). */
+function settingsBitrate(): number {
+  const p = getPrefs().maxBitrate
+  return p > 0 ? p : DEFAULT_BITRATE
+}
+
 function choicePrefs(): ChoicePrefs {
   const p = getPrefs()
   return { preferredAudioLanguage: p.preferredAudioLang, preferredSubtitleLanguage: p.preferredSubtitleLang, subtitleMode: p.subtitleMode }
@@ -188,7 +124,7 @@ function sortedSubtitleStreams(source: MediaSourceInfo | null, userConfig: Serve
 
 function chaptersOf(item: BaseItemDto): Chapter[] {
   return (item.Chapters ?? [])
-    .map((c, index) => ({ index, startMs: Math.floor((c.StartPositionTicks ?? 0) / 10_000), name: c.Name ?? null, imageTag: c.ImageTag ?? null }))
+    .map((c, index) => ({ index, startMs: ticksToMs(c.StartPositionTicks), name: c.Name ?? null, imageTag: c.ImageTag ?? null }))
     .sort((a, b) => a.startMs - b.startMs)
 }
 
@@ -229,15 +165,15 @@ export class PlaybackEngine {
   private nextUpTimer: ReturnType<typeof setInterval> | null = null
   private lastInteraction = Date.now()
   private subtitleAbort: AbortController | null = null
-  private delaySave: ReturnType<typeof setTimeout> | null = null
-  private statsTimer: ReturnType<typeof setInterval> | null = null
+  /** what the loaded subtitle was loaded from: a restart that keeps it (another audio track, size or picture) keeps the cues and fonts */
+  private subtitleKey: string | null = null
+  /** the trickplay sheets of the entry being started: fetched once its first frame plays, not beside the first video bytes */
+  private pendingTrickplay: (() => void) | null = null
+  /** the item start() fetched in full: the first entry of its queue uses it instead of asking for it again */
+  private fetchedItem: BaseItemDto | null = null
   private unbindMediaSession: (() => void) | null = null
   private started = false
-  /**
-   * Where the stream being loaded will start. While set, positionMs() returns it instead of video.currentTime,
-   * which reads 0 until the backend applies the start seek (ExoPlayer.currentPosition returns the pending seek
-   * during preparation). Without it an early exit reports Stopped at 0 and wipes the resume point.
-   */
+  /** where the stream being loaded will start (leave.ts `Clock`) */
   private pendingStartMs: number | null = null
   /** a user seek made while the stream was still loading, applied once it settles */
   private pendingUserSeek = false
@@ -302,10 +238,9 @@ export class PlaybackEngine {
     this.started = true
     const prefs = getPrefs()
     usePlaybackStore.setState({
-      ...initialState,
+      ...initialPlaybackState,
       status: 'loading',
       destination: dest,
-      maxBitrate: prefs.maxBitrate > 0 ? prefs.maxBitrate : DEFAULT_BITRATE,
       muted: this.video.muted,
       volume: this.video.volume,
       playbackRate: 1,
@@ -322,6 +257,7 @@ export class PlaybackEngine {
       const force = dest.kind === 'item' && !!dest.forceTranscode
       const item = (await getLibraryApi(ctx.api).getItem({ itemId: dest.itemId, userId: ctx.userId }, { timeout: SERVER_ANSWER_TIMEOUT_MS })).data
       if (session !== this.session) return
+      this.fetchedItem = item
 
       let entries: QueueEntry[]
       if (item.Type && PLAYABLE_KINDS.has(item.Type)) {
@@ -377,16 +313,15 @@ export class PlaybackEngine {
     this.session++
     this.gen++
     this.releaseFrame()
-    this.teardownStream({ closeLiveStream: true })
+    this.teardownStream('stop')
     this.setPendingStart(null)
     this.clearItemTimers()
     this.subtitleAbort?.abort()
-    this.flushDelaySave()
-    if (this.statsTimer) clearInterval(this.statsTimer)
-    this.statsTimer = null
+    this.pendingTrickplay = null
+    this.fetchedItem = null
     this.unbindMediaSession?.()
     this.unbindMediaSession = null
-    keepScreenOn(false)
+    holdScreenOn('player', false)
     if (this.started) {
       this.started = false
       set({ status: exit ? 'ended' : 'idle', exit, nextUp: null, segment: null })
@@ -397,18 +332,18 @@ export class PlaybackEngine {
   // Queue
 
   /** `play(playlistItem, positionMs)` (PlaybackViewModel.kt:446-625). Returns false when the entry was skipped. */
-  private async playEntry(index: number, positionMs: number, force: boolean, session: number): Promise<boolean> {
+  private async playEntry(index: number, positionMs: number, force: boolean, session: number, leaving: LeaveCause = 'move'): Promise<boolean> {
     const entry = get().queue[index]
     if (!entry) return false
     this.gen++
     this.holdFrame()
-    this.teardownStream({ closeLiveStream: true })
+    this.teardownStream(leaving)
     this.setPendingStart(positionMs)
     this.clearItemTimers()
     this.subtitleAbort?.abort()
-    this.flushDelaySave()
     this.ladder = initialLadder(force)
     this.burnedSubtitle = null
+    this.pendingTrickplay = null
     const q = get().queue
     set({
       index,
@@ -434,11 +369,16 @@ export class PlaybackEngine {
     }
     const ctx = sessionCtx()
     if (!ctx) return false
-    // Queue entries come from list endpoints; fetch the full item (MediaSources, Chapters, Trickplay).
-    const item = entry.item.Id
-      ? ((await getLibraryApi(ctx.api).getItem({ itemId: entry.item.Id, userId: ctx.userId }, { timeout: SERVER_ANSWER_TIMEOUT_MS }).then((r) => r.data).catch(() => null)) ??
-        entry.item)
-      : entry.item
+    // Queue entries come from list endpoints; fetch the full item (MediaSources, Chapters, Trickplay), unless start()
+    // has just fetched this one
+    const fetched = this.fetchedItem && entry.item.Id && normalizeId(this.fetchedItem.Id) === normalizeId(entry.item.Id) ? this.fetchedItem : null
+    this.fetchedItem = null
+    const item =
+      fetched ??
+      (entry.item.Id
+        ? ((await getLibraryApi(ctx.api).getItem({ itemId: entry.item.Id, userId: ctx.userId }, { timeout: SERVER_ANSWER_TIMEOUT_MS }).then((r) => r.data).catch(() => null)) ??
+          entry.item)
+        : entry.item)
     if (session !== this.session) return true
     const isLive = item.Type === 'TvChannel'
     const stored = item.Id ? getItemPlayback(item.Id) : null
@@ -458,11 +398,17 @@ export class PlaybackEngine {
       ? chooseSubtitleStream(audio?.stream?.Language, subCandidates, ip, getSeriesTrackChoices(item, 'SUBTITLE'), prefs, ctx.userConfig)
       : null
     const trickplay = pickTrickplayInfo(item.Trickplay, source?.Id)
-    if (trickplay && source?.RunTimeTicks && item.Id) this.prefetchTrickplay(ctx, item.Id, source.Id ?? null, trickplay, source.RunTimeTicks / 10_000)
+    const itemId = item.Id
+    const runTicks = source?.RunTimeTicks
+    this.pendingTrickplay = trickplay && runTicks && itemId ? () => this.prefetchTrickplay(ctx, itemId, source?.Id ?? null, trickplay, ticksToMs(runTicks)) : null
 
     set({
       item,
       isLiveTv: isLive,
+      // neither choice is remembered: every title starts on its first video stream, at Auto quality
+      quality: null,
+      videoStreams: streams.filter((s) => s.Type === 'Video'),
+      videoIndex: null,
       audioStreams: audioCandidates,
       subtitleStreams: sortedSubtitleStreams(source, ctx.userConfig),
       audioIndex: audio?.stream?.Index ?? null,
@@ -472,7 +418,7 @@ export class PlaybackEngine {
       subtitleReason: sub?.reason ?? null,
       chapters: chaptersOf(item),
       trickplay,
-      durationMs: (item.RunTimeTicks ?? source?.RunTimeTicks ?? 0) / 10_000,
+      durationMs: ticksToMs(item.RunTimeTicks ?? source?.RunTimeTicks),
       positionMs: positionMs,
     })
     this.updateMediaMetadata(item)
@@ -481,13 +427,15 @@ export class PlaybackEngine {
     await this.changeStreams({
       item,
       sourceId: source?.Id ?? null,
+      videoIndex: null,
       audioIndex: audio?.stream?.Index ?? null,
       subtitleIndex: sub?.stream?.Index ?? null,
       // a seek made while the item was loading wins over the resume point
       positionMs: this.positionMs(),
       enableDirectPlay: this.ladder.allowDirectPlay,
       enableDirectStream: this.ladder.allowDirectStream,
-      maxBitrate: get().maxBitrate,
+      maxBitrate: settingsBitrate(),
+      maxHeight: null,
     })
     if (session !== this.session) return true
     if (item.Id) void this.listenForSegments(ctx, item.Id, session)
@@ -528,9 +476,14 @@ export class PlaybackEngine {
   /** `playItemInPlaylist`. */
   playQueueIndex(index: number) {
     this.cancelNextUp()
+    this.playIndex(index)
+  }
+
+  /** Plays entry `index`, or the first playable one after it, without waiting. */
+  private playIndex(index: number, positionMs = 0, force = false, leaving: LeaveCause = 'move') {
     const session = this.session
     void (async () => {
-      const ok = await this.playEntry(index, 0, false, session)
+      const ok = await this.playEntry(index, positionMs, force, session, leaving)
       if (!ok && session === this.session) await this.advance(1, session)
     })()
   }
@@ -538,10 +491,12 @@ export class PlaybackEngine {
   // -------------------------------------------------------------------------------------------
   // Streams
 
-  private profile(ctx: SessionCtx): DeviceProfile {
+  /** `maxHeight`: a Quality choice's cap, applied as Settings' Max resolution is (the lower of the two wins). */
+  private profile(ctx: SessionCtx, maxHeight: number | null = null): DeviceProfile {
     const caps = this.caps
     if (!caps) throw new Error('capabilities not detected')
     const opts = profileOptionsFromPrefs(getPrefs(), ctx.serverVersion)
+    if (maxHeight) opts.maxResolution = opts.maxResolution > 0 ? Math.min(opts.maxResolution, maxHeight) : maxHeight
     const key = JSON.stringify({ ...opts, forceEnabledHdr: [...opts.forceEnabledHdr], forceDisabledHdr: [...opts.forceDisabledHdr] })
     if (this.profileCache?.key !== key) this.profileCache = { key, profile: buildDeviceProfile(caps, opts) }
     return this.profileCache.profile
@@ -560,21 +515,23 @@ export class PlaybackEngine {
   }
 
   /** `changeStreams` full path: PlaybackInfo -> URL -> backend -> reporter -> subtitles (PlaybackViewModel.kt:631-900). */
-  private async changeStreams(req: StreamRequest): Promise<void> {
+  private async changeStreams(request: StreamRequest): Promise<void> {
+    // the browser shows only a file's first picture: another one comes through the server's remux
+    const req = request.videoIndex != null ? { ...request, enableDirectPlay: false } : request
     const gen = ++this.gen
     const session = this.session
     const ctx = sessionCtx()
     if (!ctx || !req.item.Id) return
     this.request = req
-    this.teardownStream({ closeLiveStream: false })
+    this.teardownStream('restart')
     this.setPendingStart(req.positionMs)
-    set({ status: 'loading', maxBitrate: req.maxBitrate, allowDirectPlay: req.enableDirectPlay, allowDirectStream: req.enableDirectStream })
+    set({ status: 'loading', allowDirectPlay: req.enableDirectPlay, allowDirectStream: req.enableDirectStream })
     let res
     try {
       res = await getMediaInfoApi(ctx.api).getPostedPlaybackInfo({
         itemId: req.item.Id,
         playbackInfoDto: buildPlaybackInfoDto({
-          deviceProfile: this.profile(ctx),
+          deviceProfile: this.profile(ctx, req.maxHeight),
           audioIndex: req.audioIndex,
           subtitleIndex: req.subtitleIndex,
           mediaSourceId: req.sourceId,
@@ -594,6 +551,7 @@ export class PlaybackEngine {
       const e: PlaybackError = resolved.error === 'server-error' ? { kind: 'server-error', code: resolved.code } : { kind: resolved.error }
       return this.fail(e)
     }
+    const url = req.videoIndex != null && resolved.playMethod !== 'DirectPlay' ? withVideoStream(resolved.url, req.videoIndex) : resolved.url
     const caps = this.caps
     // a direct-played file the element cannot play as asked goes through the library (sound decoded here)
     const decode =
@@ -602,7 +560,7 @@ export class PlaybackEngine {
         : null
     let backend: PlayerBackend
     try {
-      backend = createBackend(
+      backend = await createBackend(
         this.video,
         resolved.hls,
         !!caps?.nativeHls,
@@ -613,23 +571,26 @@ export class PlaybackEngine {
         decode,
       )
     } catch (err) {
-      return this.fail({ kind: 'unsupported-browser', detail: err instanceof Error ? err.message : String(err) })
+      if (gen === this.gen) this.fail({ kind: 'unsupported-browser', detail: err instanceof Error ? err.message : String(err) })
+      return
     }
+    // another start or restart came while hls.js was loading
+    if (gen !== this.gen || session !== this.session) return backend.destroy()
     this.backend = backend
     const audioIndex = req.audioIndex
     const subtitleStream = (resolved.source.MediaStreams ?? []).find((s) => s.Type === 'Subtitle' && s.Index === req.subtitleIndex) ?? null
     this.burnedSubtitle = subtitleStream?.DeliveryMethod === 'Encode' ? (subtitleStream.Index ?? null) : null
+    const report = {
+      itemId: req.item.Id,
+      mediaSourceId: resolved.source.Id ?? null,
+      playMethod: resolved.playMethod,
+      playSessionId: resolved.playSessionId,
+      liveStreamId: resolved.liveStreamId,
+    }
+    // the tracks follow in-place switches (setAudio / setSubtitle update the request); upstream kept the old ones
     this.reporter = new ProgressReporter(
       ctx.api,
-      {
-        itemId: req.item.Id,
-        mediaSourceId: resolved.source.Id ?? null,
-        playMethod: resolved.playMethod,
-        audioStreamIndex: audioIndex,
-        subtitleStreamIndex: req.subtitleIndex,
-        playSessionId: resolved.playSessionId,
-        liveStreamId: resolved.liveStreamId,
-      },
+      () => ({ ...report, audioStreamIndex: this.request?.audioIndex ?? null, subtitleStreamIndex: this.request?.subtitleIndex ?? null }),
       {
         positionMs: () => this.positionMs(),
         isPaused: () => this.video.paused,
@@ -641,6 +602,7 @@ export class PlaybackEngine {
     // the PlaybackInfo source carries DeliveryMethod/DeliveryUrl for every subtitle stream
     if ((resolved.source.MediaStreams ?? []).length > 0) {
       set({
+        videoStreams: (resolved.source.MediaStreams ?? []).filter((s) => s.Type === 'Video'),
         audioStreams: (resolved.source.MediaStreams ?? []).filter((s) => s.Type === 'Audio'),
         subtitleStreams: sortedSubtitleStreams(resolved.source, ctx.userConfig),
       })
@@ -651,7 +613,8 @@ export class PlaybackEngine {
       transcodeReasons: reasons,
       videoCopy: resolved.playMethod === 'DirectStream' || (req.enableDirectStream && isVideoCopy(reasons)),
       backend: backend.kind,
-      streamUrl: resolved.url,
+      streamUrl: url,
+      videoIndex: req.videoIndex,
       playSessionId: resolved.playSessionId,
       liveStreamId: resolved.liveStreamId,
       audioIndex,
@@ -660,15 +623,14 @@ export class PlaybackEngine {
       autoplayBlocked: false,
     })
     this.loadedGen = gen
-    this.loadedUrl = resolved.url
+    this.loadedUrl = url
     this.failedGen = -1
     // a seek made during the PlaybackInfo round trip becomes the start position
     this.pendingUserSeek = false
-    backend.load(resolved.url, this.positionMs() / 1000)
+    backend.load(url, this.positionMs() / 1000)
     this.video.playbackRate = get().playbackRate
     this.armStartTimer(gen, resolved.playMethod, resolved.hls)
     this.attemptPlay()
-    this.startStats()
     if (resolved.playMethod === 'DirectPlay') this.video.addEventListener('loadedmetadata', () => this.activateDirectPlayTracks(gen), { once: true })
     if (resolved.playMethod === 'Transcode') void this.pollTranscodeInfo(ctx, gen)
     void this.loadSubtitleFor(subtitleStream, resolved.source, req.item.Id, gen)
@@ -713,66 +675,64 @@ export class PlaybackEngine {
     })
   }
 
-  /**
-   * A stream failed: first one ranged read of the file itself, because a title deleted from the server stays listed
-   * until the next library scan and would otherwise go down every rung of the ladder (each one failing on the missing
-   * file, the transcode ones after about 30 s of segment retries) behind a spinner. Then the ladder as before.
-   */
+  /** A stream failed (once per stream): fallback.ts decides what follows. */
   private onFailure(gen: number, method: PlayMethod, reason: string, detail?: string) {
     if (gen !== this.gen || this.failedGen === gen) return
     this.failedGen = gen
-    const ctx = sessionCtx()
-    const source = get().source
-    const itemId = this.request?.item.Id
-    if (!ctx || !itemId || !canCheckFile(source)) return this.stepDownOrFail(gen, method, reason, detail)
-    void checkFile(ctx.baseUrl, ctx.token, itemId, source).then((state) => {
-      if (gen !== this.gen) return
-      if (state === 'missing') this.failFinal(method, 'file-missing', { kind: 'unavailable', detail: 'the file is not on the server' })
-      else this.stepDownOrFail(gen, method, reason, detail)
-    })
+    this.actOnFailure(gen, { method, reason, detail }, null)
   }
 
   /** hls.js is still retrying the first segment: if the file is gone, say so now instead of after the retries. */
   private checkFileEarly(gen: number) {
-    const ctx = sessionCtx()
-    const source = get().source
-    const itemId = this.request?.item.Id
-    if (gen !== this.gen || this.failedGen === gen || !ctx || !itemId || !canCheckFile(source)) return
-    void checkFile(ctx.baseUrl, ctx.token, itemId, source).then((state) => {
+    const file = this.fileToCheck()
+    if (gen !== this.gen || this.failedGen === gen || !file) return
+    void checkFile(...file).then((state) => {
       if (gen !== this.gen || this.failedGen === gen || state !== 'missing') return
       this.failedGen = gen
-      this.failFinal(get().playMethod ?? 'Transcode', 'file-missing', { kind: 'unavailable', detail: 'the file is not on the server' })
+      this.actOnFailure(gen, { method: get().playMethod ?? 'Transcode', reason: 'start-error' }, state)
     })
   }
 
+  /** The current stream's file, when it can be read directly (fileCheck.ts). */
+  private fileToCheck(): Parameters<typeof checkFile> | null {
+    const ctx = sessionCtx()
+    const source = get().source
+    const itemId = this.request?.item.Id
+    return ctx && itemId && canCheckFile(source) ? [ctx.baseUrl, ctx.token, itemId, source] : null
+  }
+
+  /** Carries out `onStreamFailure`: check the file, refuse the chosen picture, the error screen, or one rung down. */
+  private actOnFailure(gen: number, failure: FallbackStep, fileState: FileState | null) {
+    const req = this.request
+    const file = this.fileToCheck()
+    const action = onStreamFailure({ ladder: this.ladder, failure, fileState, canCheckFile: !!file, request: req, positionMs: this.positionMs() })
+    switch (action.kind) {
+      case 'check-file':
+        if (file) void checkFile(...file).then((state) => gen === this.gen && this.actOnFailure(gen, failure, state))
+        return
+      case 'refuse-video':
+        return this.refuseVideoTrack()
+      case 'final':
+        return this.failFinal(action.step, action.error)
+      case 'restart':
+        this.ladder = action.ladder
+        if (req) void this.changeStreams({ ...req, positionMs: action.positionMs, ...flagsOf(action.ladder) })
+    }
+  }
+
   /** The error screen for the current stream, with the stream detached and its session reported stopped. */
-  private failFinal(method: PlayMethod, reason: string, error: PlaybackError, detail?: string) {
-    this.ladder = { ...this.ladder, path: [...this.ladder.path, { method, reason, detail }] }
+  private failFinal(step: FallbackStep, error: PlaybackError) {
+    this.ladder = { ...this.ladder, path: [...this.ladder.path, step] }
     set({ fallbackPath: this.ladder.path })
     // Detach the player first: a live hls.js instance keeps requesting segments for the killed PlaySessionId,
     // which makes the server start the encoder again.
-    const positionMs = this.positionMs()
+    const leave = leaveReport({ cause: 'failed', clock: this.clock() })
     this.fail(error)
     this.backend?.destroy()
     this.backend = null
-    this.reporter?.release({ failed: true, closeLiveStream: true, positionMs })
-    this.setPendingStart(positionMs)
-    set({ positionMs })
-  }
-
-  /** One step down the fallback ladder, or the final error (spec 05 §B6). Never loops. */
-  private stepDownOrFail(gen: number, method: PlayMethod, reason: string, detail?: string) {
-    if (gen !== this.gen) return
-    const req = this.request
-    const next = stepDown(this.ladder, { method, reason, detail })
-    if (!next || !req) {
-      const path = describePath({ ...this.ladder, path: [...this.ladder.path, { method, reason, detail }] }, null)
-      this.failFinal(method, reason, { kind: 'playback-failed', detail: `${path}${detail ? `: ${detail}` : ''}` }, detail)
-      return
-    }
-    this.ladder = next
-    const resumeAt = this.positionMs() > 500 ? this.positionMs() : req.positionMs
-    void this.changeStreams({ ...req, positionMs: resumeAt, ...flagsOf(next) })
+    this.reporter?.release(leave)
+    this.setPendingStart(leave.positionMs)
+    set({ positionMs: leave.positionMs })
   }
 
   /** DEV/testing: treat the current stream as failed and take one step down the ladder. */
@@ -795,12 +755,8 @@ export class PlaybackEngine {
       return
     }
     this.started = true
-    const session = this.session
     set({ error: null, status: 'loading' })
-    void (async () => {
-      const ok = await this.playEntry(st.index, resumeAt, forceTranscode, session)
-      if (!ok && session === this.session) await this.advance(1, session)
-    })()
+    this.playIndex(st.index, resumeAt, forceTranscode)
   }
 
   /**
@@ -837,13 +793,13 @@ export class PlaybackEngine {
     if (m) this.onFailure(this.gen, m, reason)
   }
 
-  private teardownStream(opts: { closeLiveStream: boolean }) {
+  private teardownStream(cause: LeaveCause) {
     if (this.startTimer) clearTimeout(this.startTimer)
     this.startTimer = null
     this.watchdog.stop()
     // detach the player before the server encoder is killed, so no segment request races the cleanup; the
     // position is read first because detaching resets currentTime
-    const positionMs = this.positionMs()
+    const leave = leaveReport({ cause, clock: this.clock() })
     // the stream is dead from here: element events fired by the detach itself (WebKit sends 'pause') must not
     // be reported as progress of a session that is being stopped
     this.loadedGen = -1
@@ -851,7 +807,7 @@ export class PlaybackEngine {
       this.backend.destroy()
       this.backend = null
     }
-    this.reporter?.release({ closeLiveStream: opts.closeLiveStream, positionMs })
+    this.reporter?.release(leave)
     if (this.reporter) set({ lastReport: this.reporter.lastReport })
     this.reporter = null
     this.loadedUrl = null
@@ -905,7 +861,7 @@ export class PlaybackEngine {
     this.video.pause()
     this.releaseFrame()
     set({ status: 'error', error, paused: true })
-    keepScreenOn(false)
+    holdScreenOn('player', false)
   }
 
   private requestExit(reason: ExitReason) {
@@ -921,7 +877,10 @@ export class PlaybackEngine {
         const sessions = (await getSessionApi(ctx.api).getSessions({ deviceId: ctx.api.deviceInfo.id })).data
         const info = sessions[0]?.TranscodingInfo
         if (info) {
-          if (gen === this.gen) set({ transcodeInfo: info })
+          if (gen !== this.gen) return
+          set({ transcodeInfo: info })
+          // the server re-encodes a chosen picture after all (a limit the track check does not know): stop it
+          if (this.request?.videoIndex != null && info.IsVideoDirect === false) this.refuseVideoTrack()
           return
         }
       } catch {
@@ -931,9 +890,9 @@ export class PlaybackEngine {
     }
   }
 
-  private startStats() {
-    if (this.statsTimer) return
-    this.statsTimer = setInterval(() => {
+  /** The debug overlay's numbers, sampled now and every second while it is open; returns the stop function. */
+  watchStats(): () => void {
+    const sample = () => {
       const q = this.video.getVideoPlaybackQuality?.()
       set({
         stats: {
@@ -944,7 +903,10 @@ export class PlaybackEngine {
         },
         lastReport: this.reporter?.lastReport ?? get().lastReport,
       })
-    }, 1000)
+    }
+    sample()
+    const id = setInterval(sample, 1000)
+    return () => clearInterval(id)
   }
 
   // -------------------------------------------------------------------------------------------
@@ -966,13 +928,13 @@ export class PlaybackEngine {
     if (fast) {
       this.request = { ...this.request, audioIndex: index }
       set({ audioIndex: index })
-      this.reporter?.updateTracks(index, subtitleIndex)
+      this.reporter?.report()
       return
     }
     // A progressive <video> without the audioTracks API plays only the file's first audio track (spec B4 "ExoPlayer
     // in-player audio switch in direct play"). The device profile says so (IsSecondaryAudio), so the server answers
     // a request for any other track with a remux and for the first one with direct play again: no ladder step.
-    void this.changeStreams({ ...this.request, audioIndex: index, subtitleIndex, positionMs: this.positionMs(), ...flagsOf(restartFlags(this.ladder)) })
+    this.restartWith({ audioIndex: index, subtitleIndex })
   }
 
   private trySwitchAudioInPlace(index: number, source: MediaSourceInfo): boolean {
@@ -1001,31 +963,69 @@ export class PlaybackEngine {
     if (inPlace) {
       this.request = { ...this.request, subtitleIndex: concrete }
       set({ subtitleIndex: concrete })
-      this.reporter?.updateTracks(st.audioIndex, concrete)
+      this.reporter?.report()
       void this.loadSubtitleFor(target, source, item.Id ?? '', this.gen)
       return
     }
-    void this.changeStreams({ ...this.request, subtitleIndex: concrete, positionMs: this.positionMs(), ...flagsOf(restartFlags(this.ladder)) })
+    this.restartWith({ subtitleIndex: concrete })
   }
 
-  /** `changeMaxBitrate`: session-only cap; restarts unless unchanged. */
-  setMaxBitrate(bitsPerSecond: number) {
-    if (!this.request || bitsPerSecond === get().maxBitrate) return
-    void this.changeStreams({ ...this.request, maxBitrate: bitsPerSecond, positionMs: this.positionMs(), ...flagsOf(restartFlags(this.ladder)) })
+  /**
+   * Web addition (Jellyfin 12): plays another video stream of the title. Any but the first goes through a remux with
+   * the picture copied (the stream address names it), since no browser here switches a file's pictures itself.
+   */
+  setVideo(index: number) {
+    const st = get()
+    if (!this.request || !st.source) return
+    const videoIndex = index === firstVideoIndex(st.source) ? null : index
+    // after the fallback has turned stream copy off, another picture could only be re-encoded
+    if (videoIndex === this.request.videoIndex || (videoIndex != null && !this.ladder.allowDirectStream)) return
+    this.restartWith({ videoIndex })
+  }
+
+  /** The same title again from where it is, on the fallback rung it is on, with `patch` applied (a track or size change). */
+  private restartWith(patch: Partial<StreamRequest>) {
+    if (this.request) void this.changeStreams({ ...this.request, ...patch, positionMs: this.positionMs(), ...flagsOf(restartFlags(this.ladder)) })
+  }
+
+  /** The chosen picture would be re-encoded by the server: say so and go back to the first one. */
+  private refuseVideoTrack() {
+    if (!this.request) return
+    toast(t('web_video_track_refused'))
+    this.restartWith({ videoIndex: null })
+  }
+
+  /**
+   * The Quality choice (owner decision d13, replacing the player's Max bitrate list): a size from QUALITY_STEPS, or
+   * null for Auto. A size below the film's own makes the server convert the picture; this film only.
+   */
+  setQuality(height: number | null) {
+    const st = get()
+    if (!this.request || height === st.quality) return
+    const video = st.videoStreams.find((s) => s.Index === (st.videoIndex ?? firstVideoIndex(st.source))) ?? null
+    const ask = qualityRequest(height, video, settingsBitrate())
+    set({ quality: height })
+    // the film's own size after Auto (or the reverse) asks for the same stream: nothing restarts
+    if (ask.maxHeight === this.request.maxHeight && ask.maxBitrate === this.request.maxBitrate) return
+    this.restartWith(ask)
   }
 
   private async loadSubtitleFor(stream: MediaStream | null, source: MediaSourceInfo, itemId: string, gen: number) {
+    const key = stream ? [itemId, source.Id, stream.Index, stream.DeliveryMethod, stream.DeliveryUrl, getPrefs().assSubtitleMode].join('|') : null
+    const st = get()
+    // a restart with the same subtitle: what is loaded is the same file, and it stays on screen meanwhile
+    if (key && key === this.subtitleKey && st.subtitle && st.subtitle.kind !== 'unavailable' && !st.subtitleLoading) return
+    this.subtitleKey = null
     this.subtitleAbort?.abort()
-    this.flushDelaySave()
     if (!stream) {
-      set({ subtitle: null, subtitleLoading: false, subtitleDelayMs: 0 })
+      set({ subtitle: null, subtitleLoading: false })
       return
     }
     const ctx = sessionCtx()
     if (!ctx) return
     const abort = new AbortController()
     this.subtitleAbort = abort
-    set({ subtitleLoading: true, subtitle: null, subtitleDelayMs: getSubtitleDelay(itemId, stream.Index ?? -1) })
+    set({ subtitleLoading: true, subtitle: null })
     try {
       const data = await loadSubtitle(stream, {
         baseUrl: ctx.baseUrl,
@@ -1036,43 +1036,26 @@ export class PlaybackEngine {
         signal: abort.signal,
       })
       if (abort.signal.aborted || gen !== this.gen) return
+      this.subtitleKey = key
       set({ subtitle: data, subtitleLoading: false })
     } catch {
       if (!abort.signal.aborted) set({ subtitle: { kind: 'unavailable', streamIndex: stream.Index ?? -1 }, subtitleLoading: false })
     }
   }
 
-  /** Subtitle delay in ms (positive = later). Saved per item and track after 1.5 s (spec 05 §4.4). */
-  setSubtitleDelay(ms: number) {
-    set({ subtitleDelayMs: ms })
-    const itemId = get().item?.Id
-    const idx = get().subtitleIndex
-    if (!itemId || idx == null) return
-    if (this.delaySave) clearTimeout(this.delaySave)
-    this.delaySave = setTimeout(() => {
-      this.delaySave = null
-      saveSubtitleDelay(itemId, idx, ms)
-    }, SUBTITLE_DELAY_SAVE_MS)
-  }
-
-  adjustSubtitleDelay(deltaMs: number) {
-    this.setSubtitleDelay(get().subtitleDelayMs + deltaMs)
-  }
-
-  private flushDelaySave() {
-    if (!this.delaySave) return
-    clearTimeout(this.delaySave)
-    this.delaySave = null
-    const st = get()
-    if (st.item?.Id && st.subtitleIndex != null) saveSubtitleDelay(st.item.Id, st.subtitleIndex, st.subtitleDelayMs)
-  }
-
   // -------------------------------------------------------------------------------------------
   // Transport
 
   positionMs(): number {
-    if (this.pendingStartMs != null) return this.pendingStartMs
-    return Math.max(0, (this.video.currentTime || 0) * 1000)
+    return playerPositionMs(this.clock())
+  }
+
+  private endMs(): number {
+    return endPositionMs(this.clock())
+  }
+
+  private clock(): Clock {
+    return { pendingStartMs: this.pendingStartMs, currentTimeS: this.video.currentTime, durationS: this.video.duration, itemDurationMs: get().durationMs }
   }
 
   private setPendingStart(ms: number | null) {
@@ -1166,7 +1149,7 @@ export class PlaybackEngine {
     } catch {
       return
     }
-    if (session !== this.session || norm(get().item?.Id) !== norm(itemId) || segments.length === 0) return
+    if (session !== this.session || normalizeId(get().item?.Id) !== normalizeId(itemId) || segments.length === 0) return
     set({ segments })
     if (this.segTimer) clearInterval(this.segTimer)
     this.segTimer = setInterval(() => {
@@ -1255,7 +1238,7 @@ export class PlaybackEngine {
     this.reportInteraction()
     this.clearNextUpTimer()
     set({ nextUp: null })
-    if (nu) this.playQueueIndex(nu.index)
+    if (nu) this.playIndex(nu.index, 0, false, 'next-up')
     else this.next()
   }
 
@@ -1298,7 +1281,7 @@ export class PlaybackEngine {
 
   private onEnded() {
     const st = get()
-    this.reporter?.onEnded(this.video.duration * 1000 || st.durationMs)
+    this.reporter?.onEnded(this.endMs())
     const next = st.queue[st.index + 1] ?? null
     const prefs = getPrefs()
     const action = endOfItemAction(next?.kind ?? null, st.entryKind ?? 'media', prefs, shouldAutoPlayNextUp(prefs, this.lastInteraction, Date.now()))
@@ -1358,16 +1341,18 @@ export class PlaybackEngine {
       this.settlePendingStart()
       this.releaseFrame()
       set({ status: 'playing', paused: false, autoplayBlocked: false })
+      this.pendingTrickplay?.()
+      this.pendingTrickplay = null
       this.reporter?.onPlayingChanged(true)
       if (this.request?.item.MediaType !== 'Audio' && (get().source?.MediaStreams ?? []).some((s) => s.Type === 'Video')) this.watchdog.start()
-      keepScreenOn(true)
+      holdScreenOn('player', true)
       updateMediaPosition(this.positionMs(), get().durationMs, v.playbackRate, false, true)
     })
     v.addEventListener('pause', () => {
       if (!isCurrent()) return
       set({ status: v.ended ? 'ended' : 'paused', paused: true })
       this.reporter?.onPlayingChanged(false)
-      keepScreenOn(false)
+      holdScreenOn('player', false)
       updateMediaPosition(this.positionMs(), get().durationMs, v.playbackRate, true, true)
     })
     v.addEventListener('waiting', () => {
@@ -1385,7 +1370,7 @@ export class PlaybackEngine {
       const b = v.buffered
       let buffered = 0
       for (let i = 0; i < b.length; i++) if (b.start(i) <= v.currentTime + 0.5) buffered = Math.max(buffered, b.end(i))
-      const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration * 1000 : get().durationMs
+      const dur = this.endMs()
       set({ positionMs: this.positionMs(), bufferedMs: buffered * 1000, durationMs: dur })
       updateMediaPosition(this.positionMs(), dur, v.playbackRate, v.paused)
     })
@@ -1396,7 +1381,7 @@ export class PlaybackEngine {
     })
     v.addEventListener('resize', () => set({ videoWidth: v.videoWidth, videoHeight: v.videoHeight }))
     v.addEventListener('seeked', () => {
-      if (isCurrent()) this.reporter?.onSeeked()
+      if (isCurrent()) this.reporter?.report()
     })
     v.addEventListener('volumechange', () => set({ volume: v.volume, muted: v.muted }))
     v.addEventListener('ratechange', () => set({ playbackRate: v.playbackRate }))

@@ -77,7 +77,7 @@ html, body { margin: 0; background: var(--c-surface); }
 <div class="top"><b>${esc(title)}</b><span class="count" dir="ltr">${esc(counter)}</span></div>
 <div class="frame"><img src="${imageUrl}" alt="">${spot}</div>
 <p class="sentence">${sentenceHtml(sentence)}</p>
-<span class="foot">Wholphin Web · ${esc(texts(lang).web_help_title)}</span>
+<span class="foot">Livyafin · ${esc(texts(lang).web_help_title)}</span>
 </div></body></html>`
 }
 

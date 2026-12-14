@@ -1,0 +1,112 @@
+/* A web form (components sheet K-Dialogs; admin dialogs, sign-in, sign-up, the item editor): its fields in one column under the dialog's title, 14px apart as in the frame; a field's label 6px above its control, then its help or the problem with a warning sign (d22). */
+.form {
+  composes: w-column from global;
+  gap: 14px;
+}
+
+.field {
+  composes: w-stack-6 from global;
+}
+
+.label {
+  composes: w-label from global;
+  /* also a fieldset's legend */
+  padding: 0;
+}
+
+/* The frame of a field whose own input carries its attributes (Field with an id): TextInput's look, 40 high, around any input
+   or text area, with room at its end for a button (a password's eye). */
+.frame {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding-inline: 12px 2px;
+  border: 1px solid var(--c-surface-variant);
+  border-radius: 4px;
+  background: var(--c-surface);
+}
+
+.frame:hover {
+  border-color: var(--web-field-hover);
+}
+
+.frame:focus-within {
+  border-color: var(--web-ring);
+  box-shadow: 0 0 0 1px var(--web-ring);
+}
+
+.frame[data-invalid] {
+  border-color: var(--c-error);
+  box-shadow: 0 0 0 1px var(--c-error);
+}
+
+.frame input,
+.frame textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--c-on-surface);
+  font: inherit;
+  font-size: 16px;
+  line-height: 22px;
+  outline: none;
+}
+
+.frame input {
+  height: 38px;
+}
+
+.frame textarea {
+  padding-block: 8px;
+  resize: none;
+}
+
+.frame :is(input, textarea)::placeholder {
+  color: var(--c-on-surface-variant);
+  opacity: 1;
+}
+
+/* A password is left-to-right in every language, but it starts at the field's start side. */
+:global([dir='rtl']) .frame input[dir='ltr'] {
+  text-align: right;
+}
+
+.help {
+  composes: w-secondary from global;
+  margin: 0;
+  color: var(--c-on-surface-variant);
+}
+
+.error {
+  composes: w-secondary from global;
+  display: flex;
+  /* a line break in the text starts a new line (the sign-in panel's server detail) */
+  white-space: pre-line;
+  /* the sign stays beside the first line of a longer message (the sheet's rule) */
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--c-error);
+}
+
+/* a switch with its words on one line */
+.switchRow {
+  composes: w-secondary from global;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+}
+
+/* fields side by side, wrapping on a narrow dialog */
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}

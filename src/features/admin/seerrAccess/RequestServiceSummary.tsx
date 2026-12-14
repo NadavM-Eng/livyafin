@@ -1,7 +1,7 @@
 // The "Request service (Seerr)" panel on Admin › Server: whether Seerr is connected (or what is wrong), Jellyfin accounts linked to two Seerr accounts, and "Open" to the Request service page. Absent where the server has no Seerr access.
 import { useTranslation } from 'react-i18next'
 import { nav } from '../../../app/nav'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { Panel } from '../ui/Panel'
 import { PanelLink } from '../ui/PanelLink'
 import { STATE_KEY, stateTone } from './accessModel'

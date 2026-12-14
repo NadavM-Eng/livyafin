@@ -1,23 +1,27 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
-import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useSession } from '../../api/session'
 import { usePrefs } from '../../stores/preferences'
-import { ConfirmDialog, ContextMenu, DialogPopup, contextMenuPoint, type CardActions, type MenuPoint } from '../../ui'
-// Media information / add to playlist / choose stream dialogs opened from the menu (installs their handlers).
-import { ItemDialogsHost } from '../detail/common/ItemDialogsHost'
+import { ContextMenu, DialogPopup, type CardActions, type MenuAt } from '../../ui'
+// Media information / add to playlist / choose stream dialogs opened from the menu.
+import { ItemDialogsHost } from './ItemDialogsHost'
 import { buildItemMenu, buildPlayWithMenu, type ItemMenuOptions } from './itemMenu'
 import { getItemMenuHandlers } from './itemMenuHandlers'
 import { itemTitle } from './itemText'
-import { isEditableType } from '../itemEdit/metadataModel'
+import { isEditableType } from './itemKinds'
 import { canDeleteItem, useItemActions } from './useItemActions'
+import { DeleteConfirm } from './DeleteConfirm'
+import { RefreshDialog } from './RefreshDialog'
+import { isShokoTitle } from './shoko'
+import { useMenuAnchor } from './useMenuAnchor'
 import { useTranslate } from './useTranslate'
 
-type OpenState = { item: BaseItemDto; point: MenuPoint | null; options: ItemMenuOptions }
+const NO_OPTIONS: ItemMenuOptions = {}
 
 export type ItemContextMenu = {
   /** Opens the menu for `item`; `point` = pointer position for a mouse right-click, null = centered dialog. */
-  open: (item: BaseItemDto, point: MenuPoint | null, options?: ItemMenuOptions) => void
+  open: (item: BaseItemDto, point: MenuAt | null, options?: ItemMenuOptions) => void
   /**
    * Card wiring: right-click / long-press / keyboard Menu key (`onContextMenu`) and the touch "more"
    * button (`onMore`). Spread into any UI kit card: `<BannerCard {...props} {...menu.cardActions(item)} />`.
@@ -37,28 +41,10 @@ export function useItemContextMenu(defaults: ItemMenuOptions = {}): ItemContextM
   const actions = useItemActions()
   const session = useSession()
   const manageMedia = usePrefs('manageMedia')
-  const [state, setState] = useState<OpenState | null>(null)
+  const { state, setState, open, cardActions } = useMenuAnchor<ItemMenuOptions>(defaults, NO_OPTIONS)
   const [toDelete, setToDelete] = useState<{ item: BaseItemDto; onDelete?: (item: BaseItemDto) => void } | null>(null)
   const [playWith, setPlayWith] = useState<BaseItemDto | null>(null)
-  const defaultsKey = JSON.stringify(defaults)
-
-  const open = useCallback(
-    (item: BaseItemDto, point: MenuPoint | null, options?: ItemMenuOptions) =>
-      setState({ item, point, options: { ...(JSON.parse(defaultsKey) as ItemMenuOptions), ...options } }),
-    [defaultsKey],
-  )
-
-  const cardActions = useCallback<ItemContextMenu['cardActions']>(
-    (item, options) => ({
-      onContextMenu: (e: MouseEvent<HTMLElement>) => {
-        e.preventDefault()
-        open(item, contextMenuPoint(e), options)
-      },
-      onMore: () => open(item, null, options),
-      moreLabel: t('more'),
-    }),
-    [open, t],
-  )
+  const [refreshing, setRefreshing] = useState<BaseItemDto | null>(null)
 
   const tr = t
   const items = useMemo(() => {
@@ -73,6 +59,10 @@ export function useItemContextMenu(defaults: ItemMenuOptions = {}): ItemContextM
       removeFromNextUp: (i) => void actions.removeFromNextUp(i),
       requestDelete: (item) => setToDelete({ item, onDelete: state.options.onDelete }),
       openPlayWith: setPlayWith,
+      requestRefresh: (item) => {
+        setState(null)
+        setRefreshing(item)
+      },
       handlers: getItemMenuHandlers(),
       closeMenu: () => setState(null),
     })
@@ -85,13 +75,8 @@ export function useItemContextMenu(defaults: ItemMenuOptions = {}): ItemContextM
         <ContextMenu open title={itemTitle(state.item) ?? ''} items={items} point={state.point} onClose={() => setState(null)} />
       )}
       {toDelete && (
-        <ConfirmDialog
-          open
-          variant="delete"
-          title={t('delete_item')}
+        <DeleteConfirm
           body={itemTitle(toDelete.item)}
-          cancelLabel={t('cancel')}
-          confirmLabel={t('confirm')}
           onCancel={() => setToDelete(null)}
           onConfirm={() => {
             const { item, onDelete } = toDelete
@@ -103,6 +88,7 @@ export function useItemContextMenu(defaults: ItemMenuOptions = {}): ItemContextM
           }}
         />
       )}
+      {refreshing && <RefreshDialog target={{ id: refreshing.Id ?? '', name: itemTitle(refreshing) ?? '', shoko: isShokoTitle(refreshing) }} onClose={() => setRefreshing(null)} />}
       {playWith && (
         <DialogPopup
           open

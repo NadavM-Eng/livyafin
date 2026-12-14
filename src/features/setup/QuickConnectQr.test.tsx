@@ -1,4 +1,5 @@
 // The QR beside a Quick Connect code: the plain Quick Connect page, or at home a fresh number from our server every 30 s with the code and this device's label to match (owner; option E; security reviews 7 and 8).
+// @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setAppConfig } from '../../api/config'

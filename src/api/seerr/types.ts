@@ -27,6 +27,8 @@ export interface PublicSettings {
   series4kEnabled?: boolean
   /** false: a show is requested whole (every season), never season by season */
   partialRequestsEnabled?: boolean
+  /** false: Seerr's "Allow special episodes" is off, so it takes no request for season 0 (absent on older Seerr) */
+  enableSpecialEpisodes?: boolean
   cacheImages?: boolean
   locale?: string
   discoverRegion?: string
@@ -206,7 +208,7 @@ export interface Paged<T> {
   results?: T[]
 }
 
-/** One kind's quota (GET /user/{id}/quota): `limit` absent or 0 = no limit; `days` is a rolling window. */
+/** One kind's quota (GET /user/{id}/quota): `limit` absent or 0 = no limit; `days` is a rolling window, 0 none (the limit is a total, Seerr 3.5.2). */
 export interface SeerrQuotaPart {
   days?: number
   limit?: number
@@ -297,14 +299,4 @@ export interface RequestPostBody {
   profileId?: number | null
   rootFolder?: string | null
   tags?: number[]
-}
-
-/** PUT /request/{id} body (`RequestRequestIdPutRequest`). */
-export interface RequestPutBody {
-  mediaType: 'movie' | 'tv'
-  seasons?: number[]
-  is4k?: boolean
-  serverId?: number | null
-  profileId?: number | null
-  rootFolder?: string | null
 }

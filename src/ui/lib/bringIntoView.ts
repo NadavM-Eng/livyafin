@@ -16,6 +16,8 @@
 //                              row where it was (first card at 24dp), not at the pivot
 //   data-focus-scroll="none"   on a container that is pinned to its scroller (a sticky header): it is always in
 //                              view, so focus inside it scrolls nothing outside it
+import { scrollBehavior } from '../../lib/media'
+
 
 export const PIVOT_PARENT_FRACTION = 0.3
 
@@ -67,8 +69,7 @@ function bodyBottomReserve(): number {
  */
 export function bringIntoView(el: HTMLElement): void {
   if (typeof window === 'undefined' || !el.isConnected) return
-  const smooth = typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches
-  const behavior: ScrollBehavior = smooth ? 'smooth' : 'auto'
+  const behavior = scrollBehavior()
   const x = layoutBox(el)
   const anchor = el.closest<HTMLElement>('[data-focus-scroll-anchor]')
   const y = anchor ? anchor.getBoundingClientRect() : x

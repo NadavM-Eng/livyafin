@@ -1,7 +1,7 @@
 // Interface text as the app shows it in the crawl's language, read from the app's own locale files (the keys are
 // the upstream Android string names, src/i18n). Scene prepare steps find controls by these names, so the same
 // steps work in the English run and in the Hebrew one (--rtl).
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { ROOT } from './devServer.ts'
 
@@ -36,7 +36,8 @@ function pick(b: Strings, key: string, index?: number): string | undefined {
 function bundle(lang: CrawlLang): Strings {
   let b = bundles.get(lang)
   if (!b) {
-    b = lang === 'en' ? english() : read('locales', `${lang}.json`)
+    // the web-only strings (src/i18n/extra/<lang>.json) too, as the app loads them
+    b = lang === 'en' ? english() : { ...read('locales', `${lang}.json`), ...(existsSync(path.join(ROOT, 'src', 'i18n', 'extra', `${lang}.json`)) ? read('extra', `${lang}.json`) : {}) }
     bundles.set(lang, b)
   }
   return b

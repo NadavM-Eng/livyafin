@@ -22,3 +22,9 @@
   text-align: center;
   box-shadow: 0 2px 8px rgb(from var(--fx-black) r g b / 40%);
 }
+
+/* While a dialog is open the toast moves to the top edge, still above the dialog: it neither hides nor covers a bottom sheet's buttons or error line. */
+body:has([data-focus-trap]:not([data-shell-trap])) .container {
+  bottom: auto;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+}

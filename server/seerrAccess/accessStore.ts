@@ -1,25 +1,12 @@
 // The list of people asking to request content (DATA_DIR/seerr-access.json): one waiting ask per person, decided by an administrator, decided ones kept 30 days; no addresses, no Seerr data.
 import { randomBytes } from 'node:crypto'
 import { ACCESS_NOTE_MAX, ASK_AGAIN_DAYS, type AccessGrant, type AccessReason, type AccessRow, type AccessState, type MyAccess } from '../../src/api/seerrAccess/types.ts'
+import { isHidden } from '../text.ts'
 
 /** Design: docs/spec/auth/seerr-no-sign-in-plan.md 4. */
 
-export interface StoredAsk {
-  id: string
-  /** Jellyfin user id, 32 lowercase hex. */
-  jellyfinUserId: string
-  /** The Jellyfin name when they asked. */
-  name: string
-  reason: AccessReason
-  note: string | null
-  state: AccessState
-  createdAt: string
-  decidedAt: string | null
-  /** The administrator's Jellyfin id. */
-  decidedBy: string | null
-  declineReason: string | null
-  granted: AccessGrant | null
-}
+/** An ask as stored: the same fields the admin panel's list shows (toRow below still copies them one by one, so nothing else ever leaves). */
+export type StoredAsk = AccessRow
 
 export interface AccessData {
   asks: StoredAsk[]
@@ -29,7 +16,7 @@ export const MAX_WAITING = 200
 const KEEP_DECIDED_MS = 30 * 24 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const REASONS: readonly string[] = ['no_account', 'no_permission', 'granted']
+const REASONS: readonly string[] = ['no_account', 'no_permission', 'granted', 'revoked']
 const STATES: readonly string[] = ['waiting', 'approved', 'declined']
 const AUTO: readonly string[] = ['all', 'movies', 'tv', 'none']
 const str = (v: unknown) => (typeof v === 'string' ? v : null)
@@ -67,11 +54,6 @@ export function reviveAccessData(raw: unknown): AccessData {
   return { asks }
 }
 
-/** Control characters, and the invisible marks that change text direction or join words. */
-function hidden(c: number): boolean {
-  return c < 0x20 || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x2069) || c === 0xfeff
-}
-
 /**
  * A person's line, and the owner's decline reason: control and direction-changing characters removed (a note must
  * not reorder the admin panel's text), spaces folded. Null when empty; false when too long.
@@ -80,7 +62,7 @@ export function cleanNote(raw: unknown): string | null | false {
   if (raw === undefined || raw === null) return null
   if (typeof raw !== 'string') return false
   const v = [...raw]
-    .map((ch) => (hidden(ch.codePointAt(0)!) ? ' ' : ch))
+    .map((ch) => (isHidden(ch.codePointAt(0)!) ? ' ' : ch))
     .join('')
     .replace(/\s+/g, ' ')
     .trim()

@@ -16,6 +16,8 @@
 //   whitespace collapsing, CDATA and XML entities are decoded. Upstream strings contain no inline HTML tags,
 //   so any tag that appears is stripped to its text (Android's getString() drops styling as well).
 // - `translatable="false"` strings are kept in the base locale only. fa_strings.xml (icon glyphs) is skipped.
+// - The app's own name: every upstream string that says "Wholphin" names the app (the Home presets, About in
+//   Polish), so it reads "Livyafin" here (owner, 2026-12-12). The credit to Wholphin is in the web_ strings.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -109,8 +111,11 @@ export function convertFormatArgs(text: string, firstArgName = 'p1'): string {
   })
 }
 
+// "Wholpin" (Slovenian) and "Wolphin" (Thai) are the translators' spellings of the name.
+const UPSTREAM_APP_NAME = /Wholphin|Wholpin|Wolphin/g
+
 export function convertString(raw: string, firstArgName = 'p1'): string {
-  return convertFormatArgs(unescapeAndroid(decodeXmlText(raw)), firstArgName)
+  return convertFormatArgs(unescapeAndroid(decodeXmlText(raw)), firstArgName).replace(UPSTREAM_APP_NAME, 'Livyafin')
 }
 
 export interface ParsedResources {

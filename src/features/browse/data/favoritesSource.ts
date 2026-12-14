@@ -6,11 +6,11 @@ import { getArtistApi } from '@jellyfin/sdk/lib/utils/api/artist-api'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getPersonApi } from '@jellyfin/sdk/lib/utils/api/person-api'
 import { qk } from '../../../api/queryKeys'
-import { SLIM_ITEM_FIELDS } from '../../common/itemFields'
-import type { GridSource } from '../components/LibraryGrid'
-import { applyFilter } from '../model/filter'
-import { letterBound, letterJumpIndex } from '../model/letterJump'
-import type { GridState } from './useGridState'
+import { SLIM_ITEM_FIELDS } from '../../../api/itemFields'
+import type { GridSource } from '../../../api/library/usePagedItems'
+import { applyFilter } from '../../../lib/library/filter'
+import { letterBound, letterJumpIndex } from '../../../lib/library/letterJump'
+import type { GridState } from '../../../api/library/useGridState'
 
 export const FAVORITES_PAGE_SIZE = 50
 /** `/Persons` has no startIndex: one request returns every favorite person. */

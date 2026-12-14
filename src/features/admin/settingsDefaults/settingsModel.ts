@@ -1,11 +1,13 @@
 // The admin side of default settings as pure functions: the settings that follow a person grouped like app Settings, their values in words, the changes to one person's documents, and what applying a preset would change.
 import type { UserConfiguration } from '@jellyfin/sdk/lib/generated-client/models'
-import { applyMineOps, parseManagedDoc, parseMineDoc, resolveKey, type Layers } from '../../../api/settingsCatalog/layers'
+import { parseManagedDoc, resolveKey, type Layers } from '../../../api/settingsCatalog/layers'
 import type { DefaultValue, JellyfinField, JellyfinFields, ManagedDoc, MineDoc, Preset } from '../../../api/settingsCatalog/types'
 import { JELLYFIN_FIELDS } from '../../../api/settingsCatalog/types'
 import { cleanJellyfinFields, isPortableKey, validPrefValue } from '../../../api/settingsCatalog/values'
-import { PREFERENCE_DEFAULTS, PREFERENCE_META, PREFERENCE_PORTABILITY, type PreferenceKey, type PreferenceMeta } from '../../../stores/preferences.gen'
-import { optionIndex, sliderSpec, sliderSummary, titleKeyOf, type Translate } from '../../settings/prefModel'
+import { PREFERENCE_DEFAULTS, PREFERENCE_PORTABILITY, type PreferenceKey, type PreferenceMeta } from '../../../stores/preferences.gen'
+import { PREFERENCE_META, PREFERENCE_SCREENS } from '../../../stores/preferencesMeta.gen'
+import { titleKeyOf, valueWords, type Translate } from '../../common/prefModel'
+import { TOPICS } from '../../common/topics'
 
 export interface SettingDesc {
   key: PreferenceKey
@@ -14,7 +16,7 @@ export interface SettingDesc {
 }
 
 export interface SettingGroup {
-  /** string key of the group title (the app's Settings group) */
+  /** string key of the group title: a subject of the app's Settings, or the page where the person sets them */
   titleKey: string
   settings: SettingDesc[]
 }
@@ -22,20 +24,61 @@ export interface SettingGroup {
 /** Not editable from the panel: a list of item types with no option list to choose from. */
 const NOT_EDITABLE: ReadonlySet<string> = new Set(['searchExcludedTypes'])
 
-/** The settings that follow a person, in the app's own order, grouped under its Settings group titles. */
+/** A Settings row that opens a page of its own stands for that page's settings. */
+const PAGE_OF: Readonly<Record<string, string>> = {
+  'SubtitleSettings(hdr=false)': 'SUBTITLE_STYLE',
+  'Settings(SKIP_SEGMENTS)': 'SKIP_SEGMENTS',
+  'Settings(SCREENSAVER)': 'SCREENSAVER',
+  'Settings(HDR_FORMATS)': 'HDR_FORMATS',
+  HomeSettings: 'HOME_SETTINGS_GLOBAL',
+}
+
+/** Options a person sets on a page of the app, not in Settings: after the subjects, under that page's name. */
+const PAGE_OPTIONS: readonly { screen: string; titleKey: string }[] = [
+  { screen: 'LIVE_TV_VIEW_OPTIONS', titleKey: 'live_tv' },
+  { screen: 'SEARCH_VIEW_OPTIONS', titleKey: 'search' },
+  { screen: 'MUSIC_VIEW_OPTIONS', titleKey: 'now_playing' },
+]
+
+const META_BY_ID = new Map(PREFERENCE_META.map((m) => [m.id, m]))
+
+/** The rows of one upstream screen in its order: its groups, then each row's place. */
+function screenRows(screen: string): PreferenceMeta[] {
+  const groups = (PREFERENCE_SCREENS as Record<string, { groups?: readonly string[] }>)[screen]?.groups ?? []
+  const at = (m: PreferenceMeta) => m.screens.find((s) => s.screen === screen)!
+  return PREFERENCE_META.filter((m) => m.screens.some((s) => s.screen === screen)).sort(
+    (a, b) => groups.indexOf(at(a).group ?? '') - groups.indexOf(at(b).group ?? '') || at(a).order - at(b).order,
+  )
+}
+
+function editable(meta: PreferenceMeta): SettingDesc | null {
+  const key = meta.key
+  if (!key || PREFERENCE_PORTABILITY[key] !== 'portable' || NOT_EDITABLE.has(key)) return null
+  const titleKey = titleKeyOf(meta)
+  return titleKey ? { key, meta, titleKey } : null
+}
+
+/**
+ * The settings that follow a person under the subjects of the app's Settings, with their names and in their order
+ * (topics.ts), then the options people set on other pages. Rows with nothing to set for someone else (sign out,
+ * password, picture, PIN, Quick Connect, version, logs) and settings kept per device are not here.
+ */
 export function portableGroups(): SettingGroup[] {
-  const groups = new Map<string, SettingGroup>()
-  for (const meta of PREFERENCE_META) {
-    const key = meta.key
-    if (!key || PREFERENCE_PORTABILITY[key] !== 'portable' || NOT_EDITABLE.has(key)) continue
-    const titleKey = titleKeyOf(meta)
-    if (!titleKey) continue
-    const group = meta.screens[0]?.group ?? 'web_admin_settings_other'
-    let g = groups.get(group)
-    if (!g) groups.set(group, (g = { titleKey: group, settings: [] }))
-    g.settings.push({ key, meta, titleKey })
-  }
-  return [...groups.values()]
+  const group = (titleKey: string, rows: readonly PreferenceMeta[]): SettingGroup => ({
+    titleKey,
+    settings: rows.map(editable).filter((d): d is SettingDesc => d !== null),
+  })
+  const subjects = TOPICS.map((topic) =>
+    group(
+      topic.titleKey,
+      topic.sections.flatMap((s) => s.rows).flatMap((id) => {
+        const meta = META_BY_ID.get(id)
+        const page = meta?.destination ? PAGE_OF[meta.destination] : undefined
+        return page ? screenRows(page) : meta ? [meta] : []
+      }),
+    ),
+  )
+  return [...subjects, ...PAGE_OPTIONS.map((p) => group(p.titleKey, screenRows(p.screen)))].filter((g) => g.settings.length > 0)
 }
 
 export interface ValueTextContext {
@@ -56,28 +99,10 @@ export function valueText(desc: SettingDesc, value: unknown, ctx: ValueTextConte
     if (value === '_any-language') return t('any_language')
     return ctx.languageName?.(String(value)) ?? String(value)
   }
-  if (meta.widget === 'slider' && typeof value === 'number') {
-    if (meta.valueList && !meta.valueList.includes(value)) return t('web_admin_settings_no_limit')
-    const spec = sliderSpec(meta)
-    return sliderSummary(meta, spec.toUi(value), value, t)
-  }
-  if (meta.options) {
-    if (Array.isArray(value)) {
-      if (!value.length) return t('web_admin_settings_none')
-      return value.map((v) => t(meta.options![optionIndex(meta.options!, v)].labelKey)).join(', ')
-    }
-    return t(meta.options[optionIndex(meta.options, value)].labelKey)
-  }
-  if (typeof value === 'boolean') return t(value ? 'enabled' : 'disabled')
-  if (Array.isArray(value)) return value.length ? value.join(', ') : t('web_admin_settings_none')
-  return String(value)
+  if (meta.widget === 'slider' && typeof value === 'number' && meta.valueList && !meta.valueList.includes(value)) return t('web_admin_settings_no_limit')
+  if (Array.isArray(value) && !value.length) return t('web_admin_settings_none')
+  return valueWords(meta, value, t) ?? (Array.isArray(value) ? value.join(', ') : String(value))
 }
-
-/**
- * A name or value placed inside a sentence, isolated from its direction (FSI … PDI): a Latin name inside a Hebrew
- * sentence, or a Hebrew value inside quotes, keeps the quotes and the full stop where they belong.
- */
-export const isolate = (s: string): string => `\u2068${s}\u2069`
 
 /** The built-in preset's name in the panel's language; a preset the owner named keeps that name. */
 export function presetName(preset: Pick<Preset, 'id' | 'name'>, t: (k: string) => string): string {
@@ -121,11 +146,6 @@ export function removeManaged(json: string | null, key: string): string {
   return JSON.stringify(doc)
 }
 
-/** Forgets the person's own choice for one key (they can choose again). */
-export function removeMine(json: string | null, key: string, at: number): string {
-  return JSON.stringify(applyMineOps(parseMineDoc(json), [{ key, at, remove: true }]))
-}
-
 /** One waiting change on a person's page: a value for them, or back to their own (your value taken back). */
 export type DraftEntry = { kind: 'set'; value: unknown } | { kind: 'back' }
 
@@ -159,25 +179,25 @@ export function applyPresetJellyfin(config: UserConfiguration, fields: JellyfinF
   return { ...config, ...cleanJellyfinFields(fields) }
 }
 
-export interface Change {
-  kind: 'app' | 'jellyfin'
-  key: string
-  from: unknown
-  to: unknown
-}
+/** The app's own "use your profile setting" overrides: they only repeat the Jellyfin lines of a preset. */
+export const PROFILE_OVERRIDES: ReadonlySet<string> = new Set(['preferredAudioLang', 'preferredSubtitleLang', 'subtitleMode'])
 
-/** What applying the preset would change for this person (values already equal are left out). */
-export function presetChanges(preset: Pick<Preset, 'prefs' | 'jellyfin'>, layers: Layers, config: UserConfiguration | undefined): Change[] {
-  const out: Change[] = []
+/** One line of a preset for one person, Now → After. */
+export type PresetLine = { from: unknown; to: unknown; changes: boolean } & ({ kind: 'app'; key: string } | { kind: 'jellyfin'; key: JellyfinField })
+
+/** A preset's lines for one person: its app settings, then its Jellyfin fields; a profile override only when it changes. */
+export function presetLines(preset: Pick<Preset, 'prefs' | 'jellyfin'>, layers: Layers, config: UserConfiguration | undefined): PresetLine[] {
+  const out: PresetLine[] = []
   for (const [k, to] of Object.entries(preset.prefs)) {
     const from = personValue(k as PreferenceKey, layers).value
-    if (JSON.stringify(from) !== JSON.stringify(to)) out.push({ kind: 'app', key: k, from, to })
+    const changes = JSON.stringify(from) !== JSON.stringify(to)
+    if (changes || !PROFILE_OVERRIDES.has(k)) out.push({ kind: 'app', key: k, from, to, changes })
   }
   for (const f of JELLYFIN_FIELDS) {
     if (!(f in preset.jellyfin)) continue
     const to = preset.jellyfin[f]
     const from = (config as Record<JellyfinField, unknown> | undefined)?.[f]
-    if ((from ?? '') !== (to ?? '')) out.push({ kind: 'jellyfin', key: f, from, to })
+    out.push({ kind: 'jellyfin', key: f, from, to, changes: (from ?? '') !== (to ?? '') })
   }
   return out
 }

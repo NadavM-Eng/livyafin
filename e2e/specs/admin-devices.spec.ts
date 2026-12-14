@@ -1,6 +1,8 @@
 // Admin Devices and activity against the test server: the log and its filters (period, person, kind) in the address, one person's plays reached from the Users list, the device table, and every device change (rename, remove, clean-up, sign out others) answered in the browser so nothing on the server changes.
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
+import type { AdminApi } from '../fixtures/adminApi'
 
 interface Device {
   Id: string
@@ -20,6 +22,37 @@ async function mockDeviceWrites(page: Page) {
     return route.fulfill({ status: 204, body: '' })
   })
   return calls
+}
+
+/**
+ * A play by the administrator that Playback Reporting keeps: reported through the Sessions API (nothing streams, so
+ * nothing transcodes), stopped after 22 s (the plugin writes a play 20 s after it starts), then read back until
+ * it is there.
+ */
+const PLAYBACK_REPORTING = '5c53438191a343cb907a35aa02eb9d2c'
+
+async function reportPlay(adminApi: AdminApi) {
+  const { Items } = await adminApi.request<{ Items: { Id: string }[] }>('GET', '/Items', { query: { userId: adminApi.userId, Recursive: true, IncludeItemTypes: 'Movie,Episode', Limit: 1 } })
+  const play = { ItemId: Items[0].Id, MediaSourceId: Items[0].Id, PlaySessionId: adminApi.name('play'), PlayMethod: 'DirectPlay', CanSeek: true }
+  const since = Date.now()
+  await adminApi.request('POST', '/Sessions/Playing', { body: { ...play, PositionTicks: 0 } })
+  try {
+    await sleep(22_000)
+  } finally {
+    await adminApi.request('POST', '/Sessions/Playing/Stopped', { body: { ...play, PositionTicks: 220_000_000 } })
+  }
+  const sql = `SELECT COUNT(*) FROM PlaybackActivity WHERE UserId = '${adminApi.userId}' AND ItemId = '${play.ItemId}' AND DateCreated >= datetime(${Math.floor(since / 1000) - 60}, 'unixepoch', 'localtime')`
+  await expect
+    .poll(
+      () =>
+        adminApi
+          .request<{ results?: string[][] }>('POST', '/user_usage_stats/submit_custom_query', { body: { CustomQueryString: sql, ReplaceUserId: false } })
+          .then((r) => Number(r.results?.[0]?.[0] ?? 0))
+          // a locked database answers 500 (or 200 with no rows): ask again
+          .catch(() => 0),
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(0)
 }
 
 test.describe('Activity', () => {
@@ -71,9 +104,14 @@ test.describe('Activity', () => {
     await expect(page).not.toHaveURL(/user=|kind=/)
   })
 
-  test('the Users list leads to one person\'s plays, with how far each got', { tag: [TAG.admin] }, async ({ app, page }) => {
+  test('the Users list leads to one person\'s plays, with how far each got', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
+    // its own play: the server's older plays age out of the last 7 days; without Playback Reporting there is none to keep
+    const installed = await adminApi.request<{ Id: string; Status: string }[]>('GET', '/Plugins')
+    test.skip(!installed.some((p) => p.Id.replace(/-/g, '') === PLAYBACK_REPORTING && p.Status === 'Active'), 'Playback Reporting is not installed on this test server')
+    test.setTimeout(90_000)
+    await reportPlay(adminApi)
     await app.goto('/admin/users')
-    const link = app.pageRoot.locator('[data-admin-person-activity]').first()
+    const link = app.pageRoot.locator(`[data-admin-user="${adminApi.userId}"] [data-admin-person-activity]`)
     await expect(link).toBeVisible()
     await link.click()
     await expect(page).toHaveURL(/\/admin\/activity\?user=[0-9a-f]{32}&kind=play/)

@@ -44,13 +44,5 @@ export async function submitPassword(app: App, username: string, password: strin
   await app.activate(panel.getByRole('button', { name: 'Sign in', exact: true }))
 }
 
-/** Full sign-in through the UI from a signed-out start: add the test server, add the user, log in. */
-export async function signInThroughUi(app: App, which: 'user' | 'user2' = 'user') {
-  const env = testServerEnv()
-  await addServer(app)
-  await openPasswordLogin(app)
-  await submitPassword(app, which === 'user' ? env.user : env.user2, which === 'user' ? env.password : env.password2)
-}
-
 /** The drawer's profile entry (user name + server name); activating it switches user. */
 export const profileEntry = (page: Page) => page.locator('[data-shell-drawer] [data-drawer-id="profile"]')

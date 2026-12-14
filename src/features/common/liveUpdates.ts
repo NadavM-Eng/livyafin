@@ -2,17 +2,12 @@
 import type { LibraryUpdateInfo, UserDto, UserItemDataDto } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Query, QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
-import { subscribeLive } from '../../api/live/connection'
+import { subscribeLive, type LiveMessage } from '../../api/live/connection'
 import { isUnstableContent } from '../../api/refreshOnReturn'
 import { handleUnauthorized } from '../../api/session'
 import { sameId } from '../../lib/ids'
-import { useSessionStore } from '../../stores/session'
-import { mapItemsDeep, patchItemInCaches, removeItemFromCaches, withUserData, type ItemDep } from './itemCache'
-
-export interface LiveMessage {
-  MessageType?: string
-  Data?: unknown
-}
+import { patchCurrentUser, useSessionStore } from '../../stores/session'
+import { mapItemsDeep, patchItemInCaches, removeItemFromCaches, withUserData, type ItemDep } from '../../api/itemCache'
 
 /** Watched/favourite changes come in small bursts (a season marked watched): one refresh this long after the first. */
 export const USER_DATA_QUIET_MS = 1000
@@ -243,7 +238,7 @@ export function createLiveUpdates(qc: QueryClient, env: Partial<LiveUpdatesEnv> 
     const same =
       JSON.stringify([old.Name, old.PrimaryImageTag, old.Configuration, old.Policy]) === JSON.stringify([dto.Name, dto.PrimaryImageTag, dto.Configuration, dto.Policy])
     if (same) return
-    useSessionStore.setState((s) => (s.current && sameId(s.current.user.id, dto.Id) ? { current: { ...s.current, userDto: { ...s.current.userDto, ...dto } } } : {}))
+    patchCurrentUser(dto.Id, dto)
     // library order, hidden libraries, "hide watched in latest" and the like shape the drawer and Home
     invalidate((q) => {
       const k = q.queryKey

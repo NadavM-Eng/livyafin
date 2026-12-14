@@ -1,18 +1,10 @@
+import { isTextEntry } from '../../ui/lib/focus'
 import { useContext, useEffect, useRef } from 'react'
 import { UNSAFE_DataRouterContext, useLocation } from 'react-router'
 import { useGoBack } from './useGoBack'
 
 /** Keys that act as the TV remote's Back: Escape, and the Back key of TV browsers. */
 const BACK_KEYS = new Set(['Escape', 'GoBack', 'XF86Back'])
-
-function isTyping(el: Element | null): boolean {
-  if (!(el instanceof HTMLElement)) return false
-  if (el.isContentEditable || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true
-  if (el instanceof HTMLInputElement) {
-    return !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'image', 'color', 'file'].includes(el.type)
-  }
-  return false
-}
 
 /** An open dialog, menu or listbox owns Escape. */
 function overlayOpen(): boolean {
@@ -62,7 +54,7 @@ export function useBackKey(intercept?: () => boolean) {
     const onKey = (e: KeyboardEvent) => {
       if (!BACK_KEYS.has(e.key) || e.defaultPrevented || e.repeat) return
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
-      if (isTyping(document.activeElement) || overlayOpen()) return
+      if (isTextEntry(document.activeElement) || overlayOpen()) return
       e.preventDefault()
       const state = router?.state
       if (state && state.navigation.state !== 'idle') {

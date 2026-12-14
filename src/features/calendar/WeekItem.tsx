@@ -1,7 +1,7 @@
 // One release in a Week column: the mark and title with its end mark, the time and code (or "All day · Cinema release"), and the episode name.
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
-import cal from './calendar.module.css'
+import cal from '../../ui/webLook/webLook.module.css'
 import { endMark } from './calendarEntries'
 import { formatTime } from './calendarFormat'
 import { useCalendarUi } from './calendarUiContext'

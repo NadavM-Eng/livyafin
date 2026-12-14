@@ -1,14 +1,15 @@
 // One day of the desktop month: the day number (a link to Day view, today in the primary square with "Today"), its lines and "N more".
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
-import cal from './calendar.module.css'
-import { dayKey, fromDayKey } from './calendarDates'
+import cal from '../../ui/webLook/webLook.module.css'
+import { fromDayKey } from './calendarDates'
 import { splitOverflow } from './calendarEntries'
 import { formatDayNumber } from './calendarFormat'
 import { useCalendarUi } from './calendarUiContext'
 import { EntryLine } from './EntryLine'
 import styles from './MonthGrid.module.css'
 import type { CalendarDay } from './types'
+import { dayKey } from '../../lib/localDay'
 
 export type MonthCellProps = {
   day: CalendarDay

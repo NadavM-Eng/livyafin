@@ -3,9 +3,10 @@
  * observer callback: a state update there re-lays the observed element within the same frame, which Safari
  * reports as "ResizeObserver loop completed with undelivered notifications". `onResize` reads the sizes it needs
  * itself and must keep the old state when nothing changed (`setX((prev) => (same ? prev : next))`; a primitive
- * state does that by itself). Returns the cleanup.
+ * state does that by itself). Returns the cleanup. Without a ResizeObserver (jsdom) it observes nothing.
  */
 export function observeResize(targets: Element | readonly Element[], onResize: () => void): () => void {
+  if (typeof ResizeObserver !== 'function') return () => {}
   let raf = 0
   const ro = new ResizeObserver(() => {
     cancelAnimationFrame(raf)

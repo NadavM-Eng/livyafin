@@ -5,21 +5,20 @@ import { useParams } from 'react-router'
 import { nav } from '../../../app/nav'
 import { useApi } from '../../../api/session'
 import { useLogFiles, useLogText } from '../api/maintenance'
-import { rawRequest } from '../api/raw'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { relativeTime } from '../overview/overviewModel'
-import { useNow } from '../overview/useNow'
-import { AdminButton } from '../ui/AdminButton'
+import { rawRequest } from '../../../api/raw'
+import { WebButton } from '../../../ui/web/WebButton'
 import { adminBytes } from '../ui/bytes'
-import { Chip } from '../ui/Chip'
-import { LineIcon } from '../ui/LineIcon'
-import { notice } from '../ui/notices'
+import { Chip } from '../../../ui/web/Chip'
+import { LineIcon } from '../../../ui/web/LineIcon'
+import { copyWithNotice, notice } from '../ui/notices'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel } from '../ui/Panel'
-import { TextInput } from '../ui/TextInput'
-import devices from '../devices/Devices.module.css'
 import { filterLog, levelCounts, levelGroup, parseLog, type LevelGroup, type LogEntry } from './logModel'
 import styles from './LogViewer.module.css'
+import { useNow } from '../../../lib/useNow'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { adminWhen } from '../ui/adminWhen'
+import { SearchField } from '../../../ui/web/SearchField'
 
 /** Files above this are offered as a download only (the server sends the whole file, and the browser would hold it all). */
 const VIEW_LIMIT_BYTES = 20 * 1024 * 1024
@@ -35,7 +34,7 @@ export default function LogViewerPage() {
   const size = file?.Size ?? 0
   const tooBig = size > VIEW_LIMIT_BYTES
   const text = useLogText(name, !!files.data && !tooBig)
-  const now = useNow()
+  const now = useNow(30_000)
   const entries = useMemo(() => (text.data != null ? parseLog(text.data) : []), [text.data])
   const counts = useMemo(() => levelCounts(entries), [entries])
   const [groups, setGroups] = useState<Set<LevelGroup> | null>(null)
@@ -76,11 +75,7 @@ export default function LogViewerPage() {
       notice(t('web_admin_maint_download_failed'), { kind: 'error' })
     }
   }
-  const copy = () =>
-    void navigator.clipboard.writeText(visible.map((e) => `${e.time} ${e.level ?? ''} ${e.text}`).join('\n')).then(
-      () => notice(t('web_admin_maint_lines_copied', { count: visible.length })),
-      () => notice(t('web_admin_server_copy_failed'), { kind: 'error' }),
-    )
+  const copy = () => copyWithNotice(visible.map((e) => `${e.time} ${e.level ?? ''} ${e.text}`).join('\n'), t('web_admin_maint_lines_copied', { count: visible.length }))
   const toggle = (g: LevelGroup | 'all') => {
     if (g === 'all') return setGroups(new Set(['info', 'warn', 'error']))
     const next = new Set(chosen)
@@ -105,7 +100,7 @@ export default function LogViewerPage() {
   const all = chosen.size === 3
   const title = all ? t('web_admin_maint_log_all') : [...chosen].map((g) => t(`web_admin_maint_log_${g}`)).join(t('web_admin_maint_log_and'))
   const sub = file
-    ? [adminBytes(size, lang), ...(text.data != null ? [t('web_admin_maint_log_lines', { count: text.data.split('\n').length })] : []), ...(file.DateModified ? [t('web_admin_maint_log_updated', { p1: relativeTime(file.DateModified, now, lang) ?? '' })] : [])].join(' · ')
+    ? [adminBytes(size, lang), ...(text.data != null ? [t('web_admin_maint_log_lines', { count: text.data.split('\n').length })] : []), ...(file.DateModified ? [t('web_admin_maint_log_updated', { p1: adminWhen(Date.parse(file.DateModified), now, lang, true) })] : [])].join(' · ')
     : null
 
   return (
@@ -117,15 +112,15 @@ export default function LogViewerPage() {
         end={
           <>
             {!tooBig && (
-              <AdminButton kind="text" onClick={copy} disabled={!text.data} data-admin-action="copy-log">
+              <WebButton kind="text" onClick={copy} disabled={!text.data} data-admin-action="copy-log">
                 <LineIcon name="copy" />
                 {t('web_admin_server_copy')}
-              </AdminButton>
+              </WebButton>
             )}
-            <AdminButton kind="text" onClick={() => void download()} disabled={!file} data-admin-action="download-log">
+            <WebButton kind="text" onClick={() => void download()} disabled={!file} data-admin-action="download-log">
               <LineIcon name="download" />
               {t('web_admin_maint_download')}
-            </AdminButton>
+            </WebButton>
           </>
         }
       />
@@ -140,9 +135,9 @@ export default function LogViewerPage() {
           <div className={styles.tooBig}>
             <LineIcon name="info" size={20} />
             <span>{t('web_admin_maint_too_big', { p1: adminBytes(size, lang), p2: adminBytes(VIEW_LIMIT_BYTES, lang) })}</span>
-            <AdminButton kind="primary" onClick={() => void download()} data-admin-action="download-big">
+            <WebButton kind="primary" onClick={() => void download()} data-admin-action="download-big">
               {t('web_admin_maint_download_size', { p1: adminBytes(size, lang) })}
-            </AdminButton>
+            </WebButton>
           </div>
         </Panel>
       ) : (
@@ -160,10 +155,7 @@ export default function LogViewerPage() {
               ))}
             </div>
             <div className={styles.search}>
-              <span className={devices.search}>
-                <LineIcon name="search" className={devices.searchIcon} />
-                <TextInput value={query} onChange={(v) => (setQuery(v), setHit(0))} label={t('web_admin_maint_search_log')} placeholder={t('web_admin_maint_search_log')} width={240} className={devices.searchInput} name="search" />
-              </span>
+              <SearchField value={query} onChange={(v) => (setQuery(v), setHit(0))} label={t('web_admin_maint_search_log')} width={240} />
               {q && (
                 <>
                   <span className={styles.hits} role="status">
@@ -210,12 +202,12 @@ export default function LogViewerPage() {
               </div>
               <div className={styles.foot}>
                 <span className={styles.footText}>{t('web_admin_maint_showing_newest', { p1: visible.length.toLocaleString(lang), p2: matching.length.toLocaleString(lang) })}</span>
-                <AdminButton kind="text" onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight })} data-admin-log-end>
+                <WebButton kind="text" onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight })} data-admin-log-end>
                   <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                     <path d="M6 9l6 6 6-6" />
                   </svg>
                   {t('web_admin_maint_jump_end')}
-                </AdminButton>
+                </WebButton>
               </div>
             </>
           )}

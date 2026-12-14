@@ -22,7 +22,8 @@ export default defineConfig<SuiteOptions>({
   globalTeardown: './e2e/global-teardown.ts',
   fullyParallel: true,
   forbidOnly: CI,
-  retries: CI ? 1 : 0,
+  // One retry, used only by the tests on e2e/flaky.json: e2e/fixtures/flaky.ts ends every other retry at once.
+  retries: 1,
   // Shares the machine with people: 4 workers by default, E2E_WORKERS to change it.
   workers: Number(process.env.E2E_WORKERS ?? 4),
   timeout: 60_000,
@@ -77,7 +78,7 @@ export default defineConfig<SuiteOptions>({
       name: 'writes',
       grep: /@writes/,
       dependencies: ['setup'],
-      use: { ...CH, ...DESKTOP, storageState: storageStatePath('writes') },
+      use: { ...CH, ...DESKTOP, storageState: storageStatePath('writes'), accountWrites: 'the writes project changes the throwaway server on purpose' },
     },
     {
       // Admin panel tests: the signed-in user is the throwaway server's administrator. They change server state, so
@@ -86,7 +87,7 @@ export default defineConfig<SuiteOptions>({
       name: 'admin',
       grep: /@admin/,
       dependencies: ['setup'],
-      use: { ...CH, ...DESKTOP, storageState: storageStatePath('admin') },
+      use: { ...CH, ...DESKTOP, storageState: storageStatePath('admin'), accountWrites: 'admin tests manage users and sessions of the throwaway server (most of it mocked)' },
     },
     // Other engines: a smoke subset (sign-in, Home, a library, a detail page, search, menus) so the default run
     // stays fast. Headless and muted there too (Firefox has no --mute-audio: its volume pref instead).

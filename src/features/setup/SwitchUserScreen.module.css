@@ -83,20 +83,6 @@
   text-align: center;
 }
 
-.hint {
-  composes: t-bodySmall from global;
-  margin: 0;
-  color: var(--c-on-surface-variant);
-  text-align: center;
-}
-
-/* Typing anywhere needs a keyboard: touch screens do not get the hint. */
-@media (hover: none) {
-  .hint {
-    display: none;
-  }
-}
-
 /* The people list is on its way (a busy Jellyfin can take 20 s): a small spinner, then "Jellyfin is busy, still
    loading…"; the grid under it already holds this device's people and "Another account". */
 .listStatus {

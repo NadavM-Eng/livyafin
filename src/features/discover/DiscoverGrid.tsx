@@ -1,3 +1,4 @@
+import { noHover } from '../../lib/media'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
@@ -11,15 +12,15 @@ import {
   type DiscoverSortAndDirection,
 } from '../../api/seerr'
 import { mayTakeInitialFocus } from '../../app/shell'
-import { bringIntoView, Button, CardGrid, ErrorMessage, focusFromScript, LoadingPage, type CardGridHandle } from '../../ui'
+import { bringIntoView, Button, ErrorMessage, focusFromScript, LoadingPage, type CardGridHandle } from '../../ui'
 import { gridArrivalStep } from './gridArrival'
 import { loadScroll } from '../../ui/rows/scrollMemory'
-import { DiscoverCard } from './DiscoverCard'
+import { DiscoverCardGrid } from './DiscoverCardGrid'
 import { DiscoverFilterButton } from './DiscoverFilterButton'
 import collapse from '../common/Collapse.module.css'
 import styles from './DiscoverGrid.module.css'
 import { DiscoverSortButton } from './DiscoverSortButton'
-import { itemDestinationHref } from './links'
+import { itemDestinationHref } from '../common/requests/links'
 import { useHeaderOnFirstRow } from '../common/useHeaderOnFirstRow'
 
 export type DiscoverGridProps = {
@@ -86,7 +87,7 @@ export function DiscoverGrid({ type, initialFilter, title, startIndex = 0, state
     if (step === 'give-up') return
     const start = state.start
     if (start > 0) gridRef.current?.scrollToIndex(start, { focus: false })
-    if (!matchMedia('(hover: hover)').matches) return
+    if (noHover()) return
     // Focus once the card is rendered. A deep start card goes to the pivot like any focus move (CardGrid's
     // align-start jump would cut off its focus scale and ring at the window top).
     // (Not cancelled on re-run: the effect re-runs on every pager change and this runs only once.)
@@ -165,15 +166,13 @@ export function DiscoverGrid({ type, initialFilter, title, startIndex = 0, state
         <ErrorMessage title={t('web_seerr_error_occurred')} detail={pager.error.message} />
       ) : (
         <>
-          <CardGrid
+          <DiscoverCardGrid
             ref={gridRef}
-            count={items.length}
-            columns={{ kind: 'auto', minCardWidth: 140 }}
-            gap={16}
+            items={items}
+            hrefOf={itemDestinationHref}
             restoreKey={restoreKey}
-            getItemKey={(i) => `${items[i].type}-${items[i].id}-${i}`}
+            itemKey={(i) => `${items[i].type}-${items[i].id}-${i}`}
             empty={<p className={styles.empty}>{t('no_results')}</p>}
-            renderItem={(i) => <DiscoverCard item={items[i]} href={itemDestinationHref(items[i])} width="fill" index={i} />}
           />
           <div ref={sentinel} className={styles.sentinel} aria-hidden />
           {pager.isFetchingNextPage ? (

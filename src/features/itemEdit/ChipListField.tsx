@@ -1,9 +1,11 @@
 // A labelled list of short texts (genres, tags, studios): the entries as removable chips, plus a box and Add button for a new one.
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, MaterialIcon, TextField } from '../../ui'
+import { MaterialIcon } from '../../ui'
 import styles from './ItemEdit.module.css'
 import { cleanList } from './metadataModel'
+import { WebButton } from '../../ui/web/WebButton'
+import { TextInput } from '../../ui/web/TextInput'
 
 export function ChipListField({ label, values, onChange }: { label: string; values: string[]; onChange: (values: string[]) => void }) {
   const { t } = useTranslation()
@@ -32,10 +34,10 @@ export function ChipListField({ label, values, onChange }: { label: string; valu
         </div>
       )}
       <div className={styles.row}>
-        <TextField variant="box" label={label} value={text} onChange={setText} onSubmit={add} className={styles.grow} />
-        <Button onClick={add} disabled={!text.trim()}>
+        <TextInput label={label} value={text} onChange={setText} onSubmit={add} className={styles.grow} width="full" />
+        <WebButton kind="default" onClick={add} disabled={!text.trim()}>
           {t('web_item_edit_add')}
-        </Button>
+        </WebButton>
       </div>
     </div>
   )

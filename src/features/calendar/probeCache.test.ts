@@ -1,4 +1,5 @@
 // Tests of the add-on probe's per-tab memory: one answer per server and user, "not installed" included.
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { readProbe, writeProbe } from './api'
 

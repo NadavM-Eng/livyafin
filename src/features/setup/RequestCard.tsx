@@ -5,10 +5,10 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { nav } from '../../app/nav'
 import styles from './RequestCard.module.css'
-import { SignInIcon, type SignInIconName } from './SignInIcon'
 import { clearStoredRequest, type StoredRequest } from './signupStore'
 import { sentAgo, viewOf } from './signupView'
 import { useRequestStatus } from './useSignupQueries'
+import { LineIcon, type LineIconName } from '../../ui/web/LineIcon'
 
 export function RequestCard({ stored }: { stored: StoredRequest }) {
   const { t, i18n } = useTranslation()
@@ -22,7 +22,7 @@ export function RequestCard({ stored }: { stored: StoredRequest }) {
   if (!view || view === 'finished' || view === 'gone') return null
 
   const reset = stored.kind === 'reset'
-  const look: Record<'waiting' | 'choose-password' | 'link-expired' | 'rejected' | 'no-answer', [SignInIconName, string, string]> = {
+  const look: Record<'waiting' | 'choose-password' | 'link-expired' | 'rejected' | 'no-answer', [LineIconName, string, string]> = {
     waiting: ['bell', styles.primary, `${t('web_signup_waiting')}${stored.sentAt != null ? ` · ${t('web_signup_sent_ago', { when: sentAgo(stored.sentAt, status.dataUpdatedAt, i18n.language) })}` : ''}`],
     'choose-password': ['check', styles.green, reset ? t('web_reset_card_approved') : t('web_signup_card_approved')],
     'link-expired': ['lock', styles.muted, t('web_link_expired_title')],
@@ -32,12 +32,12 @@ export function RequestCard({ stored }: { stored: StoredRequest }) {
   const [icon, tone, line] = look[view]
   return (
     <Link to={nav.signup()} className={clsx(styles.card, tone)} data-focusable data-request-card={view}>
-      <SignInIcon name={icon} size={20} className={styles.icon} />
+      <LineIcon name={icon} size={20} className={styles.icon} />
       <span className={styles.text}>
         <b className={styles.title}>{reset ? t('web_reset_your_request') : t('web_signup_your_request')}</b>
         <span className={styles.line}>{line}</span>
       </span>
-      <SignInIcon name="chevronEnd" size={18} className={styles.chevron} />
+      <LineIcon name="chevronEnd" size={18} className={styles.chevron} />
     </Link>
   )
 }

@@ -39,14 +39,6 @@
   composes: t-titleSmall from global;
 }
 
-.flipRtl {
-  transform: none;
-}
-
-:global([dir='rtl']) .flipRtl {
-  transform: scaleX(-1);
-}
-
 .menuSpinner {
   display: flex;
   justify-content: center;

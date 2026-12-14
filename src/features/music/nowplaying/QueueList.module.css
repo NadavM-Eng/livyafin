@@ -21,7 +21,16 @@
   scrollbar-width: thin;
 }
 
+/* the virtual list's full height; its rows are placed in it by offset */
+.space {
+  position: relative;
+  flex: none;
+}
+
 .entry {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
   padding-inline-end: 8px;
   border-radius: 8px;
   background: rgb(from var(--c-surface) r g b / 0.5);

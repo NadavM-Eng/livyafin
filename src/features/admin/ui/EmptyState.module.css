@@ -1,11 +1,9 @@
 /* A panel's centred state (components sheet K-Tables "Panel states"): 32px icon (red for errors), title at weight 500, a quiet line at most 320px wide, the action under it. */
 .empty {
-  display: flex;
+  composes: w-stack-6 from global;
   flex: 1;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   padding: 12px;
   text-align: center;
 }
@@ -26,12 +24,12 @@
 }
 
 .title {
-  composes: label from './AdminType.module.css';
+  composes: w-label from global;
   color: var(--c-on-surface);
 }
 
 .hint {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   max-inline-size: 320px;
   color: var(--c-on-surface-variant);
 }

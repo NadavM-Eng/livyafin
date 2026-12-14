@@ -1,23 +1,26 @@
 // The device dialogs: rename one device, and "Clean up old devices" (choose how long unused, see who loses which devices, remove them all at once).
+import form from '../../../ui/web/DialogForm.module.css'
+import { Field } from '../../../ui/web/Field'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { notice } from '../ui/notices'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
+import { adminWhen } from '../ui/adminWhen'
 import { Avatar } from '../ui/Avatar'
-import { Select } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
-import dialog from '../users/UserDialogs.module.css'
+import { Select } from '../../../ui/web/Select'
+import { TextInput } from '../../../ui/web/TextInput'
 import { reportRemoval, useRemoveDevices, useRenameDevice } from './deviceMutations'
 import styles from './Devices.module.css'
 import { byPerson, CLEANUP_DAYS, cleanupCandidates, type DeviceRow } from './devicesModel'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebDialog } from '../../../ui/web/WebDialog'
 
 export function RenameDeviceDialog({ device, onClose }: { device: DeviceRow | null; onClose: () => void }) {
   const { t } = useTranslation()
   return (
-    <AdminDialog open={device != null} onClose={onClose} label={t('web_admin_devices_rename_title', { p1: device?.name ?? '' })} size="normal">
+    <WebDialog open={device != null} onClose={onClose} title={t('web_admin_devices_rename_title', { p1: device?.name ?? '' })} size="normal">
       {device && <RenameForm device={device} onClose={onClose} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -27,7 +30,7 @@ function RenameForm({ device, onClose }: { device: DeviceRow; onClose: () => voi
   const rename = useRenameDevice()
   return (
     <form
-      className={dialog.dialog}
+      className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
         rename.mutate(
@@ -42,22 +45,17 @@ function RenameForm({ device, onClose }: { device: DeviceRow; onClose: () => voi
       }}
       data-admin-rename-device
     >
-      <div className={dialog.titleRow}>
-        <h2 className={dialog.title}>{t('web_admin_devices_rename_title', { p1: device.name })}</h2>
-      </div>
-      <label className={dialog.field}>
-        <span className={dialog.label}>{t('web_admin_devices_rename_field')}</span>
+      <Field label={t('web_admin_devices_rename_field')} help={t('web_admin_devices_rename_help')}>
         <TextInput value={name} onChange={setName} label={t('web_admin_devices_rename_field')} width="full" autoFocus maxLength={64} name="device-name" />
-        <span className={dialog.help}>{t('web_admin_devices_rename_help')}</span>
-      </label>
-      <div className={dialog.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose}>
-          {t('web_admin_users_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" type="submit" disabled={rename.isPending} data-admin-rename-save>
+      </Field>
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" type="submit" disabled={rename.isPending} data-admin-rename-save>
           {t('web_admin_devices_rename')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </form>
   )
 }
@@ -66,9 +64,9 @@ export function CleanDevicesDialog({ open, rows, now, onClose }: { open: boolean
   const { t } = useTranslation()
   return (
     // the same head as every destructive question: the red warning sign and a question (audit F20)
-    <AdminDialog open={open} onClose={onClose} title={t('web_admin_devices_clean_question')} icon="danger" size="form">
+    <WebDialog open={open} onClose={onClose} title={t('web_admin_devices_clean_question')} icon="danger" size="form">
       {open && <CleanForm rows={rows} now={now} onClose={onClose} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -78,7 +76,7 @@ function CleanForm({ rows, now, onClose }: { rows: readonly DeviceRow[]; now: nu
   const remove = useRemoveDevices()
   const gone = cleanupCandidates(rows, days, now)
   const people = byPerson(gone)
-  const date = (ms: number) => (ms ? new Intl.DateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(ms) : '–')
+  const date = (ms: number) => adminWhen(ms, now, i18n.language, true)
   return (
     <div className={styles.cleanBody} data-admin-clean-devices>
       <div className={styles.cleanRow}>
@@ -105,12 +103,12 @@ function CleanForm({ rows, now, onClose }: { rows: readonly DeviceRow[]; now: nu
           ))}
         </ul>
       )}
-      <p className={dialog.help}>{t('web_admin_devices_clean_help')}</p>
-      <div className={dialog.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose}>
-          {t('web_admin_users_cancel')}
-        </AdminButton>
-        <AdminButton
+      <p className={form.help}>{t('web_admin_devices_clean_help')}</p>
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton
           kind="danger"
           disabled={gone.length === 0 || remove.isPending}
           onClick={() =>
@@ -127,8 +125,8 @@ function CleanForm({ rows, now, onClose }: { rows: readonly DeviceRow[]; now: nu
           data-admin-clean-confirm
         >
           {t('web_admin_devices_remove_many', { count: gone.length })}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </div>
   )
 }

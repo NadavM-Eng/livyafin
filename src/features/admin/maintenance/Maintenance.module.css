@@ -1,10 +1,7 @@
 /* The Maintenance pages (boards M-Tasks, M-Task, M-Backups, M-Logs, M-LogViewer): table cells, the task page's panels and triggers, backups, logs and the log viewer. */
 .taskName {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary adm-ellipsis from global;
   display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font-weight: 500;
   color: var(--c-on-surface);
   text-decoration: none;
@@ -16,7 +13,7 @@
 }
 
 .taskName:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -55,7 +52,7 @@
 
 /* the task page (M-Task) */
 .help {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0 0 8px;
   color: var(--c-on-surface-variant);
 }
@@ -68,7 +65,7 @@
 }
 
 .serverSays {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   gap: 8px;
   margin: 8px 0;
@@ -84,7 +81,7 @@
 }
 
 .pageLink {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   display: inline-block;
   margin-block: 4px 8px;
   color: var(--c-primary);
@@ -97,7 +94,7 @@
 }
 
 .pageLink:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -109,7 +106,7 @@
 }
 
 .trigger {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -121,14 +118,12 @@
 
 .trigger:hover,
 .trigger:focus-within {
-  background: var(--admin-pop);
+  background: var(--web-pop);
 }
 
 .triggerText {
-  display: flex;
-  flex-direction: column;
+  composes: w-column from global;
   flex: 1;
-  min-width: 0;
 }
 
 .triggerTitle {
@@ -148,10 +143,8 @@
 }
 
 .ellipsis {
+  composes: adm-ellipsis from global;
   display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .wrap {
@@ -166,7 +159,7 @@
 }
 
 .dangerNote {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   gap: 12px;
   padding: 14px 18px;
@@ -194,10 +187,8 @@
 
 /* logs (M-Logs): a file name opens the viewer */
 .fileLink {
+  composes: adm-ellipsis from global;
   display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   color: var(--c-on-surface);
   text-decoration: none;
 }
@@ -208,7 +199,7 @@
 }
 
 .fileLink:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
   border-radius: 2px;
 }

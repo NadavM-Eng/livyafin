@@ -1,11 +1,11 @@
 // "Your requests" of Request content (nothing typed): the person's own requests, newest first, or "You haven't requested anything yet".
+import { useMyRequests } from '../../api/seerr'
 import { useTranslation } from 'react-i18next'
 import type { MediaRequest } from '../../api/seerr'
 import type { RequestKind } from './KindSwitch'
 import { ofKind } from './kindFilter'
 import { LoadingRows } from './LoadingRows'
 import { MyRequestRow } from './MyRequestRow'
-import { useMyRequests } from './requestQueries'
 import styles from './RequestsPage.module.css'
 import { RequestState } from './RequestState'
 import { ServiceError } from './ServiceError'

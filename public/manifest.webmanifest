@@ -1,7 +1,7 @@
 {
-  "name": "Wholphin Web",
-  "short_name": "Wholphin",
-  "description": "A Jellyfin client for the web, ported from the Wholphin Android TV app.",
+  "name": "Livyafin",
+  "short_name": "Livyafin",
+  "description": "A web client for Jellyfin, based on the Wholphin Android TV app.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

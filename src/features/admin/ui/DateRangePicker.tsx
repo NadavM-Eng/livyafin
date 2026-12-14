@@ -1,14 +1,14 @@
 // Our own range picker for "Custom range…" (board S-Overview-Users): two months side by side, a click for the start and one for the end, the days between lit, days after today and before what the server keeps greyed out, the length and the limit in the footer, Cancel and Apply. Arrow keys move by day and week, Enter picks, Escape closes.
 import clsx from 'clsx'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { menuPositionBelow } from '../../../ui/lib/menuPosition'
-import { useCloseOnBack } from '../../../ui/lib/useCloseOnBack'
-import { addDays, localDay } from '../overview/statsModel'
-import { AdminButton } from './AdminButton'
+import { useAnchoredOverlay } from '../../../ui/lib/useAnchoredOverlay'
+import { WebButton } from '../../../ui/web/WebButton'
 import { addMonths, daysBetween, monthOf, monthWeeks } from './calendar'
 import styles from './DateRangePicker.module.css'
+import { addDays, localDay } from './calendar'
 
 export interface DateRangePickerProps {
   anchor: HTMLElement
@@ -32,22 +32,12 @@ export function DateRangePicker({ anchor, from: from0, to: to0, earliest, keepsD
   const [hover, setHover] = useState<number | null>(null)
   const [focus, setFocus] = useState(to0)
   const [month, setMonth] = useState(addMonths(to0, -1))
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  useCloseOnBack(true, onCancel)
-
-  useLayoutEffect(() => {
-    const p = panel.current
-    if (p) setPos(menuPositionBelow(anchor, { width: p.offsetWidth, height: p.offsetHeight }))
-  }, [anchor])
+  // under its opener; Back, a press outside and a resize cancel it, focus goes back to the opener
+  const { ref: panel, style: placed } = useAnchoredOverlay({ open: true, anchor, onClose: onCancel, place: menuPositionBelow })
+  // the focused day starts with focus (data-initial-focus) and keeps it as the arrow keys move it
   useEffect(() => {
-    if (pos) panel.current?.querySelector<HTMLElement>(`[data-day="${focus}"]`)?.focus({ preventScroll: true })
-  }, [pos, focus])
-  useEffect(() => {
-    const outside = (e: PointerEvent) => !panel.current?.contains(e.target as Node) && !anchor.contains(e.target as Node) && onCancel()
-    document.addEventListener('pointerdown', outside, true)
-    return () => document.removeEventListener('pointerdown', outside, true)
-  }, [anchor, onCancel])
+    panel.current?.querySelector<HTMLElement>(`[data-day="${focus}"]`)?.focus({ preventScroll: true })
+  }, [focus, panel])
 
   const blocked = (day: number) => day > today || (earliest != null && day < earliest)
   const pick = (day: number) => {
@@ -89,7 +79,7 @@ export function DateRangePicker({ anchor, from: from0, to: to0, earliest, keepsD
   const heads = Array.from({ length: 7 }, (_, i) => weekday.format(new Date(2024, 0, 1 + i)))
 
   const grid = (m: number) => (
-    <div className={styles.month} key={m}>
+    <div key={m}>
       <div className={styles.monthName}>{monthName.format(new Date(m))}</div>
       <div className={styles.grid} role="grid" aria-label={monthName.format(new Date(m))}>
         <div role="row" className={styles.row}>
@@ -117,6 +107,7 @@ export function DateRangePicker({ anchor, from: from0, to: to0, earliest, keepsD
                   onClick={() => pick(day)}
                   onPointerEnter={() => to == null && !blocked(day) && setHover(day)}
                   data-day={day}
+                  data-initial-focus={day === focus || undefined}
                 >
                   {new Date(day).getDate()}
                 </button>
@@ -134,7 +125,7 @@ export function DateRangePicker({ anchor, from: from0, to: to0, earliest, keepsD
       role="dialog"
       aria-label={t('web_admin_kit_range_title')}
       className={styles.panel}
-      style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}
+      style={placed}
       onKeyDown={onKey}
       data-admin-range-picker
     >
@@ -159,12 +150,12 @@ export function DateRangePicker({ anchor, from: from0, to: to0, earliest, keepsD
           {t('web_admin_kit_range_days', { count: length })}
           {keepsDays != null && ` · ${t('web_admin_kit_range_keeps', { count: keepsDays })}`}
         </span>
-        <AdminButton kind="text" onClick={onCancel}>
-          {t('web_admin_api_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" disabled={to == null} onClick={() => to != null && onApply(lo, hi)} data-admin-range-apply>
+        <WebButton kind="text" onClick={onCancel}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" disabled={to == null} onClick={() => to != null && onApply(lo, hi)} data-admin-range-apply>
           {t('web_admin_kit_range_apply')}
-        </AdminButton>
+        </WebButton>
       </div>
     </div>,
     document.body,

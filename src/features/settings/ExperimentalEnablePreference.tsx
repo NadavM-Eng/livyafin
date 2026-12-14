@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getPref, setPref, usePrefs } from '../../stores/preferences'
-import { ConfirmDialog } from '../../ui'
-import { SwitchPreference } from './SwitchPreference'
+import { SwitchPreference } from '../../ui/prefs/SwitchPreference'
+import { Confirm } from '../../ui/web/Confirm'
 
 /** ExperimentalPreference.Enable (PreferencesContent.kt:630-668): off at once; turning it on asks first. */
 export function ExperimentalEnablePreference({ id, title }: { id: string; title: string }) {
@@ -18,7 +18,7 @@ export function ExperimentalEnablePreference({ id, title }: { id: string; title:
         summary={t(value ? 'enabled' : 'disabled')}
         onToggle={() => (getPref('experimentalEnable') ? setPref('experimentalEnable', false) : setConfirm(true))}
       />
-      <ConfirmDialog
+      <Confirm
         open={confirm}
         title={t('confirm_enable_experimental_title')}
         body={t('confirm_enable_experimental_body')}

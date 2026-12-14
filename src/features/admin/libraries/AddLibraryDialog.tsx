@@ -4,21 +4,26 @@ import { useTranslation } from 'react-i18next'
 import { useAddLibrary, useAvailableOptions, useVirtualFolders, type PathInfo } from '../api/libraries'
 import { useFolderFetchers } from '../api/server'
 import { describeAdminError } from '../api/useAdminMutation'
-import { normaliseId } from '../overview/statsModel'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { FolderBrowser } from '../ui/FolderBrowser'
-import { RowAction } from '../ui/FormRow'
-import { TextInput } from '../ui/TextInput'
+import { RowAction } from '../../../ui/web/FormRow'
+import { TextInput } from '../../../ui/web/TextInput'
+import form from '../../../ui/web/DialogForm.module.css'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
+import { FieldError } from '../../../ui/web/FieldError'
+import { Field } from '../../../ui/web/Field'
 import styles from './LibraryDialogs.module.css'
 import { defaultLibraryOptions, NEW_LIBRARY_TYPES, typeKey, type NewLibraryType } from './librariesModel'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { normaliseId } from '../api/ids'
+import { nameTaken } from '../../../lib/names'
 
 export function AddLibraryDialog({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (itemId: string | null) => void }) {
   const { t } = useTranslation()
   return (
-    <AdminDialog open={open} onClose={onClose} label={t('web_admin_libraries_add_title')} size="wide">
+    <WebDialog open={open} onClose={onClose} title={t('web_admin_libraries_add_title')} size="wide">
       {open && <AddLibraryForm onClose={onClose} onAdded={onAdded} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -34,7 +39,7 @@ function AddLibraryForm({ onClose, onAdded }: { onClose: () => void; onAdded: (i
   const [error, setError] = useState<string | null>(null)
   const shownName = name ?? t(typeKey(type))
   const trimmed = shownName.trim()
-  const taken = trimmed !== '' && (folders.data ?? []).some((f) => (f.Name ?? '').toLocaleLowerCase() === trimmed.toLocaleLowerCase())
+  const taken = nameTaken(trimmed, (folders.data ?? []).map((f) => f.Name))
 
   const submit = () => {
     if (!trimmed || taken || add.isPending || !available.data) return
@@ -54,12 +59,9 @@ function AddLibraryForm({ onClose, onAdded }: { onClose: () => void; onAdded: (i
   }
 
   return (
-    <div className={styles.dialog} data-admin-add-library>
-      <div className={styles.titleRow}>
-        <h2 className={styles.title}>{t('web_admin_libraries_add_title')}</h2>
-      </div>
-      <div className={styles.field}>
-        <span className={styles.label} id="add-library-type">
+    <div className={form.form} data-admin-add-library>
+      <div className={form.field}>
+        <span className={form.label} id="add-library-type">
           {t('web_admin_libraries_content_type')}
         </span>
         <div className={styles.types} role="radiogroup" aria-labelledby="add-library-type">
@@ -70,15 +72,13 @@ function AddLibraryForm({ onClose, onAdded }: { onClose: () => void; onAdded: (i
           ))}
         </div>
       </div>
-      <label className={styles.field}>
-        <span className={styles.label}>{t('web_admin_libraries_display_name')}</span>
+      <Field label={t('web_admin_libraries_display_name')} error={taken && t('web_admin_libraries_name_taken')}>
         <TextInput value={shownName} onChange={setName} label={t('web_admin_libraries_display_name')} width={600} invalid={taken} maxLength={80} name="name" />
-        {taken && <span className={styles.error}>{t('web_admin_libraries_name_taken')}</span>}
-      </label>
-      <div className={styles.field}>
-        <span className={styles.label}>{t('web_admin_libraries_folders')}</span>
+      </Field>
+      <div className={form.field}>
+        <span className={form.label}>{t('web_admin_libraries_folders')}</span>
         {paths.length === 0 ? (
-          <span className={styles.help}>{t('web_admin_libraries_no_folders_yet')}</span>
+          <span className={form.help}>{t('web_admin_libraries_no_folders_yet')}</span>
         ) : (
           <ul className={styles.paths}>
             {paths.map((p) => (
@@ -102,19 +102,15 @@ function AddLibraryForm({ onClose, onAdded }: { onClose: () => void; onAdded: (i
           onPick={(path, networkPath) => setPaths((list) => (list.some((x) => x.Path === path) ? list : [...list, { Path: path, ...(networkPath ? { NetworkPath: networkPath } : {}) }]))}
         />
       </div>
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-      <div className={styles.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose}>
-          {t('web_admin_libraries_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" disabled={!trimmed || taken || add.isPending || !available.data} onClick={submit} data-admin-add-library-submit>
+      {error && <FieldError>{error}</FieldError>}
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" disabled={!trimmed || taken || add.isPending || !available.data} onClick={submit} data-admin-add-library-submit>
           {t('web_admin_libraries_add')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </div>
   )
 }

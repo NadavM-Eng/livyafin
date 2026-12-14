@@ -5,7 +5,10 @@
 //   WholphinWeb.exe [--port <n>] --command ping|state|tooltip|menu|status|open|admin|logs|show-status|double-click|restart|stop|start|quit
 //
 // --home defaults to the folder above the exe (dev\native when the exe sits in dev\native\bin), --config to
-// <home>\server.env, --node to NATIVE_NODE of the configuration or else node.exe on PATH. --auto: started by the
+// <home>\server.env, --node to NATIVE_NODE of the configuration or else node.exe on PATH. The download's build
+// (package.ps1 -Portable, Build.Portable) uses its own layout instead: home <exe folder>\app, the scripts and node.exe
+// in app\bin, the configuration server.env beside the exe, written from server.example.env on the first start, and the
+// extra commands settings and autostart. --auto: started by the
 // sign-in task or its watchdog repeat: a tray already running the port, or a Quit during this sign-in (run\<port>\quit),
 // means exit at once, silently; a server held by stop.ps1 stays stopped. Started by hand, it clears both. --test-open: write what "Open ..." and "Show status" would
 // show to a file instead of opening a browser, Explorer or a window (for headless tests).
@@ -16,7 +19,11 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -73,26 +80,29 @@ namespace WholphinWeb
 
         public string BaseUrl { get { return "http://" + Host + ":" + Port + "/"; } }
         public string LockPipe { get { return "wholphin-web-native-" + Port; } }
-        public static string TrayPipe(int port) { return "wholphin-web-tray-" + port; }
+        /// <summary>The tray's command pipe; the download's own name, so it never answers for (or talks to) the owner's tray of the same port.</summary>
+        public static string TrayPipe(int port) { return (Build.Portable ? Build.AppName.ToLowerInvariant() : "wholphin-web") + "-tray-" + port; }
 
         public static Settings Resolve(Options o, bool needEndpoint)
         {
             var s = new Settings();
-            s.BinDir = Path.GetDirectoryName(Path.GetFullPath(Application.ExecutablePath));
-            s.Home = Path.GetFullPath(o.Home ?? Path.Combine(s.BinDir, "..")).TrimEnd('\\', '/');
-            s.Config = Path.GetFullPath(o.Config ?? Path.Combine(s.Home, "server.env"));
+            string exeDir = ExeDir;
+            s.BinDir = Build.Portable ? Path.Combine(exeDir, "app", "bin") : exeDir;
+            s.Home = Path.GetFullPath(o.Home ?? DefaultHome(exeDir)).TrimEnd('\\', '/');
+            s.Config = ConfigPath(o, s.Home);
             s.SupervisorJs = Path.Combine(s.BinDir, "supervise.mjs");
             s.NativeCli = Path.Combine(s.BinDir, "native-cli.mjs");
             s.Auto = o.Auto;
             s.TestOpen = o.TestOpen == null ? null : Path.GetFullPath(o.TestOpen);
             s.Port = o.Port;
             s.Host = "127.0.0.1";
-            s.Node = o.Node ?? FindOnPath("node.exe");
+            s.Node = o.Node ?? (Build.Portable ? Path.Combine(s.BinDir, "node.exe") : FindOnPath("node.exe"));
             if (needEndpoint)
             {
-                if (s.Node == null || !File.Exists(s.Node)) throw new InvalidOperationException("node.exe was not found (install Node.js, or pass --node)");
+                string unpack = " is missing from " + s.BinDir + " (unpack the whole download again)";
+                if (s.Node == null || !File.Exists(s.Node)) throw new InvalidOperationException(Build.Portable ? "node.exe" + unpack : "node.exe was not found (install Node.js, or pass --node)");
                 if (!File.Exists(s.Config)) throw new InvalidOperationException("configuration file not found: " + s.Config);
-                if (!File.Exists(s.SupervisorJs) || !File.Exists(s.NativeCli)) throw new InvalidOperationException("supervise.mjs or native-cli.mjs is missing next to the exe (run tools\\windows\\package.ps1)");
+                if (!File.Exists(s.SupervisorJs) || !File.Exists(s.NativeCli)) throw new InvalidOperationException(Build.Portable ? "supervise.mjs or native-cli.mjs" + unpack : "supervise.mjs or native-cli.mjs is missing next to the exe (run tools\\windows\\package.ps1)");
                 var args = Quote(s.NativeCli) + " endpoint " + Quote(s.Config) + (o.Port > 0 ? " " + o.Port : "");
                 string err;
                 string json = RunCapture(s.Node, args, s.Home, out err);
@@ -115,13 +125,92 @@ namespace WholphinWeb
             return s;
         }
 
-        /// <summary>run\&lt;port&gt; of a home (the exe's parent folder when none is given), without asking node anything.</summary>
+        /// <summary>run\&lt;port&gt; of a home (the default home when none is given), without asking node anything.</summary>
         public static string RunDirOf(string home, int port)
         {
-            string exeDir = Path.GetDirectoryName(Path.GetFullPath(Application.ExecutablePath));
-            string h = Path.GetFullPath(home ?? Path.Combine(exeDir, "..")).TrimEnd('\\', '/');
+            string h = Path.GetFullPath(home ?? DefaultHome(ExeDir)).TrimEnd('\\', '/');
             return Path.Combine(h, "run", port.ToString());
         }
+
+        public static string ExeDir { get { return Path.GetDirectoryName(Path.GetFullPath(Application.ExecutablePath)); } }
+
+        /// <summary>The supervisor's home when --home is not given: the exe's parent folder, or app\ beside the download's exe.</summary>
+        public static string DefaultHome(string exeDir) { return Build.Portable ? Path.Combine(exeDir, "app") : Path.Combine(exeDir, ".."); }
+
+        static string ConfigPath(Options o, string home) { return Path.GetFullPath(o.Config ?? Path.Combine(Build.Portable ? ExeDir : home, "server.env")); }
+
+        /// <summary>
+        /// The download's first start: server.env from server.example.env beside the exe, with a new random SIGNUP_SECRET
+        /// (only sign-up and Seerr access without a sign-in use it; a secret is never shipped). False when it exists.
+        /// </summary>
+        public static bool CreateConfig(Options o)
+        {
+            string config = ConfigPath(o, null);
+            if (File.Exists(config)) return false;
+            string text = File.ReadAllText(Path.Combine(ExeDir, "server.example.env"), Encoding.UTF8);
+            var secret = new byte[32];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(secret);
+            text = Regex.Replace(text, @"(?m)^SIGNUP_SECRET=[ \t]*(?=\r?$)", "SIGNUP_SECRET=" + Convert.ToBase64String(secret));
+            string tmp = config + "." + Process.GetCurrentProcess().Id + ".tmp";
+            File.WriteAllText(tmp, text, new UTF8Encoding(false));
+            try { File.Move(tmp, config); }
+            catch (IOException)
+            {
+                // a second first start won the race
+                if (!File.Exists(config)) throw;
+                File.Delete(tmp);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Why the download will not start the server with the configuration as it is now (native-lib.mjs releaseConfigProblem), or "".</summary>
+        public string ConfigProblem()
+        {
+            try
+            {
+                string err;
+                string text = RunCapture(Node, Quote(NativeCli) + " check " + Quote(Config) + " " + Quote(Home), Home, out err);
+                return text == null ? "settings file: " + err : text.Trim();
+            }
+            catch (Exception e) { return "could not check the settings with node.exe: " + e.Message; }
+        }
+
+        /// <summary>
+        /// The download's folder check (it warns, it does not refuse): another account that may write to the folder,
+        /// app\bin or node.exe could replace a program or put a DLL beside node.exe, and one that may read server.env
+        /// reads its secret. "" when only this account, SYSTEM and the administrators may.
+        /// </summary>
+        public string FolderWarning()
+        {
+            // WriteData, AppendData, DeleteChild, Delete, WRITE_DAC, WRITE_OWNER, GENERIC_ALL, GENERIC_WRITE
+            const int write = 0x2 | 0x4 | 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000;
+            // ReadData, GENERIC_ALL, GENERIC_READ
+            const int read = 0x1 | 0x10000000 | unchecked((int)0x80000000);
+            bool others = OthersMay(ExeDir, write) || OthersMay(BinDir, write) || OthersMay(Node, write) || OthersMay(Config, read);
+            return others ? "Other accounts of this PC can change " + Build.AppName + "'s folder or read its settings, so they could replace its programs or read its secret. Move the folder into your own user folder, such as C:\\Users\\<you>\\AppData\\Local\\" + Build.AppName + "." : "";
+        }
+
+        static bool OthersMay(string path, int rights)
+        {
+            try
+            {
+                FileSystemSecurity acl = Directory.Exists(path) ? (FileSystemSecurity)Directory.GetAccessControl(path) : File.GetAccessControl(path);
+                var me = WindowsIdentity.GetCurrent().User;
+                foreach (FileSystemAccessRule r in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                {
+                    var sid = (SecurityIdentifier)r.IdentityReference;
+                    if (r.AccessControlType != AccessControlType.Allow || (r.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
+                    if (sid == me || sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid)
+                        || sid.IsWellKnown(WellKnownSidType.CreatorOwnerSid) || sid.Value == TrustedInstaller) continue;
+                    if (((int)r.FileSystemRights & rights) != 0) return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        const string TrustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 
         static string FindOnPath(string exe)
         {
@@ -216,7 +305,7 @@ namespace WholphinWeb
                 try { cs = Settings.Resolve(o, o.Port == 0); }
                 catch (Exception e) { return Fail(null, e.Message, false); }
                 var reply = Client.Send(cs.Port, o.Command, 3000);
-                if (reply == null) { Console.Error.WriteLine("No Wholphin Web tray answers on port " + cs.Port + "."); return 1; }
+                if (reply == null) { Console.Error.WriteLine("No " + Build.AppName + " tray answers on port " + cs.Port + "."); return 1; }
                 Console.Out.Write(reply);
                 return 0;
             }
@@ -228,7 +317,14 @@ namespace WholphinWeb
             // Closed with Quit during this sign-in: an --auto run (the watchdog repeat) leaves it closed.
             if (o.Auto && o.Port > 0 && QuitHolds(Settings.RunDirOf(o.Home, o.Port))) return 0;
 
-            bool interactive = !o.Auto && o.TestOpen == null;
+            // The download has no watchdog repeat, so its sign-in start may show a problem too.
+            bool interactive = (!o.Auto || Build.Portable) && o.TestOpen == null;
+            bool firstRun = false;
+            if (Build.Portable)
+            {
+                try { firstRun = Settings.CreateConfig(o); }
+                catch (Exception e) { return Fail(o, "could not write the settings file: " + e.Message, interactive); }
+            }
             Settings s;
             try { s = Settings.Resolve(o, true); }
             catch (Exception e) { return Fail(o, e.Message, interactive); }
@@ -255,7 +351,7 @@ namespace WholphinWeb
                 Application.ThreadException += (sender, e) => log.Write("unexpected error: " + e.Exception);
                 AppDomain.CurrentDomain.UnhandledException += (sender, e) => log.Write("fatal error: " + e.ExceptionObject);
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-                var app = new TrayApp(s, log);
+                var app = new TrayApp(s, log, firstRun);
                 Application.Run(app);
                 mutex.ReleaseMutex();
                 return 0;
@@ -315,21 +411,21 @@ namespace WholphinWeb
         }
 
         /// <summary>One tray per port in this sign-in session.</summary>
-        static string TrayMutex(int port) { return @"Local\WholphinWeb.Tray." + port; }
+        static string TrayMutex(int port) { return @"Local\" + (Build.Portable ? Build.AppName : "WholphinWeb") + ".Tray." + port; }
 
         /// <summary>Startup errors go to logs\tray-errors.log; a message box only when a person started the exe by hand.</summary>
         static int Fail(Options o, string message, bool interactive)
         {
             try
             {
-                string home = o != null && o.Home != null ? o.Home : Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "..");
+                string home = o != null && o.Home != null ? o.Home : Settings.DefaultHome(Settings.ExeDir);
                 string dir = Path.Combine(Path.GetFullPath(home), "logs");
                 Directory.CreateDirectory(dir);
                 File.AppendAllText(Path.Combine(dir, "tray-errors.log"), DateTime.Now.ToString("o") + " " + message + Environment.NewLine);
             }
             catch { }
             try { Console.Error.WriteLine(message); } catch { }
-            if (interactive) MessageBox.Show(message, "Wholphin Web", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (interactive) MessageBox.Show(message, Build.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 2;
         }
     }

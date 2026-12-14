@@ -2,6 +2,7 @@
 import type { ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models'
 import { parseQueueFilter } from './queue'
 import type { PlaybackDestination } from './types'
+import { sameId } from '../../../lib/ids'
 
 const flag = (v: string | null) => v === '1' || v === 'true'
 
@@ -29,7 +30,6 @@ export function destinationFromRoute(kind: 'item' | 'list', itemId: string, sear
   }
 }
 
-const sameId = (a: string | null, b: string | null) => a != null && b != null && a.replace(/-/g, '').toLowerCase() === b.replace(/-/g, '').toLowerCase()
 
 /**
  * Web only: the `/play/:itemId` address follows the queue. When the media entry that was playing is the one the

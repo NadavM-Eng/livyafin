@@ -12,7 +12,7 @@ import type {
 import type { BackendKind, PipelineInfo } from './backends'
 import type { FallbackStep } from './fallback'
 import type { QueueEntry, QueueFilter, SortAndDirection } from './queue'
-import type { StreamChoiceReason } from './streamChoice'
+import type { StreamChoiceReason } from '../../../api/playback/streamChoice'
 import type { SegmentState } from './segments'
 import type { SubtitleData } from './subtitles/loader'
 
@@ -22,7 +22,7 @@ export type { QueueEntry, QueueFilter, SortAndDirection } from './queue'
 export type { SegmentState } from './segments'
 export type { SubtitleData } from './subtitles/loader'
 export type { SubtitleCue } from './subtitles/cues'
-export type { StreamChoiceReason } from './streamChoice'
+export type { StreamChoiceReason } from '../../../api/playback/streamChoice'
 
 /** What to play: the two upstream destinations `Playback` and `PlaybackList` (spec 05 §1). */
 export type PlaybackDestination =
@@ -149,6 +149,10 @@ export interface PlaybackEngineState {
   videoCopy: boolean
   transcodeInfo: TranscodingInfo | null
 
+  /** video streams in server order; a title with two or more offers a choice (web addition, Jellyfin 12) */
+  videoStreams: MediaStream[]
+  /** server index of the chosen video stream, or null for the file's first one (which every path plays by itself) */
+  videoIndex: number | null
   /** audio streams in server order */
   audioStreams: MediaStream[]
   /** subtitle streams, the server profile's preferred language first (CurrentMediaInfo.kt) */
@@ -164,7 +168,6 @@ export interface PlaybackEngineState {
   /** loaded subtitle for the renderer */
   subtitle: SubtitleData | null
   subtitleLoading: boolean
-  subtitleDelayMs: number
   /** the subtitle style sheet is open: a sample line stands in while no cue is on screen (SubtitleLayer) */
   subtitleSample: boolean
 
@@ -175,8 +178,8 @@ export interface PlaybackEngineState {
   muted: boolean
   volume: number
   playbackRate: number
-  /** session max bitrate (bit/s), not persisted (spec 05 §3) */
-  maxBitrate: number
+  /** the Quality choice (owner decision d13): a height from QUALITY_STEPS, or null for Auto; this film only */
+  quality: number | null
   videoWidth: number
   videoHeight: number
 

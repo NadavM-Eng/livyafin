@@ -38,7 +38,9 @@ export function installRefreshOnReturn(win: Pick<Window, 'addEventListener' | 'r
     const back = () => {
       if (doc.visibilityState === 'hidden') return
       const now = Date.now()
-      if (now - last < RETURN_THROTTLE_MS) return
+      // a return soon after the last one refreshes nothing, but the tab is focused again: polls that pause in the
+      // background would otherwise stay paused (a no-op when already focused)
+      if (now - last < RETURN_THROTTLE_MS) return setFocused(true)
       last = now
       // false then true: TanStack refreshes only on a change to focused
       setFocused(false)

@@ -1,7 +1,7 @@
 // The registry of the Overview's quick actions (id, text, icon, subject, look, confirmation, what runs) and the pure rules for a user's chosen set; later waves add their actions here.
 import { nav } from '../../../app/nav'
-import type { AdminButtonKind } from '../ui/AdminButton'
-import { isShipped, SUBJECTS, type Subject, type SubjectId } from './subjects'
+import type { WebButtonKind } from '../../../ui/web/WebButton'
+import type { SubjectId } from './subjects'
 
 export type QuickActionId = 'scan' | 'restart' | 'shutdown' | 'addUser'
 export type QuickIconName = 'scan' | 'restart' | 'power' | 'personAdd'
@@ -20,15 +20,13 @@ export interface QuickAction {
   id: QuickActionId
   labelKey: string
   icon: QuickIconName
-  /** The subject the action belongs to; `route` or `run` need it shipped when `needsSubject` is set. */
+  /** The subject the action belongs to. */
   subject: SubjectId
-  kind: AdminButtonKind
+  kind: WebButtonKind
   confirm?: QuickActionConfirm
   run?: QuickRunId
   /** Opens this address instead of running something. */
   route?: () => string
-  /** The action does nothing until its subject is shipped ("not available yet"). */
-  needsSubject?: boolean
 }
 
 export const QUICK_ACTIONS: readonly QuickAction[] = [
@@ -51,7 +49,6 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
     icon: 'personAdd',
     subject: 'users',
     kind: 'default',
-    needsSubject: true,
     route: () => `${nav.admin.users()}?add=1`,
   },
   {
@@ -84,11 +81,6 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
 
 /** What a user sees before choosing anything. */
 export const DEFAULT_QUICK_ACTIONS: readonly QuickActionId[] = ['scan', 'addUser']
-
-/** True when the action can run now: no subject needed, or its subject is shipped. */
-export function isActionAvailable(action: QuickAction, subjects: readonly Subject[] = SUBJECTS): boolean {
-  return !action.needsSubject || isShipped(action.subject, subjects)
-}
 
 /**
  * The ids to show: `saved` in its order with unknown ids and repeats dropped; the default set when nothing was saved

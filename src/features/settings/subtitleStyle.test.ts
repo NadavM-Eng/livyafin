@@ -11,13 +11,13 @@ describe('cueTextStyle (Media3 SubtitlePainter)', () => {
     expect(DEFAULT_SUBTITLE_STYLE.edgeThickness).toBe(4)
     expect(edgeSizeDp(DEFAULT_SUBTITLE_STYLE)).toBe(2)
     const css = cueTextStyle(DEFAULT_SUBTITLE_STYLE)
-    expect(css.WebkitTextStroke).toBe(`${rem(2)} rgb(0 0 0 / 1.000)`)
+    expect(css.WebkitTextStroke).toBe(`${rem(2)} rgba(0, 0, 0, 1)`)
     expect(css.paintOrder).toBe('stroke fill')
-    expect(cueTextStyle(style({ edgeThickness: 10 })).WebkitTextStroke).toBe(`${rem(5)} rgb(0 0 0 / 1.000)`)
+    expect(cueTextStyle(style({ edgeThickness: 10 })).WebkitTextStroke).toBe(`${rem(5)} rgba(0, 0, 0, 1)`)
   })
 
   it('keeps Media3 own 2dp outline where upstream does not override it (margin and image samples)', () => {
-    expect(cueTextStyle(style({ edgeThickness: 10 }), MEDIA3_EDGE_DP).WebkitTextStroke).toBe(`${rem(2)} rgb(0 0 0 / 1.000)`)
+    expect(cueTextStyle(style({ edgeThickness: 10 }), MEDIA3_EDGE_DP).WebkitTextStroke).toBe(`${rem(2)} rgba(0, 0, 0, 1)`)
   })
 
   it('draws the drop shadow at the fixed 2dp offset whatever the edge size', () => {
@@ -37,12 +37,12 @@ describe('cueTextStyle (Media3 SubtitlePainter)', () => {
 
   it('paints the wrap background on the text itself, without padding, and the box background as a window', () => {
     const wrap = style({ backgroundStyle: 'BG_WRAP', backgroundColor: '#000000', backgroundOpacity: 50 })
-    expect(cueTextStyle(wrap).backgroundColor).toBe('rgb(0 0 0 / 0.498)')
+    expect(cueTextStyle(wrap).backgroundColor).toBe('rgba(0, 0, 0, 0.5)')
     expect(cueTextStyle(wrap).paddingInline).toBeUndefined()
     expect(cueWindowColor(wrap)).toBeNull()
     const boxed = style({ backgroundStyle: 'BG_BOXED', backgroundColor: '#000000', backgroundOpacity: 50 })
     expect(cueTextStyle(boxed).backgroundColor).toBeUndefined()
-    expect(cueWindowColor(boxed)).toBe('rgb(0 0 0 / 0.498)')
+    expect(cueWindowColor(boxed)).toBe('rgba(0, 0, 0, 0.5)')
     expect(cueWindowColor(DEFAULT_SUBTITLE_STYLE)).toBeNull()
   })
 })

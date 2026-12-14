@@ -1,29 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { directStreamUrl, serverUrl, trickplayTileUrl, withApiKey } from '../../../api/playback/urls'
 import { destinationFromRoute, routeFollowTarget } from './destination'
-import { hasPrimaryArtwork } from './platform'
+import { hasPrimaryArtwork, setMediaMetadata } from '../../../api/playback/platform'
 import { parseQueueFilter } from './queue'
-import { getRemoteTrailers } from './trailers'
-
-describe('remote trailers (TrailerService)', () => {
-  it('drops null urls, sorts official first and teasers last, marks YouTube by host', () => {
-    const r = getRemoteTrailers(
-      {
-        RemoteTrailers: [
-          { Name: 'Teaser Trailer', Url: 'https://www.youtube.com/watch?v=a' },
-          { Name: 'Trailer 2', Url: 'https://youtu.be/b' },
-          { Name: 'Official Trailer', Url: 'https://youtube.com/watch?v=c' },
-          { Name: null, Url: 'https://vimeo.com/1' },
-          { Name: 'Broken', Url: null },
-        ],
-      },
-      'Trailer',
-    )
-    // a null name sorts as the fallback "Trailer" (rank 1), before "Trailer 2"
-    expect(r.map((t) => t.name)).toEqual(['Official Trailer', null, 'Trailer 2', 'Teaser Trailer'])
-    expect(r.map((t) => t.subtitle)).toEqual(['YouTube', null, null, 'YouTube'])
-  })
-})
 
 describe('routes and filters', () => {
   it('item destination', () => {
@@ -66,6 +45,25 @@ describe('media session artwork', () => {
     expect(hasPrimaryArtwork({ Type: 'TvChannel', ImageTags: { Primary: 'p' } })).toBe(true)
     expect(hasPrimaryArtwork({ Type: 'Episode', SeriesId: 's', ImageTags: { Primary: 'p' } })).toBe(false)
     expect(hasPrimaryArtwork({ Type: 'Episode', SeriesId: 's', SeriesPrimaryImageTag: 'sp' })).toBe(true)
+  })
+
+  it('loads the artwork once when the metadata is set, so the fetches the browser makes itself come from the cache', () => {
+    const loaded: string[] = []
+    vi.stubGlobal('MediaMetadata', class {})
+    vi.stubGlobal('Image', class {
+      set src(v: string) {
+        loaded.push(v)
+      }
+    })
+    Object.defineProperty(navigator, 'mediaSession', { value: { metadata: null }, configurable: true })
+    try {
+      setMediaMetadata({ title: 'Wing It!', subtitle: '2023', artworkUrl: 'http://jf.test/Items/1/Images/Primary?fillWidth=520' })
+      setMediaMetadata({ title: 'A channel', subtitle: '', artworkUrl: null })
+      expect(loaded).toEqual(['http://jf.test/Items/1/Images/Primary?fillWidth=520'])
+    } finally {
+      vi.unstubAllGlobals()
+      Reflect.deleteProperty(navigator, 'mediaSession')
+    }
   })
 })
 

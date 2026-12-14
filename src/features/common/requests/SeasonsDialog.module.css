@@ -1,0 +1,75 @@
+/* The seasons dialog (R-Show) in the web kit's dialog (560 wide, a sheet on phones): gaps 14; the frame brings the padding and the close button. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.head {
+  display: flex;
+  gap: 16px;
+  padding-inline-end: 40px;
+}
+
+.poster {
+  width: 64px;
+  height: 96px;
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* The show's title: its own direction, aligned to the page's side (docs/spec/design/calendar.md "Titles in either language"). */
+.title {
+  composes: t-headlineSmall from global;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+:global(:root[dir='rtl']) .title {
+  text-align: right;
+}
+
+.sub {
+  composes: t-bodyMedium from global;
+  color: var(--c-on-surface-variant);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  padding-top: 8px;
+  border-top: 1PX solid var(--c-surface-variant);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-block: 14px;
+}
+
+.loading > span {
+  width: 60%;
+  height: 14px;
+}
+
+.error {
+  composes: t-bodyMedium from global;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 8px;
+}
+
+@media (max-width: 599.98px) {
+  .body {
+    gap: 12px;
+  }
+}

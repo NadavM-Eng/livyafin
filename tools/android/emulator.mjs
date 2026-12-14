@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 // Creates, starts (no window, no sound, no internet), prepares, and stops the phone emulator used to test the app in Chrome.
 // Usage: node tools/android/emulator.mjs <create|start|stop|status|prep>
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  AVD_HOME, AVD_NAME, CHROME, EMULATOR, EMU_PORT, IMAGE, OUT, SDK, SERIAL,
-  booted, env, forwardPorts, running, sh, sleep, adb,
+  AVD_HOME, AVD_NAME, CHROME, IMAGE, OUT, SDK, SERIAL,
+  booted, forwardPorts, running, sh, startEmulator, stopEmulator,
 } from './common.mjs'
 
 const log = (...a) => console.log('[android]', ...a)
@@ -65,42 +64,19 @@ function prep() {
 async function start() {
   create()
   if (booted()) { log('already running'); prep(); return }
-  const args = [
-    '-avd', AVD_NAME, '-port', String(EMU_PORT),
-    '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot',
-    '-cores', '2', '-memory', '2048', '-gpu', 'swiftshader_indirect',
+  const seconds = await startEmulator({
+    avd: AVD_NAME,
+    logFile: path.join(OUT, 'emulator.log'),
     // No DNS server: the device reaches the host by address (10.0.2.2, or localhost through adb reverse) but
     // cannot fetch updates, so it downloads nothing.
-    '-dns-server', '127.0.0.1',
-    '-no-metrics',
-    // without this the emulator backs the guest RAM with a 2-4 GB file under snapshots/ even with -no-snapshot
-    '-feature', '-QuickbootFileBacked',
-  ]
-  fs.mkdirSync(OUT, { recursive: true })
-  const logFd = fs.openSync(path.join(OUT, 'emulator.log'), 'a')
-  const child = spawn(EMULATOR, args, { detached: true, stdio: ['ignore', logFd, logFd], env: env(), windowsHide: true })
-  child.unref()
-  log('launched pid', child.pid, '- waiting for boot')
-  const t0 = Date.now()
-  while (Date.now() - t0 < 10 * 60_000) {
-    await sleep(4000)
-    if (booted()) break
-  }
-  if (!booted()) { console.error('boot timeout; see', path.join(OUT, 'emulator.log')); process.exit(1) }
-  await sleep(4000)
+    args: ['-cores', '2', '-dns-server', '127.0.0.1'],
+    log,
+  })
   prep()
-  log('booted in', Math.round((Date.now() - t0) / 1000), 's')
+  log('booted in', seconds, 's')
 }
 
-async function stop() {
-  if (!running()) { log('not running'); return }
-  try { adb(['forward', '--remove-all'], { allowFail: true }); adb(['reverse', '--remove-all'], { allowFail: true }) } catch { /* ignore */ }
-  adb(['emu', 'kill'], { allowFail: true })
-  for (let i = 0; i < 30 && running(); i++) await sleep(1000)
-  log(running() ? 'still running (kill sent)' : 'stopped')
-  // a RAM file left by an older start (see '-feature -QuickbootFileBacked' above) is not needed between runs
-  if (!running()) fs.rmSync(path.join(avdDir, 'snapshots'), { recursive: true, force: true })
-}
+const stop = () => stopEmulator({ avdDir, log })
 
 function status() {
   const out = { avd: fs.existsSync(path.join(avdDir, 'config.ini')), serial: SERIAL, running: running(), booted: booted() }

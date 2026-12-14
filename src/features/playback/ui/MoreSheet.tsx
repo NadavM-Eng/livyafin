@@ -8,8 +8,8 @@ import { favoriteTarget, itemIsEntry } from './favoriteTarget'
 import styles from './PlaybackDialogs.module.css'
 import { AUDIO_TRACK_ICON, CHAPTERS_ICON, QUEUE_ICON } from './playerIcons'
 import { PlayerSheet } from './PlayerSheet'
-import { plainT } from './text'
 import type { PlayerDialog } from './types'
+import { plainT } from '../../../lib/format'
 
 export interface MoreSheetProps {
   setDialog: (d: PlayerDialog | null) => void

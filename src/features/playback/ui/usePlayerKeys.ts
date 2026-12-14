@@ -1,6 +1,7 @@
 // Keyboard handling of the player: PlaybackKeyHandler.onKeyEvent (spec 05 §9.8) mapped to the keyboard, plus the
 // web shortcuts of §B7. Listeners run in the capture phase so they act before the global arrow-key navigator
 // (src/app/spatialNav), which skips events whose default was prevented.
+import { isTextEntry } from '../../../ui/lib/focus'
 import { useEffect, type RefObject } from 'react'
 import { getPlaybackEngine } from '../engine'
 import { HoldSeek } from './holdSeek'
@@ -33,12 +34,6 @@ export interface PlayerKeyContext {
 
 const BACK_KEYS = new Set(['Escape', 'Backspace', 'BrowserBack', 'GoBack'])
 const ENTER_KEYS = new Set(['Enter', 'NumpadEnter', 'Select'])
-
-function isTyping(t: EventTarget | null): boolean {
-  if (!(t instanceof HTMLElement)) return false
-  if (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true
-  return t instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'range'].includes(t.type)
-}
 
 /**
  * Focus is on the Next Up card, the floating Skip button or the autoplay-blocked prompt: upstream's key handler
@@ -73,7 +68,7 @@ export function usePlayerKeys(ctx: RefObject<PlayerKeyContext>) {
     const onDown = (e: KeyboardEvent) => {
       const c = ctx.current
       if (ENTER_KEYS.has(e.key) && !e.repeat) armedEnter = null
-      if (e.defaultPrevented || isTyping(e.target)) return
+      if (e.defaultPrevented || isTextEntry(e.target)) return
       if (c.dialogOpen) {
         // the dialog handles keys inside itself; this catches Back when focus was left outside it. A dialog opened
         // from a sheet's row (a colour choice of the subtitle style sheet) is drawn outside the sheet and handles
@@ -146,7 +141,7 @@ export function usePlayerKeys(ctx: RefObject<PlayerKeyContext>) {
         swallowUp = null
         return
       }
-      if (isTyping(e.target) || c.dialogOpen || c.errorShown) return
+      if (isTextEntry(e.target) || c.dialogOpen || c.errorShown) return
       // Space toggles on key down; stop its key-up click on a focused button
       if (e.key === ' ') e.preventDefault()
       if (c.controlsVisible || inSidePanel(e.target)) return

@@ -1,4 +1,5 @@
 // The ask-for-access panel (server mode, no Seerr account): ask with a note, waiting with Cancel, declined with the owner's note and the day to ask again, and approved opening the page.
+// @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'

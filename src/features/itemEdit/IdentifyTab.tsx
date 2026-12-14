@@ -1,16 +1,22 @@
-// The Identify tab: search the metadata providers by name, year or provider id, pick a match and apply it (overwrites the title's metadata, so it asks first).
+// The Identify tab: search the metadata providers by name, year or provider id, pick a match and apply it (overwrites the title's metadata, so it asks first; a Shoko title says what that means, a locked title is refused).
 import type { BaseItemDto, RemoteSearchResult } from '@jellyfin/sdk/lib/generated-client/models'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApi } from '../../api/session'
 import { toast } from '../../app/toast'
-import { Button, ConfirmDialog, SwitchWithLabel, TextField } from '../../ui'
-import { Field } from './Field'
+import { Field } from '../../ui/web/Field'
 import styles from './ItemEdit.module.css'
-import { applyIdentify, identifyKindOf, searchRemote } from './itemEditApi'
+import { applyIdentify, searchRemote } from './itemEditApi'
+import { identifyKindOf } from '../common/itemKinds'
+import { isShokoTitle } from '../common/shoko'
+import { useShokoGuard } from '../common/useShokoGuard'
 import { itemTitleOf } from './itemTitle'
 import { useExternalIds, useRefreshAfterEdit } from './useItemEdit'
+import { SwitchRow } from '../../ui/web/FormRow'
+import { WebButton } from '../../ui/web/WebButton'
+import { Confirm } from '../../ui/web/Confirm'
+import { TextInput } from '../../ui/web/TextInput'
 
 export function IdentifyTab({ item }: { item: BaseItemDto }) {
   const { t } = useTranslation()
@@ -24,6 +30,8 @@ export function IdentifyTab({ item }: { item: BaseItemDto }) {
   const [providerIds, setProviderIds] = useState<Record<string, string>>(() => ({ ...(item.ProviderIds ?? {}) }) as Record<string, string>)
   const [replaceImages, setReplaceImages] = useState(false)
   const [picked, setPicked] = useState<RemoteSearchResult | null>(null)
+  const shoko = isShokoTitle(item)
+  const guard = useShokoGuard()
 
   const search = useMutation({
     mutationFn: () => {
@@ -50,6 +58,14 @@ export function IdentifyTab({ item }: { item: BaseItemDto }) {
       </section>
     )
   }
+  // Jellyfin 12's web client refuses Identify on a locked title: it would wipe the ids and nothing refreshes a locked title
+  if (item.LockData) {
+    return (
+      <section className={styles.section}>
+        <p className={styles.note}>{t('web_identify_locked')}</p>
+      </section>
+    )
+  }
   const results = search.data
   return (
     <>
@@ -58,30 +74,30 @@ export function IdentifyTab({ item }: { item: BaseItemDto }) {
         <p className={styles.note}>{t('web_item_edit_identify_help')}</p>
         <div className={styles.fields}>
           <Field label={t('web_item_edit_name')}>
-            <TextField variant="box" label={t('web_item_edit_name')} value={name} onChange={setName} onSubmit={() => search.mutate()} />
+            <TextInput label={t('web_item_edit_name')} value={name} onChange={setName} onSubmit={() => search.mutate()} width="full" />
           </Field>
           <Field label={t('web_item_edit_year')}>
-            <TextField variant="box" label={t('web_item_edit_year')} type="number" inputMode="numeric" value={year} onChange={setYear} onSubmit={() => search.mutate()} />
+            <TextInput label={t('web_item_edit_year')} type="number" inputMode="numeric" value={year} onChange={setYear} onSubmit={() => search.mutate()} width="full" />
           </Field>
           {(ids.data ?? []).map((e) => (
             <Field key={e.Key} label={e.Name ?? e.Key ?? ''}>
-              <TextField
-                variant="box"
+              <TextInput
                 label={e.Name ?? e.Key ?? ''}
                 dir="ltr"
                 spellCheck={false}
                 value={providerIds[e.Key ?? ''] ?? ''}
                 onChange={(v) => setProviderIds({ ...providerIds, [e.Key ?? '']: v })}
                 onSubmit={() => search.mutate()}
+                width="full"
               />
             </Field>
           ))}
         </div>
-        <SwitchWithLabel label={t('web_item_edit_replace_images')} checked={replaceImages} onChange={setReplaceImages} />
+        <SwitchRow label={t('web_item_edit_replace_images')} checked={replaceImages} onChange={setReplaceImages} />
         <div className={styles.row}>
-          <Button disabled={search.isPending || apply.isPending} onClick={() => search.mutate()}>
+          <WebButton kind="default" disabled={search.isPending || apply.isPending} onClick={() => search.mutate()}>
             {t(search.isPending ? 'web_item_edit_searching' : 'web_item_edit_search')}
-          </Button>
+          </WebButton>
         </div>
       </section>
       {results && (
@@ -104,28 +120,29 @@ export function IdentifyTab({ item }: { item: BaseItemDto }) {
                     </span>
                   )}
                 </div>
-                <Button disabled={apply.isPending} onClick={() => setPicked(r)}>
+                <WebButton kind="default" disabled={apply.isPending || guard.checking} onClick={() => setPicked(r)}>
                   {t('web_item_edit_pick')}
-                </Button>
+                </WebButton>
               </div>
             ))}
           </div>
         </section>
       )}
-      <ConfirmDialog
+      <Confirm
         open={picked != null}
-        title={t('web_item_edit_apply_title')}
-        body={t(replaceImages ? 'web_item_edit_apply_body_images' : 'web_item_edit_apply_body', { p1: itemTitleOf(item), p2: picked?.Name ?? '' })}
+        title={shoko ? t('web_shoko_identify_title', { p1: itemTitleOf(item) }) : t('web_item_edit_apply_title')}
+        body={shoko ? t('web_shoko_identify_body') : t(replaceImages ? 'web_item_edit_apply_body_images' : 'web_item_edit_apply_body', { p1: itemTitleOf(item), p2: picked?.Name ?? '' })}
         cancelLabel={t('cancel')}
-        confirmLabel={t('web_item_edit_apply')}
+        confirmLabel={shoko ? t('web_shoko_identify_go') : t('web_item_edit_apply')}
         tone="danger"
         onCancel={() => setPicked(null)}
         onConfirm={() => {
           const r = picked
           setPicked(null)
-          if (r) apply.mutate(r)
+          if (r) void guard.guard(shoko, () => apply.mutate(r))
         }}
       />
+      {guard.element}
     </>
   )
 }

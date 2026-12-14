@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DRAG_SLOP_PX, installDragScroll } from './dragScroll'
 

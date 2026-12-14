@@ -1,24 +1,25 @@
 import { Fragment, useState } from 'react'
 import type { Translate } from '../../../lib/format'
+import { sortLabelKey } from '../../../lib/library/sort'
 import { arrayLabels } from './arrayLabels'
-import { ChoicePreference } from './ChoicePreference'
+import { ChoicePreference } from '../../../ui/prefs/ChoicePreference'
 import {
   CHOICE_VALUES,
   nextSort,
   prefGroupsFor,
   resetViewOptionsFor,
   setViewOption,
-  sortLabelKey,
   thumbOptions,
   type EditorRow,
 } from './editorModel'
 import styles from './HomeSettings.module.css'
 import { SettingsListItem } from './SettingsListItem'
-import { SliderPreference } from './SliderPreference'
+import { SliderPreference } from '../../../ui/prefs/SliderPreference'
 import { SortDialog } from './SortDialog'
-import { SwitchPreference } from './SwitchPreference'
+import { SwitchPreference } from '../../../ui/prefs/SwitchPreference'
 import { FaIcon } from '../../../ui'
-import type { HomeRowConfig, HomeRowViewOptions } from '../model/homeRowConfig'
+import type { HomeRowConfig } from '../model/homeRowConfig'
+import type { HomeRowViewOptions } from '../../common/rowViewOptions'
 
 type Props = {
   t: Translate
@@ -52,6 +53,7 @@ export function RowSettingsPage({ t, row, title, onViewOptions, onConfig, onComb
                   return (
                     <SliderPreference
                       key={p.key}
+                      id={p.key}
                       title={t(p.titleKey)}
                       value={vo[p.key]}
                       min={p.min}
@@ -62,16 +64,20 @@ export function RowSettingsPage({ t, row, title, onViewOptions, onConfig, onComb
                     />
                   )
                 case 'switch':
-                  return <SwitchPreference key={p.key} title={t(p.titleKey)} value={vo[p.key]} onChange={(v) => onViewOptions(setViewOption(vo, p.key, v))} />
+                  return <SwitchPreference key={p.key} id={p.key} title={t(p.titleKey)} value={vo[p.key]} onToggle={() => onViewOptions(setViewOption(vo, p.key, !vo[p.key]))} />
                 case 'choice': {
                   const values = CHOICE_VALUES[p.key] as readonly string[]
+                  const labels = arrayLabels(t, p.arrayKey)
+                  const selected = Math.max(0, values.indexOf(vo[p.key]))
                   return (
                     <ChoicePreference
                       key={p.key}
+                      id={p.key}
                       title={t(p.titleKey)}
-                      labels={arrayLabels(t, p.arrayKey)}
-                      selectedIndex={Math.max(0, values.indexOf(vo[p.key]))}
-                      onChange={(i) => onViewOptions(setViewOption(vo, p.key, values[i]))}
+                      summary={labels[selected]}
+                      options={labels.map((label) => ({ label }))}
+                      selectedIndex={selected}
+                      onSelect={(i) => onViewOptions(setViewOption(vo, p.key, values[i]))}
                     />
                   )
                 }

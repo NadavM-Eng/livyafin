@@ -1,39 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
+import { sessionTable } from '../lib/sessionTable'
 
 // Scroll positions per history entry (location.key) and container key. Kept in sessionStorage so a
 // reload of the tab keeps them, like the browser does for the window.
-const STORAGE_KEY = 'wholphin.scroll.v1'
-const MAX_ENTRIES = 200
-
-type Saved = Record<string, { x: number; y: number }>
-
-function load(): Saved {
-  try {
-    return JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}') as Saved
-  } catch {
-    return {}
-  }
-}
-
-let cache: Saved | null = null
-function positions(): Saved {
-  cache ??= load()
-  return cache
-}
-
-function save(key: string, x: number, y: number) {
-  const all = positions()
-  delete all[key]
-  all[key] = { x, y }
-  const keys = Object.keys(all)
-  for (let i = 0; i < keys.length - MAX_ENTRIES; i++) delete all[keys[i]]
-  try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(all))
-  } catch {
-    // ignore
-  }
-}
+const positions = sessionTable<{ x: number; y: number }>('wholphin.scroll.v1', 200)
 
 /**
  * Remembers and restores the scroll position of a nested scroll container for the current history entry,
@@ -57,7 +28,7 @@ export function useScrollRestore<T extends HTMLElement = HTMLElement>(key: strin
       cleanupRef.current = null
       elRef.current = el
       if (!el) return
-      const target = positions()[storeKey]
+      const target = positions.get(storeKey)
       let raf = 0
       let tries = 0
       let restoring = !!target
@@ -75,22 +46,13 @@ export function useScrollRestore<T extends HTMLElement = HTMLElement>(key: strin
       apply()
       const userEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
       userEvents.forEach((ev) => el.addEventListener(ev, stop, { passive: true }))
-      let pending = 0
       const onScroll = () => {
-        if (restoring || pending) return
-        pending = window.setTimeout(() => {
-          pending = 0
-          save(storeKey, el.scrollLeft, el.scrollTop)
-        }, 100)
+        if (!restoring) positions.set(storeKey, { x: el.scrollLeft, y: el.scrollTop })
       }
       el.addEventListener('scroll', onScroll, { passive: true })
       cleanupRef.current = () => {
         cancelAnimationFrame(raf)
         userEvents.forEach((ev) => el.removeEventListener(ev, stop))
-        if (pending) {
-          clearTimeout(pending)
-          save(storeKey, el.scrollLeft, el.scrollTop)
-        }
         el.removeEventListener('scroll', onScroll)
       }
     },

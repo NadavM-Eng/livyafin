@@ -1,6 +1,6 @@
 // How a row looks right after a press, before Seerr's own answer is read again: just sent ("Requested"), just failed, or just cancelled.
-import type { RowState } from './requestStatus'
-import type { Override } from './useRequestFlow'
+import type { RowState } from '../common/requests/requestStatus'
+import type { Override } from '../common/requests/useRequestFlow'
 
 export function applyOverride(row: RowState, o: Override | undefined, type: 'movie' | 'tv'): { row: RowState; sent: boolean } {
   if (!o) return { row, sent: false }

@@ -1,4 +1,5 @@
 // Unit tests of the interface scale: the automatic width steps and the override a page group (the admin panel) sets.
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { getScale, initScale, setAutoScaleOverride } from './scale'
 

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   endPageArrival,
@@ -8,6 +9,7 @@ import {
   focusPageWhenReady,
   installModalityTracking,
   leaveBarToPage,
+  focusOnArrival,
   mayTakeInitialFocus,
   registerShellElement,
 } from './shellFocus'
@@ -452,6 +454,53 @@ describe('arrival from the drawer with the keyboard', () => {
     await frame()
     await frame()
     expect(document.activeElement).toBe(el('tab'))
+  })
+})
+
+describe('focusOnArrival', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  /** A frame loop the test steps by hand; `touch` answers the "(hover: none)" query. */
+  function setUp(touch: boolean) {
+    const queue = new Map<number, FrameRequestCallback>()
+    let n = 0
+    vi.stubGlobal('matchMedia', () => ({ matches: touch }))
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => queue.set(++n, cb) && n)
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => queue.delete(id))
+    return () => queue.forEach((cb) => cb(0))
+  }
+
+  it('focuses the target one frame later when nothing holds focus; not on touch, not when focus is elsewhere, not after cancel', () => {
+    endPageArrival()
+    document.body.innerHTML = '<button id="a">a</button><button id="b">b</button>'
+    const a = document.getElementById('a') as HTMLElement
+    const b = document.getElementById('b') as HTMLElement
+
+    let frame = setUp(false)
+    focusOnArrival(() => a)
+    expect(document.activeElement).toBe(document.body)
+    frame()
+    expect(document.activeElement).toBe(a)
+
+    b.focus()
+    frame = setUp(false)
+    focusOnArrival(() => a)
+    frame()
+    expect(document.activeElement).toBe(b)
+
+    b.blur()
+    frame = setUp(false)
+    focusOnArrival(() => a)()
+    frame()
+    expect(document.activeElement).toBe(document.body)
+
+    frame = setUp(true)
+    focusOnArrival(() => a)
+    frame()
+    expect(document.activeElement).toBe(document.body)
   })
 })
 

@@ -161,9 +161,14 @@ function calendarPref(
 }
 
 /**
- * Classification changes for the web port (spec preferences.json says android-only; the web has an equivalent).
+ * Classification changes for the web port: android-only in spec preferences.json but the web has an equivalent, or
+ * the other way round, a setting that does nothing in a browser.
  */
-export const CLASSIFICATION_OVERRIDES: Record<string, { classification: 'web' | 'web-adapted'; note: string }> = {
+export const CLASSIFICATION_OVERRIDES: Record<string, { classification: SpecPref['classification']; note: string }> = {
+  DecodeAv1: {
+    classification: 'android-only',
+    note: 'Not shown on the web (owner, 2026-12-11): the browser decides AV1 support, so the switch never had an effect (the player never read it).',
+  },
   SubSeparateHdr: {
     classification: 'web-adapted',
     note: "Shown on the SDR subtitle page when matchMedia('(dynamic-range: high)') matches (or the toggle is already on). Playback uses the HDR style only for HDR video when this is on.",
@@ -198,12 +203,14 @@ const DEFAULT_OVERRIDES: Record<string, { value: unknown; reason: string }> = {
     value: '#000000',
     reason: 'Color.Transparent masked with 0x00FFFFFF is 0 = black; opacity is the separate SubBackgroundOpacity (50%).',
   },
+  HomeClickToPlay: {
+    value: true,
+    reason: 'Web (owner, 2026-12-10): a Continue watching / Next up card plays where it stopped; the setting only ever applies to those rows (HomeRowView isWatchingRow)',
+  },
 }
 
 /** Notes rendered as comments for defaults where proto and UI disagree but we keep the stored value. */
 const DEFAULT_NOTES: Record<string, string> = {
-  DecodeAv1:
-    'A fresh install stores false (nothing sets it; UI default true), so upstream behaves with AV1 decoding off. Spec 06 §2.4 suggests true for the web; kept false to match behaviour. Playback must gate on browser AV1 support anyway.',
   ScreensaverDimToggle: 'Stored default false (the app behaves with it off); the UI default true is an upstream bug.',
   ScreensaverDimPercent: '75 = value after the 1.0.6 migration that runs on every fresh install (serializer says 0).',
   SkipBackOnResume: 'Proto field is *_seconds but stores milliseconds; key value here is milliseconds.',
@@ -221,17 +228,19 @@ export function hasValue(p: SpecPref): boolean {
 }
 
 /**
- * Keys that describe one device (screen, input, network, decoder, HDR display, screensaver, diagnostics, device trust)
- * and so never follow the person to other devices (docs/spec/settings/default-settings-research.md section 2). Every
- * other key is portable: it follows the person through their Jellyfin display preferences. The HDR subtitle copies are
- * device-only too (an HDR display belongs to the device).
+ * Keys that describe one device (screen, input, network, sound equipment, HDR display, screensaver, diagnostics, device
+ * trust) and so never follow the person to other devices (docs/spec/settings/default-settings-research.md section 2).
+ * Every other key is portable: it follows the person through their Jellyfin display preferences. The HDR subtitle copies
+ * are device-only too (an HDR display belongs to the device). How a browser decodes and draws (sound decoded in the
+ * browser, ASS and PGS subtitles) follows the person since 2026-12-11 (owner): each device applies it where it can
+ * (the player checks the browser's support) and otherwise does what it can.
  */
 export const DEVICE_ONLY_KEYS: ReadonlySet<string> = new Set([
   'signInAuto',
   'webInterfaceScale', 'globalContentScale', 'dpadSeekMode', 'oneClickPause', 'searchShowVoiceButton', 'seekBarSteps',
   'maxBitrate', 'maxResolution',
-  'ac3Supported', 'downMixStereo', 'decodeAv1', 'directPlayPgs', 'assSubtitleMode', 'hdr10Override', 'hdr10PlusOverride',
-  'doviProfile5Override', 'doviProfile7Override', 'doviProfile8Override', 'preferAc3ForSurround', 'webDecodeAudioInBrowser',
+  'ac3Supported', 'downMixStereo', 'hdr10Override', 'hdr10PlusOverride',
+  'doviProfile5Override', 'doviProfile7Override', 'doviProfile8Override', 'preferAc3ForSurround',
   'subSeparateHdr',
   'screensaverEnabled', 'screensaverStartDelay', 'screensaverDuration', 'screensaverShowClock', 'screensaverAnimate',
   'screensaverMaxAge', 'screensaverItemTypes', 'screensaverDimToggle', 'screensaverDimPercent',
@@ -283,7 +292,12 @@ export function visibility(raw: string | null): string {
   return `{ raw: ${JSON.stringify(raw)}${extra} }`
 }
 
-export function generate(spec: { preferences: SpecPref[]; screens: Record<string, unknown> }): string {
+/**
+ * Two files: `prefs` (types, defaults, where each key is kept, and the limits `validPrefValue` checks) is in the app's
+ * first download; `meta` (the whole catalogue: rows, screens, titles, notes) is imported only by the Settings and admin
+ * pages. A bundler places a whole module in one chunk, so the catalogue has to live in a file of its own to stay out.
+ */
+export function generate(spec: { preferences: SpecPref[]; screens: Record<string, unknown> }): { prefs: string; meta: string } {
   const all = [...spec.preferences, ...WEB_ONLY].map(applyOverrides)
   const web = all.filter((p) => p.classification !== 'android-only')
   const android = all.filter((p) => p.classification === 'android-only')
@@ -387,7 +401,42 @@ export function generate(spec: { preferences: SpecPref[]; screens: Record<string
   L.push('  screens: readonly PreferenceScreenEntry[]')
   L.push('}')
   L.push('')
-  L.push('export const PREFERENCE_META: readonly PreferenceMeta[] = [')
+  L.push('/** What a stored value of a key may be (src/api/settingsCatalog/values.ts): the few catalogue fields the check reads. */')
+  L.push('export interface PreferenceLimit {')
+  L.push('  /** the option values */')
+  L.push('  options?: readonly (string | number | boolean)[]')
+  L.push('  /** an index slider: its stored values */')
+  L.push('  values?: readonly number[]')
+  L.push('  /** a slider: its range in the unit it shows */')
+  L.push('  min?: number')
+  L.push('  max?: number')
+  L.push('  /** stored value / factor = the value shown (milliseconds shown as seconds or hours) */')
+  L.push('  factor?: number')
+  L.push('}')
+  L.push('')
+  // one entry per key, a later catalogue row for the same key replacing an earlier one
+  const limits = new Map<string, Record<string, unknown>>()
+  for (const p of valued) {
+    const l: Record<string, unknown> = {}
+    if (p.options) l.options = p.options.map((o) => o.value)
+    if (p.valueList) l.values = p.valueList
+    if (p.min !== undefined) l.min = p.min
+    if (p.max !== undefined) l.max = p.max
+    const factor = p.storedUnit === 'ms' && p.uiUnit ? (UNIT_FACTOR[p.uiUnit] ?? 1) : 1
+    if (factor !== 1 && p.min !== undefined && p.max !== undefined) l.factor = factor
+    limits.set(prefKey(p.id), l)
+  }
+  L.push('export const PREFERENCE_LIMITS: Partial<Record<PreferenceKey, PreferenceLimit>> = {')
+  for (const [k, l] of limits) if (Object.keys(l).length) L.push(`  ${k}: ${JSON.stringify(l)},`)
+  L.push('}')
+  L.push('')
+
+  const M: string[] = []
+  M.push('// GENERATED by tools/gen-preferences.ts from docs/spec/preferences.json. Do not edit.')
+  M.push('// The whole settings catalogue, for the Settings and admin pages only (the app start needs preferences.gen.ts).')
+  M.push("import type { PreferenceMeta } from './preferences.gen'")
+  M.push('')
+  M.push('export const PREFERENCE_META: readonly PreferenceMeta[] = [')
   for (const p of web) {
     const m: string[] = []
     m.push(`id: ${JSON.stringify(p.id)}`)
@@ -425,26 +474,28 @@ export function generate(spec: { preferences: SpecPref[]; screens: Record<string
         )
         .join(', ')}]`,
     )
-    L.push(`  { ${m.join(', ')} },`)
+    M.push(`  { ${m.join(', ')} },`)
   }
-  L.push(']')
-  L.push('')
-  L.push('/** Settings screens and their group order (string keys). */')
-  L.push(`export const PREFERENCE_SCREENS = ${JSON.stringify(spec.screens, null, 2)} as const`)
-  L.push('')
-  L.push('/** Upstream preferences dropped on the web (not part of Preferences). */')
-  L.push('export const ANDROID_ONLY_PREFERENCES: readonly { id: string; reason: string }[] = [')
-  for (const p of android) L.push(`  { id: ${JSON.stringify(p.id)}, reason: ${JSON.stringify(p.classificationNote ?? '')} },`)
-  L.push(']')
-  L.push('')
-  return L.join('\n')
+  M.push(']')
+  M.push('')
+  M.push('/** Settings screens and their group order (string keys). */')
+  M.push(`export const PREFERENCE_SCREENS = ${JSON.stringify(spec.screens, null, 2)} as const`)
+  M.push('')
+  M.push('/** Upstream preferences dropped on the web (not part of Preferences). */')
+  M.push('export const ANDROID_ONLY_PREFERENCES: readonly { id: string; reason: string }[] = [')
+  for (const p of android) M.push(`  { id: ${JSON.stringify(p.id)}, reason: ${JSON.stringify(p.classificationNote ?? '')} },`)
+  M.push(']')
+  M.push('')
+  return { prefs: L.join('\n'), meta: M.join('\n') }
 }
 
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const spec = JSON.parse(readFileSync(resolve(root, 'docs/spec/preferences.json'), 'utf8'))
-  writeFileSync(resolve(root, 'src/stores/preferences.gen.ts'), generate(spec))
-  console.log('gen-preferences: wrote src/stores/preferences.gen.ts')
+  const { prefs, meta } = generate(spec)
+  writeFileSync(resolve(root, 'src/stores/preferences.gen.ts'), prefs)
+  writeFileSync(resolve(root, 'src/stores/preferencesMeta.gen.ts'), meta)
+  console.log('gen-preferences: wrote src/stores/preferences.gen.ts and preferencesMeta.gen.ts')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

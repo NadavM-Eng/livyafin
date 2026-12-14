@@ -2,21 +2,27 @@
 import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto, DeviceInfoDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getDeviceApi } from '@jellyfin/sdk/lib/utils/api/device-api'
-import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
+import { getItemsByIds } from '../../../api/library/getItemsByIds'
 import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useApi, useSession } from '../../../api/session'
-import { logToEvents, type ActivityEvent } from '../devices/activityModel'
-import { normaliseId, periodStart } from '../overview/statsModel'
+import { useApi, useUserId } from '../../../api/session'
+import { logToEvents, qcToEvents, type ActivityEvent } from '../devices/activityModel'
+import { fetchQcActivity, qcPopupAvailable } from '../../../api/qcPopup/client'
 import { adminKey } from './keys'
-import { fromServerLocal, methodOf, readActivitySince, readServerOffset, select, toServerLocal } from './playStats'
+import { appName, clientNamesOf, fromServerLocal, methodOf, readServerOffset, select, sqlText, toServerLocal } from './playStats'
+import { readActivityLog } from './activityLog'
 import { useStatsSource } from './statsQueries'
+import { httpStatus } from '../../../lib/errors'
+import { normaliseId } from './ids'
+import { deviceListQuery } from './users'
+import { periodStart } from '../ui/calendar'
 
 const LOCAL_STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
 
-/** Every play from `sinceLocal` on (server local time), newest first, with the device and app it ran on. */
-export function activityPlaysQuery(sinceLocal: string): string {
+/** Every play from `sinceLocal` on (server local time), newest first, with the device and app it ran on; with `device`, only that device's (its name and app as `deviceKey` matches them). */
+export function activityPlaysQuery(sinceLocal: string, device?: { name: string; app: string }): string {
   if (!LOCAL_STAMP.test(sinceLocal)) throw new Error('activityPlaysQuery: bad timestamp')
-  return `SELECT DateCreated, UserId, ItemId, ItemType, ItemName, PlaybackMethod, ClientName, DeviceName, PlayDuration FROM PlaybackActivity WHERE DateCreated >= '${sinceLocal}' ORDER BY DateCreated DESC`
+  const only = device ? ` AND IFNULL(DeviceName, '') = ${sqlText(device.name)} AND IFNULL(ClientName, '') IN (${clientNamesOf(device.app).map(sqlText).join(', ')})` : ''
+  return `SELECT DateCreated, UserId, ItemId, ItemType, ItemName, PlaybackMethod, ClientName, DeviceName, PlayDuration FROM PlaybackActivity WHERE DateCreated >= '${sinceLocal}'${only} ORDER BY DateCreated DESC`
 }
 
 /** Rows of `activityPlaysQuery` → play events. */
@@ -35,7 +41,7 @@ export function pluginRowsToEvents(rows: readonly (readonly (string | null)[])[]
       text: r[4] || null,
       note: null,
       severity: null,
-      client: r[6] || null,
+      client: appName(r[6]),
       device: r[7] || null,
       method: methodOf(r[5]),
       seconds: Number.isFinite(seconds) ? seconds : null,
@@ -68,18 +74,51 @@ export function useActivityEvents(days: number): UseQueryResult<ActivityLoad> {
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<ActivityLoad> => {
       const fromMs = periodStart(Date.now(), days)
-      const log = await readActivitySince(api, fromMs)
+      // owner, d09: Not me answers and held-back Quick Connect requests from our server; the log stands without them
+      const qcLoad = qcPopupAvailable() ? fetchQcActivity(api.authorizationHeader).catch(() => []) : Promise.resolve([])
+      const log = await readActivityLog(api, fromMs)
+      const qc = qcToEvents(await qcLoad, fromMs)
       if (source === 'plugin') {
         try {
           const offset = await readServerOffset(api)
           const rows = (await select(api, activityPlaysQuery(toServerLocal(fromMs, offset)))).results ?? []
-          return { source: 'plugin', events: [...logToEvents(log.entries, true), ...pluginRowsToEvents(rows, offset)], partial: log.partial, pluginFailed: false, fromMs }
+          return { source: 'plugin', events: [...logToEvents(log.entries, true), ...pluginRowsToEvents(rows, offset), ...qc], partial: log.partial, pluginFailed: false, fromMs }
         } catch {
           // an old plugin or a locked database: the log's plays still stand
         }
-        return { source: 'core', events: logToEvents(log.entries, false), partial: log.partial, pluginFailed: true, fromMs }
+        return { source: 'core', events: [...logToEvents(log.entries, false), ...qc], partial: log.partial, pluginFailed: true, fromMs }
       }
-      return { source: 'core', events: logToEvents(log.entries, false), partial: log.partial, pluginFailed: false, fromMs }
+      return { source: 'core', events: [...logToEvents(log.entries, false), ...qc], partial: log.partial, pluginFailed: false, fromMs }
+    },
+  })
+}
+
+/**
+ * One device's plays in the last `days` (the device list's `Name` and `AppName`, as `deviceKey` matches them), read from the plugin
+ * with a device clause. Without the plugin, or when it fails, `source` is 'core' and nothing is read: the page then asks for the plugin.
+ */
+export function useDevicePlays(device: Pick<DeviceInfoDto, 'Name' | 'AppName'> | undefined, days: number): UseQueryResult<Pick<ActivityLoad, 'source' | 'events'>> {
+  const api = useApi()
+  const source = useStatsSource()
+  const name = device?.Name ?? ''
+  const app = device?.AppName ?? ''
+  return useQuery({
+    queryKey: adminKey('log', 'device-plays', source ?? 'pending', days, name, app),
+    enabled: source !== undefined && device !== undefined,
+    retry: false,
+    staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
+    refetchIntervalInBackground: false,
+    queryFn: async (): Promise<Pick<ActivityLoad, 'source' | 'events'>> => {
+      if (source !== 'plugin') return { source: 'core', events: [] }
+      try {
+        const offset = await readServerOffset(api)
+        const rows = (await select(api, activityPlaysQuery(toServerLocal(periodStart(Date.now(), days), offset), { name, app }))).results ?? []
+        return { source: 'plugin', events: pluginRowsToEvents(rows, offset) }
+      } catch {
+        // an old plugin or a locked database: the page asks for the plugin, as it did when the whole log stood without it
+        return { source: 'core', events: [] }
+      }
     },
   })
 }
@@ -96,12 +135,9 @@ export interface ItemDetails {
 
 async function readItems(api: Api, userId: string, ids: readonly string[]): Promise<Map<string, ItemDetails>> {
   const out = new Map<string, ItemDetails>()
-  for (let i = 0; i < ids.length; i += 80) {
-    const res = await getLibraryApi(api).getItems({ userId, ids: ids.slice(i, i + 80), enableImages: false, enableUserData: false, enableTotalRecordCount: false })
-    for (const it of res.data.Items ?? []) {
-      const id = normaliseId(it.Id)
-      if (id) out.set(id, toDetails(it))
-    }
+  for (const it of await getItemsByIds(api, ids, { userId, enableImages: false, enableUserData: false, enableTotalRecordCount: false }, { chunk: 80 })) {
+    const id = normaliseId(it.Id)
+    if (id) out.set(id, toDetails(it))
   }
   return out
 }
@@ -128,7 +164,7 @@ export function idsHash(ids: readonly string[]): string {
 /** Titles and lengths of these items (one request per 80); an item no longer on the server is absent. */
 export function useItemDetails(ids: readonly string[]): UseQueryResult<Map<string, ItemDetails>> {
   const api = useApi()
-  const me = useSession()?.user.id ?? ''
+  const me = useUserId()
   const sorted = [...new Set(ids)].sort()
   return useQuery({
     queryKey: adminKey('log', 'items', sorted.length, idsHash(sorted)),
@@ -140,21 +176,12 @@ export function useItemDetails(ids: readonly string[]): UseQueryResult<Map<strin
   })
 }
 
-export const devicesKey = () => adminKey('devices', 'list')
+const newestFirst = (items: DeviceInfoDto[]) => [...items].sort((a, b) => Date.parse(b.DateLastActivity ?? '') - Date.parse(a.DateLastActivity ?? '') || 0)
 
 /** Every device the server knows, most recently used first. */
 export function useDeviceList(): UseQueryResult<DeviceInfoDto[]> {
   const api = useApi()
-  return useQuery({
-    queryKey: devicesKey(),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
-    queryFn: async () => {
-      const items = (await getDeviceApi(api).getDevices()).data.Items ?? []
-      return [...items].sort((a, b) => Date.parse(b.DateLastActivity ?? '') - Date.parse(a.DateLastActivity ?? '') || 0)
-    },
-  })
+  return useQuery({ ...deviceListQuery(api), staleTime: 30_000, refetchInterval: 60_000, refetchIntervalInBackground: false, select: newestFirst })
 }
 
 /** The name a device shows: the one an administrator gave it, else its own. */
@@ -173,13 +200,14 @@ export interface RemoveDevicesResult {
   firstError: unknown
 }
 
-const statusOf = (err: unknown) => (err as { response?: { status?: number } } | null)?.response?.status
+/** DELETE /Devices?id= for an id with no sign-in left: 404 on 10.11, 400 on 12 (its only refusal of a one-id request, DevicesController.cs). */
+const ALREADY_GONE: ReadonlySet<number | null> = new Set([404, 400])
 
 /**
  * Removes the devices of the given list rows. The server's device list has one row per sign-in, keyed by the app's
  * device id, so several rows can share an id, and one DELETE /Devices?id= signs out every row of it; a second request
- * for the same id then answers 404. So: one request per distinct id, 404 counts as removed, and a failure does not
- * stop the others. Counts are in rows, the unit the dialogs show.
+ * for the same id then answers 404 (400 on Jellyfin 12). So: one request per distinct id, "already gone" counts as
+ * removed, and a failure does not stop the others. Counts are in rows, the unit the dialogs show.
  */
 export async function removeDevices(
   api: Api,
@@ -195,7 +223,7 @@ export async function removeDevices(
       await deleteOne(id)
       removed += count
     } catch (err) {
-      if (statusOf(err) === 404) removed += count
+      if (ALREADY_GONE.has(httpStatus(err))) removed += count
       else firstError ??= err
     }
   }

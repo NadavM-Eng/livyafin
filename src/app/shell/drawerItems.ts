@@ -47,7 +47,6 @@ export const DISCOVER_ID = 'a_discover'
 export const CALENDAR_ID = 'a_calendar'
 /** Request content (web only): shown whenever the deployment has Seerr, linked or not (the page offers to connect). */
 export const REQUESTS_ID = 'a_requests'
-export const MORE_ID = 'a_more'
 /** Selection key of the pinned Admin entry (web only; every /admin/* page selects it). */
 export const ADMIN_ID = 'admin'
 /** The Quick Connect entry beside Admin (web only, for everyone signed in when the server has Quick Connect on). */
@@ -186,7 +185,10 @@ export function builtinItems(discoverActive: boolean, calendarActive = false, re
 export function buildDrawerState(all: readonly DrawerItem[], pins: NavPins): DrawerState {
   const key = (it: DrawerItem) => {
     const o = pins[it.id]?.order
-    return o != null && o >= 0 ? o : Number.MAX_SAFE_INTEGER
+    if (o != null && o >= 0) return o
+    // Request content (web only) came after many people had saved an order: never placed by the person, it goes
+    // first like in the default order, not to the end with other unknown items
+    return it.id === REQUESTS_ID ? -1 : Number.MAX_SAFE_INTEGER
   }
   const sorted = all
     .map((it, i) => ({ it, i }))

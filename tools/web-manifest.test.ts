@@ -23,7 +23,7 @@ function pngSize(file: string): [number, number] {
 
 describe('web app manifest', () => {
   it('opens the app at / without the address bar', () => {
-    expect(manifest.name).toBe('Wholphin Web')
+    expect(manifest.name).toBe('Livyafin')
     expect(manifest.short_name.length).toBeLessThanOrEqual(12)
     expect(manifest.start_url).toBe('/')
     expect(manifest.display).toBe('standalone')

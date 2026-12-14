@@ -2,8 +2,7 @@
 import type { SessionInfoDto, SystemStorageDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
 import { toNowPlaying } from './nowPlaying'
-import { buildAttention, diskUsages, unmeasuredLibraries } from './useAttention'
-import { hmToTimeOfDayTicks, minutesToTicks, timeOfDayTicksToHm } from './ticks'
+import { anyDiskNearlyFull, buildAttention, diskUsages, unmeasuredLibraries } from './useAttention'
 
 const folder = (path: string, used: number, free: number, deviceId: string | null) => ({
   Path: path,
@@ -67,6 +66,13 @@ describe('buildAttention', () => {
     } as SystemStorageDto
     expect(diskUsages(storage).map((d) => d.path)).toEqual(['/config'])
     expect(buildAttention({ storage })).toHaveLength(1)
+  })
+
+  it('says a disk is nearly full from 90% (the Overview shows Disks only then)', () => {
+    const lib = (used: number) => ({ Libraries: [{ Id: 'l', Name: 'M', Folders: [folder('/m', used, 100 - used, 'x')] }] }) as SystemStorageDto
+    expect(anyDiskNearlyFull(lib(90))).toBe(true)
+    expect(anyDiskNearlyFull(lib(89))).toBe(false)
+    expect(anyDiskNearlyFull(null)).toBe(false)
   })
 
   it('keeps two disks under one library apart, with unique ids and labels', () => {
@@ -142,13 +148,5 @@ describe('toNowPlaying', () => {
     })
     expect(row).toMatchObject({ parentName: 'Show', seasonNumber: 2, episodeNumber: 3, positionPercent: 25, playMethod: 'Transcode' })
     expect(row?.transcode).toMatchObject({ completionPercent: 100, reasons: ['VideoCodecNotSupported'], videoCodec: 'h264' })
-  })
-})
-
-describe('ticks', () => {
-  it('converts a time of day both ways', () => {
-    expect(timeOfDayTicksToHm(minutesToTicks(3 * 60 + 5))).toBe('03:05')
-    expect(hmToTimeOfDayTicks('03:05')).toBe(minutesToTicks(185))
-    expect(hmToTimeOfDayTicks('25:00')).toBeNull()
   })
 })

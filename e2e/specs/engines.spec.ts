@@ -1,18 +1,8 @@
 // Browser-engine compatibility: things that differ between Chromium, Firefox and WebKit (Safari does not focus
 // buttons on click, Firefox and old Safari draw scrollbars differently, ResizeObserver loop errors, the
 // "browser too old" notice of index.html). Runs in the Chromium desktop project and in the firefox / webkit ones.
-import type { Page } from '@playwright/test'
 import { SIGNED_OUT, TAG, expect, test } from '../fixtures'
-
-/** Collects `error` events on window (the ResizeObserver loop error is one, without an Error object). */
-async function collectWindowErrors(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __errors: string[] }
-    w.__errors = []
-    window.addEventListener('error', (e) => w.__errors.push(e.message || String(e.error)), true)
-  })
-  return () => page.evaluate(() => (window as unknown as { __errors: string[] }).__errors)
-}
+import { collectWindowErrors } from '../fixtures/helpers'
 
 test.describe('browser baseline notice', () => {
   test.use(SIGNED_OUT)
@@ -21,7 +11,7 @@ test.describe('browser baseline notice', () => {
     await page.goto('/')
     await expect(page.locator('#root')).not.toBeEmpty({ timeout: 30_000 })
     await expect(page.locator('html')).not.toHaveAttribute('data-unsupported')
-    await expect(page.getByText('This browser is too old for Wholphin Web')).toHaveCount(0)
+    await expect(page.getByText('This browser is too old for Livyafin')).toHaveCount(0)
   })
 
   test('a failing feature test shows the notice and the app does not start', { tag: [TAG.desktop, TAG.engines] }, async ({ page }) => {
@@ -31,7 +21,7 @@ test.describe('browser baseline notice', () => {
       CSS.supports = ((a: string, b?: string) => (/from /.test(String(b)) ? false : orig(a, b))) as typeof CSS.supports
     })
     await page.goto('/')
-    await expect(page.getByRole('alert')).toContainText('This browser is too old for Wholphin Web')
+    await expect(page.getByRole('alert')).toContainText('This browser is too old for Livyafin')
     await expect(page.locator('html')).toHaveAttribute('data-unsupported', '')
     // give the module script time to run: it must not render anything
     await page.waitForLoadState('networkidle')
@@ -86,7 +76,7 @@ test('scrollbars are themed: thin standard properties, or the ::-webkit-scrollba
   if (browserName !== 'firefox') expect(r.gutter).toBeLessThanOrEqual(8)
 })
 
-test('the card "more" button opens the menu dialog; Escape gives focus back to the card', { tag: [TAG.desktop, TAG.engines] }, async ({ page, app }) => {
+test('the card "more" button drops the small menu from the button; Escape gives focus back to the card', { tag: [TAG.desktop, TAG.engines] }, async ({ page, app }) => {
   await app.goto('/')
   await app.expectHome()
   const card = app.homeRow('Recently added in Movies').locator('[data-home-pos]').first()
@@ -94,12 +84,25 @@ test('the card "more" button opens the menu dialog; Escape gives focus back to t
   await card.hover()
   const more = card.locator('xpath=..').locator('[data-card-more]')
   await expect(more).toBeVisible()
-  await more.click()
   const title = await card.getAttribute('aria-label')
-  const dialog = page.getByRole('dialog', { name: title! })
-  await expect(dialog).toBeVisible()
+  // the header takes the hovered card after the hover delay and may grow, which moves the rows: measure after that
+  await expect.poll(() => app.homeHeaderTitle(), { message: 'header shows the hovered card' }).toBe(title)
+  const y = () => more.evaluate((el) => new Promise<number>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(el.getBoundingClientRect().y)))))
+  await expect.poll(async () => (await y()) === (await y()), { message: 'the row stopped moving' }).toBe(true)
+  // the button's box as pressed (it hides once the pointer leaves the card)
+  const b = (await more.boundingBox())!
+  await more.click()
+  const menu = page.getByRole('menu', { name: title! })
+  await expect(menu).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0) // on a PC the small menu, not the TV dialog (owner, d14)
+  // its start edge at the button's; just below or above the button, or over it where neither fits (menuPosition.ts)
+  const m = (await menu.boundingBox())!
+  expect(Math.abs(m.x - b.x)).toBeLessThan(4)
+  const touches = Math.abs(m.y - (b.y + b.height)) < 4 || Math.abs(m.y + m.height - b.y) < 4
+  const covers = m.y <= b.y + 4 && m.y + m.height >= b.y + b.height - 4
+  expect(touches || covers).toBe(true)
   await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await expect(menu).toBeHidden()
   // the more button hides again on keydown, so the card itself is the opener (Safari: clicks do not focus)
   await expect(card).toBeFocused()
 })

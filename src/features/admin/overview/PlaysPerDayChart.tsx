@@ -2,12 +2,14 @@
 import { useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDp } from '../../../theme/scale'
+import chart from '../ui/Chart.module.css'
 import styles from './Dash.module.css'
 import { axisDays } from './dashModel'
-import { niceMax, shortNumber, type DayCount } from './statsModel'
-import { ChartTipBox } from './ChartTipBox'
-import { useDayTip } from './useDayTip'
-import { useElementWidth } from './useElementWidth'
+import { niceMax, type DayCount } from '../api/statsModel'
+import { ChartTipBox } from '../ui/ChartTipBox'
+import { useDayTip } from '../ui/useListTip'
+import { useElementWidth } from '../ui/useElementWidth'
+import { shortNumber } from '../ui/shortNumber'
 
 export function PlaysPerDayChart({ days }: { days: readonly DayCount[] }) {
   const { t, i18n } = useTranslation()
@@ -40,10 +42,10 @@ export function PlaysPerDayChart({ days }: { days: readonly DayCount[] }) {
       : ''
 
   return (
-    <div ref={ref} className={styles.chartBox}>
+    <div ref={ref} className={chart.chartBox}>
       {width > 0 && n > 0 && (
-        <div className={styles.tipArea} tabIndex={0} role="group" aria-label={`${summary}. ${t('web_admin_overview_chart_keys')}`} {...day.handlers} data-admin-chart="per-day">
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={styles.svg} aria-hidden="true">
+        <div className={chart.tipArea} tabIndex={0} role="group" aria-label={`${summary}. ${t('web_admin_overview_chart_keys')}`} {...day.handlers} data-admin-chart="per-day">
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={chart.svg} aria-hidden="true">
           <defs>
             <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" className={styles.areaTop} />
@@ -52,8 +54,8 @@ export function PlaysPerDayChart({ days }: { days: readonly DayCount[] }) {
           </defs>
           {[0, max / 2, max].map((v) => (
             <g key={v}>
-              <line x1={left} x2={width} y1={y(v)} y2={y(v)} className={styles.gridLine} />
-              <text x={0} y={y(v)} dy="0.35em" className={styles.axisText}>
+              <line x1={left} x2={width} y1={y(v)} y2={y(v)} className={chart.gridLine} />
+              <text x={0} y={y(v)} dy="0.35em" className={chart.axisText}>
                 {shortNumber(v, lang)}
               </text>
             </g>
@@ -65,7 +67,7 @@ export function PlaysPerDayChart({ days }: { days: readonly DayCount[] }) {
               key={i}
               x={x(i)}
               y={height - dp(4)}
-              className={styles.axisText}
+              className={chart.axisText}
               textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}
             >
               {dateFmt.format(days[i]!.day)}
@@ -81,7 +83,7 @@ export function PlaysPerDayChart({ days }: { days: readonly DayCount[] }) {
         </svg>
         {day.tip != null && days[day.tip.key] && (
           <ChartTipBox x={day.tip.x} y={day.tip.y} width={width}>
-            <span className={styles.tipStrong}>{longFmt.format(days[day.tip.key]!.day)}</span>
+            <span className={chart.tipStrong}>{longFmt.format(days[day.tip.key]!.day)}</span>
             {' · '}
             {t('web_admin_overview_tip_plays', { count: days[day.tip.key]!.count, p1: new Intl.NumberFormat(lang).format(days[day.tip.key]!.count) })}
           </ChartTipBox>

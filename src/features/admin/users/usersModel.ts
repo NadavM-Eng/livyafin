@@ -1,6 +1,6 @@
 // Pure helpers of the Users pages: who is active now, the list's search, filter and sort, a user's tags, library access and the draft labels.
 import type { SessionInfoDto, UserDto, UserPolicy } from '@jellyfin/sdk/lib/generated-client/models'
-import { normaliseId } from '../overview/statsModel'
+import { normaliseId } from '../api/ids'
 
 export const USER_FILTERS = ['all', 'active', 'admins', 'disabled', 'hidden'] as const
 export type UserFilter = (typeof USER_FILTERS)[number]
@@ -109,13 +109,6 @@ export interface UserDraftValue {
 /** Bits per second the server stores for the streaming limit ↔ the Mbit/s the page shows (0 = no limit). */
 export const bitsToMbit = (bits: number | null | undefined): number | null => (bits && bits > 0 ? Math.round((bits / 1_000_000) * 10) / 10 : null)
 export const mbitToBits = (mbit: number | null): number => (mbit && mbit > 0 ? Math.round(mbit * 1_000_000) : 0)
-
-/** Hours of an access schedule ("08:00–21:30"); the server stores hours as decimals (21.5). */
-export function hourText(h: number): string {
-  const whole = Math.floor(h)
-  const min = Math.round((h - whole) * 60)
-  return `${String(whole).padStart(2, '0')}:${String(min).padStart(2, '0')}`
-}
 
 /** True when `id` names this account (ids compare without dashes and case). */
 export const sameUser = (a: string | null | undefined, b: string | null | undefined) => normaliseId(a) != null && normaliseId(a) === normaliseId(b)

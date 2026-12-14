@@ -1,8 +1,6 @@
-// Checks a settings value against the generated preference metadata (portable keys only) and the Jellyfin fields a preset may set; used by the app, the admin panel and our server.
-import { PREFERENCE_DEFAULTS, PREFERENCE_META, PREFERENCE_PORTABILITY, type PreferenceKey } from '../../stores/preferences.gen.ts'
+// Checks a settings value against the generated preference limits (portable keys only) and the Jellyfin fields a preset may set; used by the app, the admin panel and our server.
+import { PREFERENCE_DEFAULTS, PREFERENCE_LIMITS, PREFERENCE_PORTABILITY, type PreferenceKey } from '../../stores/preferences.gen.ts'
 import { JELLYFIN_FIELDS, JELLYFIN_SUBTITLE_MODES, type JellyfinFields } from './types.ts'
-
-const META_BY_KEY = new Map(PREFERENCE_META.filter((m) => m.key).map((m) => [m.key as string, m]))
 
 export function isPrefKey(key: string): key is PreferenceKey {
   return Object.prototype.hasOwnProperty.call(PREFERENCE_DEFAULTS, key)
@@ -14,7 +12,6 @@ export function isPortableKey(key: string): key is PreferenceKey {
 }
 
 const MAX_LIST = 50
-const UNIT_FACTOR: Record<string, number> = { seconds: 1000, hours: 3_600_000 }
 
 /**
  * Every value is closed (security review of the settings plan): a member of the option list, a number within the
@@ -29,23 +26,21 @@ const CLOSED_STRING: Readonly<Record<string, (v: string) => boolean>> = {
   searchExcludedTypes: (v) => /^[A-Za-z]{1,40}$/.test(v),
 }
 
-function numberInRange(key: string, v: number): boolean {
+function numberInRange(key: PreferenceKey, v: number): boolean {
   // the built-in value is always one the app can hold (MaxDaysNextUp's -1, "no limit", is past its list)
-  if (v === PREFERENCE_DEFAULTS[key as PreferenceKey]) return true
-  const meta = META_BY_KEY.get(key)
-  if (meta?.valueList) return meta.valueList.includes(v)
-  if (meta?.min == null || meta.max == null) return Math.abs(v) <= 1e9
-  const factor = meta.storedUnit === 'ms' && meta.uiUnit ? (UNIT_FACTOR[meta.uiUnit] ?? 1) : 1
-  const ui = v / factor
-  return ui >= meta.min && ui <= meta.max
+  if (v === PREFERENCE_DEFAULTS[key]) return true
+  const limit = PREFERENCE_LIMITS[key]
+  if (limit?.values) return limit.values.includes(v)
+  if (limit?.min == null || limit.max == null) return Math.abs(v) <= 1e9
+  const ui = v / (limit.factor ?? 1)
+  return ui >= limit.min && ui <= limit.max
 }
 
 /** Whether `v` is a value the app could have stored for `key` itself. */
 export function validPrefValue(key: string, v: unknown): boolean {
   if (!isPrefKey(key)) return false
   const def = PREFERENCE_DEFAULTS[key] as unknown
-  const meta = META_BY_KEY.get(key)
-  const options = meta?.options?.map((o) => o.value)
+  const options = PREFERENCE_LIMITS[key]?.options
   const closed = CLOSED_STRING[key]
   if (key === 'userInterfaceLanguage') return v === null || (typeof v === 'string' && /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{1,8}){0,3}$/.test(v))
   if (Array.isArray(def)) {

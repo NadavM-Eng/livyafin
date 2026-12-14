@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { focusFirst, focusInto, initSpatialNav, moveFocus, setBeamEdge } from './spatialNav'
 

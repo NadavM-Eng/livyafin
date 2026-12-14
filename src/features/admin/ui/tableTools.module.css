@@ -1,0 +1,88 @@
+/* The pieces around an admin table (Devices, Maintenance, Plugins): the filters in the panel head, the table block and its footer, and the row actions that show on hover. */
+
+/* ---------- filters in the panel head ---------- */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.filters > button[role='combobox'] {
+  inline-size: auto;
+  min-inline-size: 150px;
+  background-color: var(--web-panel);
+}
+
+/* ---------- tables (ui/DataTable) ---------- */
+.tableBlock {
+  composes: w-column from global;
+}
+
+.rowActions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  /* "This device" on the row's middle line, beside the ⋮ button (audit F09) */
+  align-items: center;
+  gap: 4px;
+}
+
+.rowAction {
+  composes: w-label w-bare-button from global;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 4px;
+  color: var(--c-primary);
+  outline: none;
+  opacity: 0;
+}
+
+.danger {
+  color: var(--c-error);
+}
+
+tr:hover .rowAction,
+tr:focus-within .rowAction,
+.rowAction:focus-visible {
+  opacity: 1;
+}
+
+.rowAction:hover,
+.rowAction:focus-visible {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.rowAction:focus-visible {
+  box-shadow: 0 0 0 2px var(--c-border);
+}
+
+/* no hover on touch screens: the actions stay visible */
+@media (hover: none) {
+  .rowAction {
+    opacity: 1;
+  }
+}
+
+.footer {
+  composes: w-secondary from global;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1PX solid var(--web-grid);
+  color: var(--c-on-surface-variant);
+}
+
+/* a phone */
+@container (max-width: 40rem) {
+  .filters {
+    justify-content: flex-start;
+  }
+}

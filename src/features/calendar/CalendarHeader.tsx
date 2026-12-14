@@ -2,15 +2,15 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalButton } from './CalButton'
-import { CalIcon } from './CalIcon'
-import cal from './calendar.module.css'
+import { WebButton } from '../../ui/web/WebButton'
+import cal from '../../ui/webLook/webLook.module.css'
 import styles from './CalendarHeader.module.css'
 import { CalModal } from './CalModal'
-import { CalPopover } from './CalPopover'
+import { Popover } from '../../ui/web/Popover'
 import { FilterPanel, type FilterPanelProps } from './FilterPanel'
 import { CALENDAR_VIEWS, type CalendarView } from './types'
 import { ViewMenu } from './ViewMenu'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type CalendarHeaderProps = {
   title: string
@@ -32,15 +32,23 @@ export function CalendarHeader(p: CalendarHeaderProps) {
   const { t } = useTranslation()
   const [viewOpen, setViewOpen] = useState(false)
   // the buttons the pop-ups hang from (state, not refs: the pop-ups read them while rendering)
-  const [viewBtn, setViewBtn] = useState<HTMLButtonElement | null>(null)
-  const [filterBtn, setFilterBtn] = useState<HTMLButtonElement | null>(null)
+  const [viewBtn, setViewBtn] = useState<HTMLElement | null>(null)
+  const [filterBtn, setFilterBtn] = useState<HTMLElement | null>(null)
   const viewLabel = t(`web_calendar_view_${p.view}`)
 
   const nav = (
     <>
       <span className={styles.pair}>
-        <CalButton variant="icon" label={t('web_calendar_previous')} title={t('web_calendar_previous')} data-calendar-step="previous" onClick={p.onPrevious} icon={<span className={cal.mirror}><CalIcon name="chevronStart" /></span>} />
-        <CalButton variant="icon" label={t('web_calendar_next')} title={t('web_calendar_next')} data-calendar-step="next" onClick={p.onNext} icon={<span className={cal.mirror}><CalIcon name="chevronEnd" /></span>} />
+        <WebButton kind="text" icon label={t('web_calendar_previous')} title={t('web_calendar_previous')} data-calendar-step="previous" onClick={p.onPrevious}>
+          <span className={cal.mirror}>
+            <LineIcon size={20} name="chevronStart" />
+          </span>
+        </WebButton>
+        <WebButton kind="text" icon label={t('web_calendar_next')} title={t('web_calendar_next')} data-calendar-step="next" onClick={p.onNext}>
+          <span className={cal.mirror}>
+            <LineIcon size={20} name="chevronEnd" />
+          </span>
+        </WebButton>
       </span>
       <h1 className={clsx(p.phone ? styles.titlePhone : styles.titleWide, styles.title)} data-calendar-period>
         {p.title}
@@ -48,12 +56,13 @@ export function CalendarHeader(p: CalendarHeaderProps) {
     </>
   )
   const today = (
-    <CalButton data-calendar-step="today" onClick={p.onToday}>
+    <WebButton kind="outline" data-calendar-step="today" onClick={p.onToday}>
       {t('web_calendar_today')}
-    </CalButton>
+    </WebButton>
   )
   const viewButton = (
-    <CalButton
+    <WebButton
+      kind="outline"
       ref={setViewBtn}
       aria-haspopup="menu"
       open={viewOpen}
@@ -62,14 +71,15 @@ export function CalendarHeader(p: CalendarHeaderProps) {
     >
       <span className={styles.viewLabel}>
         {viewLabel}
-        <CalIcon name={viewOpen ? 'chevronUp' : 'chevronDown'} size={16} />
+        <LineIcon name={viewOpen ? 'chevronUp' : 'chevronDown'} size={16} />
       </span>
-    </CalButton>
+    </WebButton>
   )
   const filterButton = (
-    <CalButton
+    <WebButton
       ref={setFilterBtn}
-      variant={p.activeFilters > 0 ? 'outline' : 'icon'}
+      kind={p.activeFilters > 0 ? 'outline' : 'text'}
+      icon={p.activeFilters === 0}
       aria-haspopup="dialog"
       open={p.filterOpen}
       label={p.activeFilters > 0 ? t('web_calendar_filters_on', { count: p.activeFilters }) : t('web_calendar_filters')}
@@ -77,14 +87,14 @@ export function CalendarHeader(p: CalendarHeaderProps) {
       data-calendar-filter-button
       className={clsx(p.activeFilters > 0 && styles.filterOn)}
       onClick={() => p.onFilterOpen(!p.filterOpen)}
-      icon={<CalIcon name="filter" />}
     >
+      <LineIcon size={20} name="filter" />
       {p.activeFilters > 0 ? (
         <span className={styles.count} dir="ltr">
           {p.activeFilters}
         </span>
       ) : undefined}
-    </CalButton>
+    </WebButton>
   )
 
   return (
@@ -111,40 +121,25 @@ export function CalendarHeader(p: CalendarHeaderProps) {
           {filterButton}
         </div>
       )}
-      <CalPopover
-        open={viewOpen}
-        anchor={viewBtn}
-        onClose={() => setViewOpen(false)}
-        align={p.phone ? 'start' : 'end'}
-        role="menu"
-        label={t('web_calendar_view')}
-        listKeys
-        data-calendar-popup="view"
-      >
-        <ViewMenu
-          views={CALENDAR_VIEWS}
-          current={p.view}
-          onPick={(v) => {
-            setViewOpen(false)
-            p.onView(v)
-          }}
-        />
-      </CalPopover>
+      {viewOpen && viewBtn && (
+        <ViewMenu at={viewBtn} align={p.phone ? 'start' : 'end'} views={CALENDAR_VIEWS} current={p.view} onPick={p.onView} onClose={() => setViewOpen(false)} />
+      )}
       {p.phone ? (
-        <CalModal open={p.filterOpen} onClose={() => p.onFilterOpen(false)} label={t('web_calendar_filters')} sheet data-calendar-popup="filters">
+        <CalModal open={p.filterOpen} onClose={() => p.onFilterOpen(false)} label={t('web_calendar_filters')} data-calendar-popup="filters">
           <FilterPanel {...p.filterPanel} onShow={() => p.onFilterOpen(false)} />
         </CalModal>
       ) : (
-        <CalPopover
+        <Popover
           open={p.filterOpen}
           anchor={filterBtn}
           onClose={() => p.onFilterOpen(false)}
           align="end"
           label={t('web_calendar_filters')}
+          className={cal.cal}
           data-calendar-popup="filters"
         >
           <FilterPanel {...p.filterPanel} />
-        </CalPopover>
+        </Popover>
       )}
     </div>
   )

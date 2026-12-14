@@ -1,4 +1,5 @@
 // Tests of the quick-details line: each part is its own direction isolate, so a right-to-left page keeps the parts in order.
+// @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { QuickDetails } from './QuickDetails'

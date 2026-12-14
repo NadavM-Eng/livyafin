@@ -1,4 +1,5 @@
 // Mixed-direction text in the calendar's rows and month cells (Hebrew titles in the English UI, English titles in the Hebrew UI), the Hebrew strings and their plurals.
+// @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -8,12 +9,12 @@ import { i18next, initI18n, setLanguage } from '../../i18n'
 import extraEn from '../../i18n/extra/en.json'
 import extraHe from '../../i18n/extra/he.json'
 import { useSessionStore, type CurrentSession } from '../../stores/session'
-import { AgendaRow } from './AgendaRow'
 import { viewRange } from './calendarDates'
 import { buildEntries, groupByDay } from './calendarEntries'
 import { CalendarOverlays } from './CalendarOverlays'
 import { EntryLine } from './EntryLine'
 import { calendarMonthFixture } from './fixtures'
+import { CalendarRow } from './CalendarRow'
 import { MonthCell } from './MonthCell'
 import type { CalendarEntry } from './types'
 
@@ -58,7 +59,7 @@ function show(node: ReactNode, locale: string) {
 describe('titles in either language', () => {
   it('gives a Hebrew title and episode name their own direction in the English UI; the code and time stay left to right', async () => {
     await setLanguage('en')
-    const { container } = show(<AgendaRow entry={byTitle('עונת המלח')} />, 'en')
+    const { container } = show(<CalendarRow entry={byTitle('עונת המלח')} look="agenda" />, 'en')
     const title = container.querySelector('[dir="auto"]')!
     expect(title.textContent).toBe('עונת המלח')
     const ltr = [...container.querySelectorAll('[dir="ltr"]')].map((e) => e.textContent)
@@ -71,7 +72,7 @@ describe('titles in either language', () => {
 
   it('gives an English title its own direction in the Hebrew UI, with the run code and the Hebrew group size', async () => {
     await setLanguage('he')
-    const { container } = show(<AgendaRow entry={byTitle('Harbor Lights')} />, 'he')
+    const { container } = show(<CalendarRow entry={byTitle('Harbor Lights')} look="agenda" />, 'he')
     expect(container.querySelector('[dir="auto"]')!.textContent).toBe('Harbor Lights')
     const ltr = [...container.querySelectorAll('[dir="ltr"]')].map((e) => e.textContent)
     expect(ltr).toEqual(['09:00', 'S01E01–E04'])
@@ -154,7 +155,7 @@ describe('Hebrew calendar strings', () => {
     expect([...en].filter((k) => !he.has(k))).toEqual([])
   })
   it('never name a source', () => {
-    const all = [...Object.entries(extraEn).filter(([k]) => k.startsWith('web_calendar_')), ...Object.entries(extraHe)]
+    const all = [...Object.entries(extraEn).filter(([k]) => k.startsWith('web_calendar_')), ...Object.entries(extraHe).filter(([k]) => k.startsWith('web_calendar_'))]
     expect(all.filter(([, v]) => /sonarr|radarr|shoko/i.test(String(v)))).toEqual([])
   })
 })

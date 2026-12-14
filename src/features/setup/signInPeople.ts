@@ -1,5 +1,6 @@
 // The people on the sign-in page as plain data: saved users of this browser merged with the server's public users, the name filter, and the grid-row maths for the password panel.
 import type { UserDto } from '@jellyfin/sdk/lib/generated-client/models'
+import { needsLogin, needsPin } from '../../api/session'
 import { normalizeId } from '../../lib/ids'
 import type { SavedUser } from '../../stores/session'
 import { hasNoPassword } from './setupHelpers'
@@ -11,7 +12,10 @@ export interface SignInPerson {
   imageTag: string | null
   /** the saved row; null for a public user that was never signed in here */
   saved: SavedUser | null
-  /** the server lists this user as having no password (hasNoPassword): a press signs in without asking */
+  /**
+   * A press signs in without asking (decision O-41): the server lists this user as having no password (hasNoPassword),
+   * or, on Jellyfin 12, which lists everyone with one, the last sign-in here worked with an empty password.
+   */
   noPassword: boolean
 }
 
@@ -25,8 +29,9 @@ export const FEW_MAX = 5
 /**
  * Saved users of the server first, then its public users that are not saved here (SwitchUserViewModel.kt:280-300:
  * `knownUsers + publicUsers`). A saved user's picture follows the server's current tag when the server lists them.
+ * `passwordStateHidden`: the server is Jellyfin 12 or later (serverHidesPasswordState), whose list says nothing about passwords.
  */
-export function mergeSignInPeople(saved: readonly SavedUser[], publicUsers: readonly UserDto[]): SignInPerson[] {
+export function mergeSignInPeople(saved: readonly SavedUser[], publicUsers: readonly UserDto[], passwordStateHidden = false): SignInPerson[] {
   const known = new Set(saved.map((u) => u.id))
   const listed: SignInPerson[] = saved.map((u) => ({ id: u.id, name: u.name, imageTag: u.primaryImageTag, saved: u, noPassword: false }))
   const publicTags = new Map<string, string | null>()
@@ -41,7 +46,9 @@ export function mergeSignInPeople(saved: readonly SavedUser[], publicUsers: read
   }
   for (const u of listed) {
     if (u.saved && publicTags.has(u.id)) u.imageTag = publicTags.get(u.id) ?? null
-    u.noPassword = open.has(u.id)
+    // security review 14 (J5): on 12 only this browser's own memory, never a guess (an empty try that fails counts
+    // toward Jellyfin 12's lockout); the memory is dropped on the first refusal
+    u.noPassword = open.has(u.id) || (passwordStateHidden && u.saved?.emptyPassword === true)
   }
   return listed
 }
@@ -58,14 +65,6 @@ export function filterPeople<P extends { name: string | null; id: string }>(peop
   return people.filter((p) => fold(p.name ?? p.id).includes(q))
 }
 
-/** Number of columns a CSS grid really uses: the tracks of `grid-template-columns` wider than zero (auto-fit collapses the rest). */
-export function countTracks(gridTemplateColumns: string): number {
-  return gridTemplateColumns
-    .trim()
-    .split(/\s+/)
-    .filter((v) => parseFloat(v) > 0).length
-}
-
 /**
  * Where the password panel goes in a grid of `total` cells with `columns` per row: after the row of cell `index`
  * (board SI-Desktop-28: "the password panel opens under the chosen person's row"). Returns the number of cells before it.
@@ -77,6 +76,6 @@ export function panelSlot(index: number, columns: number, total: number): number
 
 /** True when a press on this person asks for a password (or a PIN) first: the circle shows the lock. */
 export function asksForSecret(p: SignInPerson): boolean {
-  if (p.saved?.accessToken && !p.saved.requireLogin) return !!p.saved.pin?.trim()
+  if (p.saved && !needsLogin(p.saved)) return needsPin(p.saved)
   return !p.noPassword
 }

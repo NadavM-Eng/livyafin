@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
-import { ClickPreference } from './ClickPreference'
-import { installClientLog } from './clientLog'
-import { sendAppLogs } from './sendAppLogs'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
+import { installClientLog } from '../common/clientLog'
+import { sendAppLogs } from '../common/sendAppLogs'
 
 /** SendAppLogs (Advanced > More). */
 export function SendAppLogsPreference({ id, title, summary }: { id: string; title: string; summary?: string | null }) {

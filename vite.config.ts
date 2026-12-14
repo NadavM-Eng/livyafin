@@ -6,6 +6,8 @@ import react from '@vitejs/plugin-react'
 import pxtorem from 'postcss-pxtorem'
 import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { checkedPicturePath } from './server/seerrProxy.ts'
+import { devStack } from './tools/dev-stack/vite.ts'
 import { devSession } from './tools/vite-dev-session.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
@@ -120,8 +122,8 @@ export default defineConfig(({ mode, command }) => {
   const ownWorktrees = `${process.cwd().replaceAll('\\', '/')}/.worktrees/**`
 
   return {
-    // devSession() only registers in `vite serve` (apply: 'serve'); it is never part of a build.
-    plugins: [react(), devSession(), spaRoutesOverRootFiles(), preloadTextFont(), precompressAssets()],
+    // devSession() and devStack() only register in `vite serve` (apply: 'serve'); they are never part of a build.
+    plugins: [react(), devSession(), devStack(), spaRoutesOverRootFiles(), preloadTextFont(), precompressAssets()],
     // Parallel dev servers (one per agent) each need their own optimizer cache.
     cacheDir: process.env.WW_VITE_CACHE || 'node_modules/.vite',
     // scan only the app's entry; HTML files under shots/out and reference/ made the scan fail noisily
@@ -151,21 +153,30 @@ export default defineConfig(({ mode, command }) => {
     server: {
       port: 5173,
       strictPort: true,
-      watch: { ignored: [ownWorktrees, '**/reference/**', '**/dev/testserver/data/**', '**/refshots/**', '**/shots/out/**'] },
+      // the git-ignored scratch folders hold no app code; dev/local (every agent's pictures and copies) once stalled the server
+      watch: { ignored: [ownWorktrees, '**/reference/**', '**/dev/testserver/data/**', '**/dev/local/**', '**/refshots/**', '**/shots/out/**', '**/.agent-logs/**'] },
       proxy: seerr
         ? {
-            // Seerr sends no CORS headers and uses a session cookie, so the browser must reach it
-            // same-origin. Production does the same through server/.
+            // Seerr's pictures only, by production's own path check (server/seerrProxy.ts), GET only, without cookies or
+            // sign-in: the app reaches Seerr's API only through our server's /wh-api/seerr, and nothing here may pass
+            // Seerr's own sign-in (security, 2026-12-11). Anything else is a 404.
             '/seerr-proxy': {
               target: seerr,
               changeOrigin: true,
-              rewrite: (path) => path.replace(/^\/seerr-proxy/, ''),
+              bypass: (req) => (req.method === 'GET' && checkedPicturePath(req.url ?? '') !== null ? undefined : false),
+              // the checked path, as production forwards it, never the raw one (review 21, S2)
+              rewrite: (path) => checkedPicturePath(path) ?? '/',
+              configure: (proxy) =>
+                proxy.on('proxyReq', (req) => {
+                  req.removeHeader('cookie')
+                  req.removeHeader('authorization')
+                }),
             },
           }
         : undefined,
     },
     test: {
-      environment: 'jsdom',
+      environment: 'node',
       include: ['src/**/*.test.{ts,tsx}', 'tools/**/*.test.ts', 'server/**/*.test.ts'],
     },
   }

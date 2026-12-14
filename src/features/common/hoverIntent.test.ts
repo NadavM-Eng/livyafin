@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createHoverIntent, HOVER_INTENT_MS, isFocusReturn } from './hoverIntent'
+import { createHoverIntent, HOVER_INTENT_MS, hoverIntentProps, isFocusReturn } from './hoverIntent'
 
 describe('hover intent', () => {
   beforeEach(() => {
@@ -53,6 +54,21 @@ describe('hover intent', () => {
     h.over('a', () => fired.push('a2'))
     vi.advanceTimersByTime(HOVER_INTENT_MS)
     expect(fired).toEqual(['a', 'a2'])
+  })
+
+  it("a wrapper's events: focus at once, mouse hover after the delay, touch never; none without an action", () => {
+    const h = createHoverIntent<string>()
+    expect(hoverIntentProps(h, 'card', undefined)).toBeUndefined()
+    const fire = vi.fn()
+    const props = hoverIntentProps(h, 'card', fire)!
+    props.onFocus({ target: document.body, relatedTarget: null })
+    expect(fire).toHaveBeenCalledTimes(1)
+    props.onPointerEnter({ pointerType: 'touch' })
+    vi.advanceTimersByTime(HOVER_INTENT_MS * 2)
+    expect(fire).toHaveBeenCalledTimes(1)
+    props.onPointerEnter({ pointerType: 'mouse' })
+    vi.advanceTimersByTime(HOVER_INTENT_MS)
+    expect(fire).toHaveBeenCalledTimes(2)
   })
 
   it('a null key (between cards) cancels without firing', () => {

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isPrivateAddress } from './qcPopup/match.ts'
 import { isPlausibleSeerrKey } from './seerrAccess/keyStore.ts'
@@ -33,7 +33,6 @@ export interface ServerConfig {
   hsts: boolean
   /** Extra origins appended to the CSP connect/img/media sources. */
   extraCspOrigins: string[]
-  maxBodyBytes: number
   upstreamTimeoutMs: number
   accessLog: boolean
   /** The shared data folder (DATA_DIR); required by any feature that keeps state. */
@@ -124,31 +123,46 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     }
   }
   const dataDir = env.DATA_DIR?.trim() ? resolve(env.DATA_DIR.trim()) : undefined
-  if (dataDir && dataDir === resolve(distDir)) throw new ConfigError('DATA_DIR must not be the dist folder')
-  let signup: SignupConfig | undefined
-  if (flag(env.SIGNUP_ENABLED, false)) {
-    if (!dataDir) throw new ConfigError('SIGNUP_ENABLED needs DATA_DIR (a folder for signup.json, outside dist/)')
+  // the static handler serves everything under dist: data kept there (or in it) would be served to anyone (security, d3).
+  // path.relative compares without case on Windows, so DIST\data is caught too
+  if (dataDir) {
+    const rel = relative(distDir, dataDir)
+    const outside = rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)
+    if (!outside) throw new ConfigError('DATA_DIR must be outside the dist folder (its files would be served)')
+  }
+  /** A feature that keeps a file in DATA_DIR: the folder is set, and given as an absolute path. */
+  const needDataDir = (feature: string, file: string) => {
+    if (!dataDir) throw new ConfigError(`${feature} needs DATA_DIR (a folder for ${file}, outside dist/)`)
     if (!isAbsolute(env.DATA_DIR?.trim() ?? '')) throw new ConfigError('DATA_DIR must be an absolute path')
-    const rawSecret = env.SIGNUP_SECRET?.trim()
-    if (!rawSecret) throw new ConfigError('SIGNUP_ENABLED needs SIGNUP_SECRET')
-    let secret: Buffer
+  }
+  /** Where a feature reaches Jellyfin from this server: JELLYFIN_INTERNAL_URL, else JELLYFIN_URL. */
+  const internalJellyfin = (feature: string, why: string): string => {
+    const internal = env.JELLYFIN_INTERNAL_URL?.trim()
+    const url = internal ? trimUrl(httpUrl('JELLYFIN_INTERNAL_URL', internal)) : jellyfinUrl
+    if (!url) throw new ConfigError(`${feature} needs JELLYFIN_URL or JELLYFIN_INTERNAL_URL (${why})`)
+    return url
+  }
+  const signupSecret = (raw: string): Buffer => {
     try {
-      secret = decodeSignupSecret(rawSecret)
+      return decodeSignupSecret(raw)
     } catch (e) {
       throw new ConfigError((e as Error).message)
     }
+  }
+  let signup: SignupConfig | undefined
+  if (flag(env.SIGNUP_ENABLED, false)) {
+    needDataDir('SIGNUP_ENABLED', 'signup.json')
+    const rawSecret = env.SIGNUP_SECRET?.trim()
+    if (!rawSecret) throw new ConfigError('SIGNUP_ENABLED needs SIGNUP_SECRET')
+    const secret = signupSecret(rawSecret)
     const pub = env.SIGNUP_PUBLIC_URL?.trim()
     if (!pub) throw new ConfigError('SIGNUP_ENABLED needs SIGNUP_PUBLIC_URL (the address people open the app at)')
-    const internal = env.JELLYFIN_INTERNAL_URL?.trim()
-    const jellyfinInternalUrl = internal ? trimUrl(httpUrl('JELLYFIN_INTERNAL_URL', internal)) : jellyfinUrl
-    if (!jellyfinInternalUrl) throw new ConfigError('SIGNUP_ENABLED needs JELLYFIN_URL or JELLYFIN_INTERNAL_URL (sign-up belongs to one server)')
+    const jellyfinInternalUrl = internalJellyfin('SIGNUP_ENABLED', 'sign-up belongs to one server')
     signup = { secret, publicUrl: trimUrl(httpUrl('SIGNUP_PUBLIC_URL', pub)), jellyfinInternalUrl }
   }
   let qcQr: ServerConfig['qcQr']
   if (flag(env.QC_ONE_TAP, false)) {
-    const internal = env.JELLYFIN_INTERNAL_URL?.trim()
-    const jellyfinInternalUrl = internal ? trimUrl(httpUrl('JELLYFIN_INTERNAL_URL', internal)) : jellyfinUrl
-    if (!jellyfinInternalUrl) throw new ConfigError('QC_ONE_TAP needs JELLYFIN_URL or JELLYFIN_INTERNAL_URL (one-tap sign-in belongs to one server)')
+    const jellyfinInternalUrl = internalJellyfin('QC_ONE_TAP', 'one-tap sign-in belongs to one server')
     // the site's own public name, whose address counts as home: QC_HOME_NAME, else the host of SIGNUP_PUBLIC_URL
     const named = env.QC_HOME_NAME?.trim() || (signup ? new URL(signup.publicUrl).hostname : '')
     if (named && !/^(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)*$/i.test(named)) throw new ConfigError(`QC_HOME_NAME must be a host name, got: ${named}`)
@@ -163,41 +177,24 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     // the key travels in every call: in the clear only inside this network (security review 9)
     const su = new URL(seerrUrl)
     if (su.protocol === 'http:' && !isInternalHost(su.hostname)) throw new ConfigError('SEERR_SERVER_MODE needs SEERR_URL to be https://, or an address inside this network')
-    if (!dataDir) throw new ConfigError('SEERR_SERVER_MODE needs DATA_DIR (a folder for seerr-access.json, outside dist/)')
-    if (!isAbsolute(env.DATA_DIR?.trim() ?? '')) throw new ConfigError('DATA_DIR must be an absolute path')
-    const internal = env.JELLYFIN_INTERNAL_URL?.trim()
-    const jellyfinInternalUrl = internal ? trimUrl(httpUrl('JELLYFIN_INTERNAL_URL', internal)) : jellyfinUrl
-    if (!jellyfinInternalUrl) throw new ConfigError('SEERR_SERVER_MODE needs JELLYFIN_URL or JELLYFIN_INTERNAL_URL (Seerr access belongs to one server)')
+    needDataDir('SEERR_SERVER_MODE', 'seerr-access.json')
+    const jellyfinInternalUrl = internalJellyfin('SEERR_SERVER_MODE', 'Seerr access belongs to one server')
     const rawKey = env.SEERR_API_KEY?.trim() || null
     // never echo the value: only that it is not a key
     if (rawKey && !isPlausibleSeerrKey(rawKey)) throw new ConfigError('SEERR_API_KEY does not look like a Seerr API key (Settings › General › API Key in Seerr)')
-    let secret: Buffer | null = null
     const rawSecret = env.SIGNUP_SECRET?.trim()
-    if (rawSecret) {
-      try {
-        secret = decodeSignupSecret(rawSecret)
-      } catch (e) {
-        throw new ConfigError((e as Error).message)
-      }
-    }
+    const secret = rawSecret ? signupSecret(rawSecret) : null
     if (!rawKey && !secret) throw new ConfigError('SEERR_SERVER_MODE needs SEERR_API_KEY, or SIGNUP_SECRET so a key set in the admin panel can be kept sealed')
     seerrServer = { jellyfinInternalUrl, envKey: rawKey, secret }
   }
   let qcPopup: ServerConfig['qcPopup']
   if (flag(env.QC_POPUP_ENABLED, false)) {
-    const internal = env.JELLYFIN_INTERNAL_URL?.trim()
-    const jellyfinInternalUrl = internal ? trimUrl(httpUrl('JELLYFIN_INTERNAL_URL', internal)) : jellyfinUrl
-    if (!jellyfinInternalUrl) throw new ConfigError('QC_POPUP_ENABLED needs JELLYFIN_URL or JELLYFIN_INTERNAL_URL (the pop-up belongs to one server)')
-    qcPopup = { jellyfinInternalUrl }
+    qcPopup = { jellyfinInternalUrl: internalJellyfin('QC_POPUP_ENABLED', 'the pop-up belongs to one server') }
   }
   let settingsDefaults: ServerConfig['settingsDefaults']
   if (flag(env.SETTINGS_DEFAULTS_ENABLED, false)) {
-    if (!dataDir) throw new ConfigError('SETTINGS_DEFAULTS_ENABLED needs DATA_DIR (a folder for settings.json, outside dist/)')
-    if (!isAbsolute(env.DATA_DIR?.trim() ?? '')) throw new ConfigError('DATA_DIR must be an absolute path')
-    const internal = env.JELLYFIN_INTERNAL_URL?.trim()
-    const jellyfinInternalUrl = internal ? trimUrl(httpUrl('JELLYFIN_INTERNAL_URL', internal)) : jellyfinUrl
-    if (!jellyfinInternalUrl) throw new ConfigError('SETTINGS_DEFAULTS_ENABLED needs JELLYFIN_URL or JELLYFIN_INTERNAL_URL (the defaults belong to one server)')
-    settingsDefaults = { jellyfinInternalUrl }
+    needDataDir('SETTINGS_DEFAULTS_ENABLED', 'settings.json')
+    settingsDefaults = { jellyfinInternalUrl: internalJellyfin('SETTINGS_DEFAULTS_ENABLED', 'the defaults belong to one server') }
   }
   return {
     port: int('PORT', env.PORT, 8080, 1, 65535),
@@ -212,7 +209,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       .split(/[\s,]+/)
       .filter(Boolean)
       .map((o) => httpUrl('CSP_EXTRA_ORIGINS', o).origin),
-    maxBodyBytes: int('MAX_BODY_MB', env.MAX_BODY_MB, 10, 1, 1024) * 1024 * 1024,
     upstreamTimeoutMs: int('SEERR_TIMEOUT_SECONDS', env.SEERR_TIMEOUT_SECONDS, 30, 1, 600) * 1000,
     accessLog: flag(env.ACCESS_LOG, false),
     dataDir,

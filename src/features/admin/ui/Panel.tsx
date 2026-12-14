@@ -19,14 +19,12 @@ export type PanelProps = {
   children?: ReactNode
   /** Marker for tests and pictures. */
   name: string
-  /** New data is on its way while the old stays (K-Tables "refreshing"): a thin moving line under the head, the body dimmed. */
-  refreshing?: boolean
 }
 
-export function Panel({ id, title, mark, sub, end, span, className, children, name, refreshing }: PanelProps) {
+export function Panel({ id, title, mark, sub, end, span, className, children, name }: PanelProps) {
   const headingId = useId()
   return (
-    <section id={id} aria-labelledby={headingId} className={clsx(styles.panel, span && styles[`span${span}`], className)} data-admin-panel={name} aria-busy={refreshing || undefined}>
+    <section id={id} aria-labelledby={headingId} className={clsx(styles.panel, span && styles[`span${span}`], className)} data-admin-panel={name}>
       <div className={styles.panelHead}>
         <div className={styles.titles}>
           <h2 id={headingId} className={styles.panelTitle}>
@@ -37,7 +35,6 @@ export function Panel({ id, title, mark, sub, end, span, className, children, na
         </div>
         {end != null && end !== false && <div className={styles.end}>{end}</div>}
       </div>
-      {refreshing && <span className={styles.refreshLine} aria-hidden="true" />}
       {children}
     </section>
   )

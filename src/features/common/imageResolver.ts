@@ -1,8 +1,8 @@
 import type { BaseItemDto, ImageType } from '@jellyfin/sdk/lib/generated-client/models'
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback } from 'react'
 import { getItemImageUrl, imagePx } from '../../api/images'
 import { useSessionStore } from '../../stores/session'
-import { useDp } from '../../theme/scale'
+import { useDp, useDpr } from '../../theme/scale'
 
 export type ImageRequestOptions = {
   /** Requested box in dp (authored sizes) ... */
@@ -18,14 +18,6 @@ export type ImageRequestOptions = {
 /** Builds an item image URL with upstream's selection rules and bucketed device-pixel sizes. */
 export type ImageResolver = (item: BaseItemDto | null | undefined, type: ImageType, opts?: ImageRequestOptions) => string | null
 
-function subscribeDpr(cb: () => void) {
-  if (typeof window === 'undefined' || !window.matchMedia) return () => {}
-  const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
-  mq.addEventListener('change', cb)
-  return () => mq.removeEventListener('change', cb)
-}
-const getDpr = () => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1)
-
 /**
  * `ImageResolver` bound to the current server, interface scale and devicePixelRatio; components that
  * use it re-render when any of them changes. Like upstream, only `fillHeight`/`fillWidth` are sent
@@ -34,7 +26,7 @@ const getDpr = () => (typeof window === 'undefined' ? 1 : window.devicePixelRati
 export function useImageResolver(): ImageResolver {
   const dp = useDp()
   const scale = dp(1)
-  const dpr = useSyncExternalStore(subscribeDpr, getDpr, () => 1)
+  const dpr = useDpr()
   const baseUrl = useSessionStore((s) => s.current?.api.basePath ?? null)
   return useCallback<ImageResolver>(
     (item, type, opts = {}) => {

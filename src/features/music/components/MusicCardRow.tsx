@@ -1,9 +1,9 @@
+import { itemDestination } from '../../../app/nav'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useCallback } from 'react'
-import { useTranslation } from 'react-i18next'
 import { BannerCardWithTitle, ItemRow, type CardActions } from '../../../ui'
 import { clampAspect } from '../../../ui/lib/gridMath'
-import { itemHref, useCardContext } from '../../common/cardAdapters'
+import { useCardContext } from '../../common/cardAdapters'
 import { useLinkClick } from '../../common/links'
 
 /** Default `BannerCard` height (cardHeight 120dp). */
@@ -25,7 +25,6 @@ export type MusicCardRowProps = {
 
 /** An `ItemRow` of `BannerCardWithTitle` cards: title = name, subtitle = production year (album/artist pages). */
 export function MusicCardRow({ title, items, shape, overlays, menu, restoreKey, focusKeyPrefix }: MusicCardRowProps) {
-  const { t } = useTranslation()
   const ctx = useCardContext()
   const linkClick = useLinkClick()
   const aspectOf = useCallback(
@@ -40,12 +39,10 @@ export function MusicCardRow({ title, items, shape, overlays, menu, restoreKey, 
       count={items.length}
       itemWidth={widthOf}
       restoreKey={restoreKey}
-      previousLabel={t('web_previous')}
-      nextLabel={t('web_next')}
       getItemKey={(i) => items[i].Id ?? i}
       renderItem={(i) => {
         const item = items[i]
-        const href = itemHref(item)
+        const href = itemDestination(item)
         const ud = item.UserData
         return (
           <BannerCardWithTitle

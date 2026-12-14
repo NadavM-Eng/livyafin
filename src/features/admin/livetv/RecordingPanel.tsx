@@ -1,19 +1,18 @@
 // The Recording settings panel of the Live TV page (board L-LiveTv): guide days, where recordings go (folders with Browse), start early and stop late, the program run after a recording, and four switches; edits go into the page's draft.
+import form from '../../../ui/web/DialogForm.module.css'
 import type { LiveTvOptions } from '@jellyfin/sdk/lib/generated-client/models'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFileFetchers } from '../api/livetv'
 import { useFolderFetchers } from '../api/server'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebDialog } from '../../../ui/web/WebDialog'
 import { FolderBrowser } from '../ui/FolderBrowser'
-import { FormRow, RowAction, SwitchRow } from '../ui/FormRow'
-import { HelpMark } from '../ui/HelpMark'
-import { NumberField } from '../ui/NumberField'
+import { FormRow, RowAction, SwitchRow } from '../../../ui/web/FormRow'
+import { HelpMark } from '../../../ui/web/HelpMark'
+import { NumberField } from '../../../ui/web/NumberField'
 import { Panel } from '../ui/Panel'
-import { Select } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
-import dialog from '../users/UserDialogs.module.css'
-import { FilePicker } from './FilePicker'
+import { Select } from '../../../ui/web/Select'
+import { TextInput } from '../../../ui/web/TextInput'
 import styles from './LiveTv.module.css'
 import { GUIDE_DAYS, toMinutes, type RecordingField } from './liveTvModel'
 
@@ -86,15 +85,16 @@ export function RecordingPanel({ value: v, changed, set }: RecordingPanelProps) 
         {toggle('SaveRecordingNFO', 'web_admin_livetv_save_nfo')}
         {toggle('SaveRecordingImages', 'web_admin_livetv_save_images')}
       </div>
-      <AdminDialog open={browse != null} onClose={() => setBrowse(null)} label={t(browse === 'RecordingPostProcessor' ? 'web_admin_livetv_choose_file' : 'web_admin_livetv_choose_folder')} size="wide" marker="admin-livetv-browse">
+      <WebDialog open={browse != null} onClose={() => setBrowse(null)} title={t(browse === 'RecordingPostProcessor' ? 'web_admin_livetv_choose_file' : 'web_admin_livetv_choose_folder')} size="wide" marker="admin-livetv-browse">
         {browse && (
-          <div className={dialog.dialog}>
-            <h2 className={dialog.title}>{t(browse === 'RecordingPostProcessor' ? 'web_admin_livetv_choose_file' : 'web_admin_livetv_choose_folder')}</h2>
+          <div className={form.form}>
             {browse === 'RecordingPostProcessor' ? (
-              <FilePicker
-                fetchEntries={files.fetchEntries}
+              <FolderBrowser
+                files
+                fetchDirectory={files.fetchEntries}
                 fetchDrives={files.fetchDrives}
                 initialPath={v.RecordingPostProcessor ?? ''}
+                actionLabel={t('web_admin_livetv_choose')}
                 onCancel={() => setBrowse(null)}
                 onPick={(p) => {
                   set('RecordingPostProcessor', p)
@@ -116,7 +116,7 @@ export function RecordingPanel({ value: v, changed, set }: RecordingPanelProps) 
             )}
           </div>
         )}
-      </AdminDialog>
+      </WebDialog>
     </Panel>
   )
 }

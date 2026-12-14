@@ -1,5 +1,6 @@
 // Pure logic of the admin gate: who is an administrator, what the gate does while it checks, and what a 403 looks like.
 import type { UserDto } from '@jellyfin/sdk/lib/generated-client/models'
+import { httpStatus } from '../../../lib/errors'
 
 /** `useSession()?.userDto` says administrator. */
 export function isAdministrator(user: Pick<UserDto, 'Policy'> | null | undefined): boolean {
@@ -21,6 +22,5 @@ export function gateDecision(input: { cached: boolean; fresh: Pick<UserDto, 'Pol
 
 /** An axios-style error with HTTP status 403. */
 export function isForbiddenError(err: unknown): boolean {
-  const status = (err as { response?: { status?: unknown } } | null | undefined)?.response?.status
-  return status === 403
+  return httpStatus(err) === 403
 }

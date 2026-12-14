@@ -4,16 +4,16 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router'
 import { signupAvailable } from '../../api/signup'
-import { getAppConfig } from '../../api/config'
 import { LoadingScreen } from '../../app/LoadingScreen'
 import { nav } from '../../app/nav'
-import { Button, CircularProgress, ErrorMessage } from '../../ui'
-import { CalButton } from '../calendar/CalButton'
-import f from './formFields.module.css'
+import { CircularProgress, ErrorMessage } from '../../ui'
+import { WebButton } from '../../ui/web/WebButton'
+import f from '../../ui/inputs/formFields.module.css'
 import { RequestFlow } from './RequestFlow'
 import { SetupCard } from './SetupCard'
 import styles from './SignUpPage.module.css'
 import { SignUpForm } from './SignUpForm'
+import { serverLabel } from './setupHelpers'
 import { readStoredRequest, storeRequest, takeTicketFromAddress, type StoredRequest } from './signupStore'
 import { SIGNUP_INFO_KEY, useSignupInfo } from './useSignupQueries'
 import { useSetupServer } from './useSetupServer'
@@ -30,14 +30,6 @@ function initialRequest(): StoredRequest | null {
   return fromLink
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
-
 export default function SignUpPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -49,13 +41,13 @@ export default function SignUpPage() {
   if (presetPending) return <LoadingScreen />
   // Finishing signs in to a server: the one the site is locked to, or the one picked on this device.
   if (!server) return <Navigate to={nav.servers(nav.signup())} replace />
-  const serverName = server.name ?? getAppConfig().serverName ?? hostOf(server.url)
+  const serverName = serverLabel(server)
 
   const closed = (
     <SetupCard icon="lock" tone="muted" title={t('web_signup_closed_title')} data-signup-view="closed">
-      <CalButton variant="link" className={styles.start} onClick={() => void navigate(nav.users())}>
+      <WebButton kind="text" className={styles.start} onClick={() => void navigate(nav.users())}>
         {t('web_signup_back')}
-      </CalButton>
+      </WebButton>
     </SetupCard>
   )
 
@@ -74,7 +66,7 @@ export default function SignUpPage() {
     content = (
       <div className={f.actions}>
         <ErrorMessage title={t('web_error_title')} message={t('web_signup_err_network')} />
-        <Button onClick={() => void info.refetch()}>{t('retry')}</Button>
+        <WebButton kind="default" onClick={() => void info.refetch()}>{t('retry')}</WebButton>
       </div>
     )
   } else if (!info.data.open) {

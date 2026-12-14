@@ -128,3 +128,73 @@ test('Now Playing still answers keys after the focused lyric line went away with
   await bar.getByRole('button', { name: /^pause$/i }).click()
   await expect(bar.getByRole('button', { name: /^play$/i })).toBeVisible()
 })
+
+test('Now Playing: a mouse press on a song in the list hits that song, and a right-click opens its menu', { tag: [TAG.desktop] }, async ({ page, app, api }) => {
+  const album = await api.findItem('MusicAlbum', 'Neon Cartography')
+  // playing reports progress and marks a short track played: the fixture puts the songs' user data back
+  for (const song of await api.items({ parentId: album.Id, includeItemTypes: 'Audio' })) await api.snapshot(song.Id)
+  await app.goto(`/item/${album.Id}`)
+  await expect(page.locator('[data-focus-key^="album-song:"]').first()).toBeVisible()
+  await page.getByRole('button', { name: /^play$/i }).first().click()
+  const bar = page.locator('[data-mini-player]')
+  await expect(bar).toBeVisible({ timeout: 10_000 })
+  await bar.locator('a[href="/now-playing"]').click()
+  await expect(page).toHaveURL(/\/now-playing/)
+  // a pointer move shows the controls and the list of songs below them
+  await page.mouse.move(600, 300)
+  await page.mouse.move(620, 320)
+  const row = (i: number) => page.locator(`[data-queue-index="${i}"] [role="button"]`)
+  await expect(row(2)).toBeVisible()
+  // the album column's last line (the artist) ends above the seek bar while the controls show, not under it; measured
+  // once while they show (they hide by themselves later, and then nothing overlaps)
+  await expect(page.locator('[data-now-playing] [data-visible]')).toBeVisible()
+  const edge = (sel: string, e: 'top' | 'bottom') => page.locator(sel).last().evaluate((el, k) => el.getBoundingClientRect()[k], e)
+  expect(await edge('[data-now-playing] p', 'bottom')).toBeLessThanOrEqual(await edge('[data-now-playing] [role="slider"]', 'top'))
+  // the queue had no focus: the press focuses it, and the list must stay where it is under the pointer
+  const overlayShare = () =>
+    page.locator('[data-now-playing] [data-visible]').evaluate((el) => el.getBoundingClientRect().height / window.innerHeight)
+  await row(2).click()
+  await expect(row(2)).toHaveAttribute('aria-current', 'true')
+  expect(await overlayShare()).toBeLessThan(0.6)
+  // a right-click opens the song's own menu
+  await row(3).click({ button: 'right' })
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: /play next/i })).toBeVisible()
+  // on a PC the small menu at the pointer, not the big window (d15)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  // the keyboard still grows the list to the whole screen, as the TV's D-pad does
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(overlayShare).toBeGreaterThan(0.9)
+  await page.goBack()
+  await expect(bar).toBeVisible()
+  await bar.getByRole('button', { name: /^pause$/i }).click()
+  await expect(bar.getByRole('button', { name: /^play$/i })).toBeVisible()
+})
+
+test("an album's More menu opens Add to playlist", { tag: [TAG.desktop] }, async ({ page, app, api }) => {
+  const album = await api.findItem('MusicAlbum', 'Neon Cartography')
+  await app.goto(`/item/${album.Id}`)
+  await page.getByRole('button', { name: 'More', exact: true }).first().click()
+  await page.getByRole('menuitem', { name: 'Add to playlist' }).click()
+  await expect(page.getByRole('dialog', { name: 'Add to playlist' })).toBeVisible()
+  await page.keyboard.press('Escape')
+})
+
+test("on a PC, an album's More and a song's three dots drop the small menu, not the big window (d15)", { tag: [TAG.desktop] }, async ({ page, app, api }) => {
+  const album = await api.findItem('MusicAlbum', 'Neon Cartography')
+  await app.goto(`/item/${album.Id}`)
+  await page.getByRole('button', { name: 'More', exact: true }).first().click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  const song = page.locator('[data-focus-key^="album-song:"]').nth(1)
+  await song.hover()
+  await song.locator('xpath=..').getByRole('button', { name: 'More' }).first().click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+})

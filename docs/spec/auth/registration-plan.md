@@ -280,7 +280,7 @@ In development, the Vite dev server mounts the same Hono routes through a small 
 
 - the types of rows, settings, states and error codes, shared with `server/` (where the one types file lives is decided at build time: the app and the server are separate TypeScript projects);
 - `client.ts`: one function per route, sending the admin header from the current session; errors become a typed `SignupError` with the `code`;
-- `mock.ts` and `fixtures.ts`: an in-memory implementation of the same interface with rows in every state (pending, approving, unfinished, approved with a failed mail, done, rejected), the lease rules, the 412 on settings, adjustable delay and injected errors. Turned on in development with `VITE_SIGNUP_MOCK=1` in `.env.local`; never part of a production build.
+- `mock.ts` and `fixtures.ts`: an in-memory implementation of the same interface with rows in every state (pending, approving, unfinished, approved with a failed mail, done, rejected), the lease rules, the 412 on settings, adjustable delay and injected errors. Turned on in development with `VITE_SIGNUP_MOCK=1` in `.env.local`; never part of a production build. (Superseded 2026-12-12: the mock is gone; in development `tools/dev-stack/` serves the real routes.)
 
 ### 6.10 New configuration keys
 

@@ -2,17 +2,19 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { noPasswordMarker } from '../../api/seerrAccess'
 import { finishWithPassword, isSignupError, signupApi } from '../../api/signup'
 import { SessionError, type SavedServer } from '../../api/session'
 import { nav } from '../../app/nav'
+import { isolate } from '../../lib/bidi'
 import { setPref } from '../../stores/preferences'
 import { CircularProgress } from '../../ui'
-import { CalButton } from '../calendar/CalButton'
+import { WebButton } from '../../ui/web/WebButton'
 import { EmptyPasswordDialog } from './EmptyPasswordDialog'
-import f from './formFields.module.css'
-import { PasswordField } from './PasswordField'
+import f from '../../ui/inputs/formFields.module.css'
+import { PasswordField } from '../../ui/inputs/PasswordField'
 import { SetupCard } from './SetupCard'
-import { SignInIcon } from './SignInIcon'
+import { FormBanner } from '../../ui/inputs/FormBanner'
 import { clearStoredRequest, type StoredRequest } from './signupStore'
 import { wasRenamed } from './signupView'
 
@@ -27,8 +29,6 @@ export type ChoosePasswordProps = {
   /** The link stopped working meanwhile: look at the request again. */
   onStale: () => void
 }
-
-const isolate = (s: string) => `⁨${s}⁩`
 
 export function ChoosePassword({ server, stored, username, serverName, onFinished, onStale }: ChoosePasswordProps) {
   const { t } = useTranslation()
@@ -56,7 +56,7 @@ export function ChoosePassword({ server, stored, username, serverName, onFinishe
     }
     setBusy(true)
     try {
-      await finishWithPassword({ api: signupApi, server, ticket: stored.ticket, password: pw })
+      await finishWithPassword({ api: signupApi, server, ticket: stored.ticket, password: pw, markNoPassword: noPasswordMarker() })
       // the language chosen on the form becomes the person's own (preferences follow the new session already)
       if (stored.language) setPref('userInterfaceLanguage', stored.language)
       clearStoredRequest()
@@ -113,20 +113,15 @@ export function ChoosePassword({ server, stored, username, serverName, onFinishe
             setMismatch(false)
           }}
         />
-        {error && (
-          <div className={f.banner} role="alert">
-            <SignInIcon name="warn" size={18} className={f.bannerIcon} />
-            {error}
-          </div>
-        )}
-        <CalButton variant="filled" size={48} fullWidth disabled={busy} onClick={() => void save()} data-signup-finish>
+        {error && <FormBanner>{error}</FormBanner>}
+        <WebButton kind="primary" size={48} fullWidth disabled={busy} onClick={() => void save()} data-signup-finish>
           {busy ? <CircularProgress size={20} label={t('loading')} /> : reset ? t('web_reset_save') : t('web_signup_finish')}
-        </CalButton>
+        </WebButton>
       </form>
       {/* every full card ends with "Back to sign in" under its main button (designer, flow test G09) */}
-      <CalButton variant="link" className={f.center} onClick={() => void navigate(nav.users())}>
+      <WebButton kind="text" className={f.center} onClick={() => void navigate(nav.users())}>
         {t('web_signup_back')}
-      </CalButton>
+      </WebButton>
       {askEmpty && (
         <EmptyPasswordDialog
           name={username}

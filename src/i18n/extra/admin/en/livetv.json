@@ -112,8 +112,6 @@
   "web_admin_livetv_ignore_dts": "Ignore DTS",
   "web_admin_livetv_native_rate": "Read at native frame rate",
   "web_admin_livetv_tuner_failed": "The server could not open this address or file.",
-  "web_admin_livetv_address_needed": "Enter the address.",
-  "web_admin_livetv_cancel": "Cancel",
   "web_admin_livetv_save": "Save",
   "web_admin_livetv_tuner_added": "Tuner added. The guide is being refreshed.",
   "web_admin_livetv_tuner_saved": "Tuner saved.",
@@ -175,8 +173,6 @@
   "web_admin_livetv_choose_file": "Choose a file",
   "web_admin_livetv_choose_folder": "Choose a folder",
   "web_admin_livetv_choose": "Choose",
-  "web_admin_livetv_up": "Up one level",
-  "web_admin_livetv_cannot_open": "This folder cannot be opened.",
   "web_admin_livetv_empty_folder": "Nothing here.",
   "web_admin_livetv_file_path": "Path"
 }

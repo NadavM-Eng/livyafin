@@ -9,7 +9,7 @@ import { useCallback } from 'react'
 import { useApi } from '../../../api/session'
 import { updateConfig, type PathChange } from './configQueue'
 import { adminKey, adminKeys } from './keys'
-import { rawRequest } from './raw'
+import { rawRequest } from '../../../api/raw'
 import { namedConfigResource } from './resources'
 import { useAdminMutation } from './useAdminMutation'
 

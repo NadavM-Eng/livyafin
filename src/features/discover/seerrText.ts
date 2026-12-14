@@ -1,40 +1,30 @@
-// Localized text helpers shared by the Discover components.
-import type { TFunction } from 'i18next'
-import type { Availability, SeerrLink } from '../../api/seerr'
+// Localized text helpers shared by the Discover components: a badge's name, and a Seerr item's card words.
+import { yearOfDate, type Availability, type DiscoverItem } from '../../api/seerr'
+import type { Translate } from '../../lib/format'
+import type { DiscoverItemCardProps } from '../../ui'
+import { availabilityStatus, STATUS_MARK } from '../common/requests/requestStatus'
+import { STATUS_KEY } from '../common/requests/requestText'
 
-export type T = (k: string, o?: Record<string, unknown>) => string
-
-/** "Username: <name> (Jellyfin user|Local user)" or "Username: API Key" (`rememberSeerrDialogBody`). */
-export function seerrUserLine(link: SeerrLink | null, t: T): string {
-  if (!link) return ''
-  if (link.method === 'apiKey') return t('web_seerr_username_line', { p1: t('api_key') })
-  if (link.method === 'server') return t('web_seerr_via_server')
-  const kind = t(link.method === 'jellyfin' ? 'seerr_jellyfin_user' : 'seerr_local_user')
-  return t('web_seerr_username_line', {
-    p1: `${link.username ?? t('unknown')} (${kind})`,
-  })
+/** Accessible name of an availability badge, in Request content's words ("Waiting for approval", …). */
+export function availabilityLabel(a: Availability, t: Translate): string | undefined {
+  const s = availabilityStatus(a)
+  return s === 'none' ? undefined : t(STATUS_KEY[s])
 }
 
-/** Accessible name of an availability badge. */
-export function availabilityLabel(a: Availability, t: T): string | undefined {
-  switch (a) {
-    case 'PENDING':
-      return t('pending')
-    case 'PROCESSING':
-      return t('processing')
-    case 'PARTIALLY_AVAILABLE':
-      return t('web_seerr_partially_available')
-    case 'AVAILABLE':
-      return t('web_seerr_available')
-    default:
-      return undefined
+/** The type chip's word for each kind (plural form, count 1). */
+const TYPE_LABEL: Record<DiscoverItem['type'], string | null> = { movie: 'movies', tv: 'tv_shows', person: 'people', unknown: null }
+
+/** A Seerr item's card: its title, year, poster, type chip and availability badge, as Discover and the main search show it. */
+export function discoverCardProps(item: DiscoverItem, t: Translate): Pick<DiscoverItemCardProps, 'title' | 'subtitle' | 'posterSrc' | 'mediaType' | 'typeLabel' | 'availability' | 'availabilityLabel'> {
+  const year = yearOfDate(item.releaseDate)
+  const typeKey = TYPE_LABEL[item.type]
+  return {
+    title: item.title,
+    subtitle: year != null ? String(year) : '',
+    posterSrc: item.posterUrl,
+    mediaType: item.type,
+    typeLabel: typeKey ? t(typeKey, { count: 1 }) : null,
+    availability: STATUS_MARK[availabilityStatus(item.availability)] ?? null,
+    availabilityLabel: availabilityLabel(item.availability, t),
   }
 }
-
-/** i18next's `t` as the plain `(key, options) => string` the helpers (and src/lib/format) take. */
-export function plainT(t: TFunction): T {
-  return (k, o) => (o ? t(k, o) : t(k))
-}
-
-/** Wraps user text (often Hebrew) in Unicode first-strong isolates before it goes into a UI-language template. */
-export const isolate = (s: string) => `\u2068${s}\u2069`

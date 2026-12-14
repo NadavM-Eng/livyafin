@@ -9,7 +9,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { itemImageUrl } from '../../api/images'
 import { getPref } from '../../stores/preferences'
-import { useSessionStore, userKey } from '../../stores/session'
+import { currentUserKey, useSessionStore } from '../../stores/session'
 import { clearBackdrop, useBackdropRequest, type BackdropUrlSource } from '../backdrop'
 import type { BackdropColors } from './backdropColors'
 import { extractBackdropColors } from './extractColors'
@@ -176,13 +176,9 @@ export function startBackdropService() {
     handle(s.item, s.source)
   })
   // SetupDestination.AppContent clears the backdrop on entry: do it whenever the signed-in user changes.
-  const who = () => {
-    const c = useSessionStore.getState().current
-    return c ? userKey(c.server.id, c.user.id) : null
-  }
-  let lastUser = who()
+  let lastUser = currentUserKey()
   useSessionStore.subscribe(() => {
-    const u = who()
+    const u = currentUserKey()
     if (u === lastUser) return
     lastUser = u
     clearBackdrop()

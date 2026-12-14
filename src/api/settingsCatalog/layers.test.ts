@@ -90,7 +90,7 @@ describe('documents', () => {
   })
 
   it('cleans defaults', () => {
-    expect(cleanDefaults({ themeColors: { v: 'BLUE', at: 3, everyone: 'yes' }, decodeAv1: { v: true, at: 3, everyone: true } })).toEqual({
+    expect(cleanDefaults({ themeColors: { v: 'BLUE', at: 3, everyone: 'yes' }, ac3Supported: { v: false, at: 3, everyone: true } })).toEqual({
       themeColors: { v: 'BLUE', at: 3, everyone: false },
     })
   })

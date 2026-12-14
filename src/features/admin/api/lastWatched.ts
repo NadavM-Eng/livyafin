@@ -1,14 +1,14 @@
 // What each person watched last, and one person's recent plays: from Playback Reporting's table through fixed read-only SELECTs when the plugin is installed, otherwise from the activity log; titles are looked up on the server so they can link to the item.
 import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
-import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getSystemApi } from '@jellyfin/sdk/lib/utils/api/system-api'
+import { getItemsByIds } from '../../../api/library/getItemsByIds'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useApi, useSession } from '../../../api/session'
-import { normaliseId } from '../overview/statsModel'
+import { useApi, useUserId } from '../../../api/session'
 import { adminKey } from './keys'
 import { fromServerLocal, LOG_PAGE, PLAY_TYPES, readServerOffset, select } from './playStats'
 import { useStatsSource } from './statsQueries'
+import { normaliseId } from './ids'
 
 export interface Watched {
   itemId: string | null
@@ -64,12 +64,9 @@ export function newestPerUser(plays: readonly RawPlay[]): Map<string, RawPlay> {
 async function name(api: Api, userId: string, plays: readonly RawPlay[]): Promise<Watched[]> {
   const ids = [...new Set(plays.map((p) => p.itemId).filter((x): x is string => !!x))]
   const found = new Map<string, BaseItemDto>()
-  for (let i = 0; i < ids.length; i += 80) {
-    const res = await getLibraryApi(api).getItems({ userId, ids: ids.slice(i, i + 80), enableImages: false, enableUserData: false, enableTotalRecordCount: false })
-    for (const item of res.data.Items ?? []) {
-      const id = normaliseId(item.Id)
-      if (id) found.set(id, item)
-    }
+  for (const item of await getItemsByIds(api, ids, { userId, enableImages: false, enableUserData: false, enableTotalRecordCount: false }, { chunk: 80 })) {
+    const id = normaliseId(item.Id)
+    if (id) found.set(id, item)
   }
   return plays.map((p) => {
     const item = p.itemId ? found.get(p.itemId) : undefined
@@ -99,7 +96,7 @@ const LOG_PAGES = 3
 /** Each person's newest play, by user id (no dashes, lower case). */
 export function useLastWatched(): UseQueryResult<Map<string, Watched>> {
   const api = useApi()
-  const me = useSession()?.user.id ?? ''
+  const me = useUserId()
   const source = useStatsSource()
   return useQuery({
     queryKey: adminKey('watched', 'last', source ?? 'pending'),
@@ -126,7 +123,7 @@ export function useLastWatched(): UseQueryResult<Map<string, Watched>> {
 /** One person's newest plays, newest first. */
 export function useRecentlyWatched(userId: string): UseQueryResult<Watched[]> {
   const api = useApi()
-  const me = useSession()?.user.id ?? ''
+  const me = useUserId()
   const source = useStatsSource()
   const id = normaliseId(userId) ?? ''
   return useQuery({

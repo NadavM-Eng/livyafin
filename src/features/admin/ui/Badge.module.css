@@ -1,6 +1,6 @@
 /* Badge (components sheet K-Tables): a label, not a button: 28px, 4px corners, a 14% tint of its colour with the text in that colour; neutral is grey on the raised line colour. */
 .badge {
-  composes: label from './AdminType.module.css';
+  composes: w-label from global;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -8,13 +8,13 @@
   min-height: 28px;
   padding-inline: 10px;
   border-radius: 4px;
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
   color: var(--c-on-surface-variant);
   white-space: nowrap;
 }
 
 .neutral {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .ok {

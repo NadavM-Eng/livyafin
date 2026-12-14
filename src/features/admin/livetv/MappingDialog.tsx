@@ -1,19 +1,22 @@
 // The channel-mapping dialog (sheet S-LiveTv "Map channels"): every tuner channel of a guide provider with the guide channel it gets, a search, a filter (all, without a guide, per tuner), "Matched by name: N of M", Match by name again, and one Save for the provider's whole mapping list.
+import form from '../../../ui/web/DialogForm.module.css'
+import { FieldError } from '../../../ui/web/FieldError'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
 import type { ListingsProviderInfo, TunerHostInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMappingOptions, useSaveMappings } from '../api/livetv'
 import { describeAdminError } from '../api/useAdminMutation'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
-import { LineIcon } from '../ui/LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
-import { Select, type SelectOption } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
-import dialog from '../users/UserDialogs.module.css'
+import { Select, type SelectOption } from '../../../ui/web/Select'
+import { TextInput } from '../../../ui/web/TextInput'
 import styles from './LiveTv.module.css'
 import { chooseMapping, filterMappingRows, mappedValue, mappingModel, mappingsToSave, matchedByName, sameMappings, type MappingModel, type MappingRow } from './liveTvModel'
+import { BlockError, BlockLoading } from '../ui/BlockStates'
+import { useShown } from '../ui/useShown'
 
 /** Rows shown at first and added by "Show more": each row holds a drop-down of every guide channel. */
 const PAGE = 50
@@ -24,9 +27,9 @@ export function MappingDialog({ target, tuners, onClose }: { target: MappingTarg
   const { t } = useTranslation()
   const save = useSaveMappings()
   return (
-    <AdminDialog open={target != null} onClose={onClose} label={t('web_admin_livetv_map_title', { p1: target?.name ?? '' })} size="wide" busy={save.isPending} marker="admin-livetv-mapping">
+    <WebDialog open={target != null} onClose={onClose} title={t('web_admin_livetv_map_title', { p1: target?.name ?? '' })} size="wide" busy={save.isPending} marker="admin-livetv-mapping">
       {target && <MappingLoader target={target} tuners={tuners} save={save} onClose={onClose} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -36,8 +39,7 @@ function MappingLoader({ target, tuners, save, onClose }: { target: NonNullable<
   const model = useMemo(() => (options.data ? mappingModel(options.data, tuners) : null), [options.data, tuners])
   if (!model || !options.data) {
     return (
-      <div className={dialog.dialog}>
-        <h2 className={dialog.title}>{t('web_admin_livetv_map_title', { p1: target.name })}</h2>
+      <div className={form.form}>
         {options.isError ? <BlockError onRetry={() => void options.refetch()} reason={t('web_admin_livetv_mapping_failed')} /> : <BlockLoading rows={4} />}
       </div>
     )
@@ -64,7 +66,7 @@ function MappingForm({
   const [draft, setDraft] = useState<ReadonlyMap<string, string>>(model.initial)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<string>(target.filter)
-  const [shown, setShown] = useState(PAGE)
+  const shown = useShown(PAGE)
   const [error, setError] = useState<string | null>(null)
 
   const rows = model.rows
@@ -105,14 +107,13 @@ function MappingForm({
 
   return (
     <form
-      className={dialog.dialog}
+      className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
       data-admin-livetv-mapping-form
     >
-      <h2 className={dialog.title}>{t('web_admin_livetv_map_title', { p1: target.name })}</h2>
       <div className={styles.mapTools}>
         <span className={styles.search}>
           <span className={styles.searchIcon} aria-hidden="true">
@@ -122,7 +123,7 @@ function MappingForm({
             value={query}
             onChange={(v) => {
               setQuery(v)
-              setShown(PAGE)
+              shown.reset()
             }}
             label={t('web_admin_livetv_search_channels', { count: rows.length })}
             placeholder={t('web_admin_livetv_search_channels', { count: rows.length })}
@@ -135,7 +136,7 @@ function MappingForm({
           value={filter}
           onChange={(v) => {
             setFilter(v)
-            setShown(PAGE)
+            shown.reset()
           }}
           options={filterOptions}
           label={t('web_admin_livetv_filter')}
@@ -152,41 +153,30 @@ function MappingForm({
         {visible.length === 0 ? (
           <p className={styles.quiet}>{t('web_admin_livetv_no_rows')}</p>
         ) : (
-          visible.slice(0, shown).map((r) => {
+          visible.slice(0, shown.count).map((r) => {
             const value = mappedValue(r, draft)
             return <MappingRowView key={r.id} row={r} value={value} options={r.auto == null || value === '' ? withNone : guideOptions} onPick={pick} />
           })
         )}
-        {visible.length > shown && (
-          <span>
-            <AdminButton kind="text" onClick={() => setShown((n) => n + PAGE)} data-admin-livetv-more>
-              {t('web_admin_livetv_show_more', { count: Math.min(PAGE, visible.length - shown) })}
-            </AdminButton>
-          </span>
-        )}
+        {visible.length > shown.count && <span>{shown.moreButton(visible.length, (count) => t('web_admin_livetv_show_more', { count }), { 'data-admin-livetv-more': true })}</span>}
       </div>
       <div className={styles.mapFoot}>
         <span className={styles.quiet} data-admin-livetv-matched>
           {t('web_admin_livetv_matched', { p1: matched, p2: rows.length })}
         </span>
-        <AdminButton kind="text" onClick={() => setDraft(new Map())} disabled={draft.size === 0} data-admin-livetv-match-again>
+        <WebButton kind="text" onClick={() => setDraft(new Map())} disabled={draft.size === 0} data-admin-livetv-match-again>
           {t('web_admin_livetv_match_again')}
-        </AdminButton>
+        </WebButton>
       </div>
-      {error && (
-        <span className={dialog.error} role="alert">
-          <LineIcon name="error" size={18} />
-          {error}
-        </span>
-      )}
-      <div className={dialog.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose} disabled={save.isPending}>
-          {t('web_admin_livetv_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" type="submit" disabled={!changed} loading={save.isPending} data-admin-livetv-mapping-save>
+      {error && <FieldError>{error}</FieldError>}
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose} disabled={save.isPending}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" type="submit" disabled={!changed} loading={save.isPending} data-admin-livetv-mapping-save>
           {t('web_admin_livetv_save_mapping')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </form>
   )
 }

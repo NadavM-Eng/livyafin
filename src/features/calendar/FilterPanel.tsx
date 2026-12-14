@@ -1,15 +1,16 @@
 // The filter panel (a pop-up on wide screens, a bottom sheet on phones): Any / All / Hide, release types, status, collapse and unmonitored, and the count; changes apply at once.
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
-import { CalButton } from './CalButton'
-import { CalCheckbox } from './CalCheckbox'
-import { CalIcon } from './CalIcon'
-import cal from './calendar.module.css'
+import { WebButton } from '../../ui/web/WebButton'
+import { CheckBox } from '../../ui/web/CheckBox'
+import { ChipGroup } from '../../ui/web/ChipGroup'
+import cal from '../../ui/webLook/webLook.module.css'
 import styles from './FilterPanel.module.css'
 import { CHIP_KEYS } from './filterText'
 import { TypeMark } from './TypeMark'
 import type { CalendarFilter } from './types'
 import type { CalendarState } from './useCalendarState'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type FilterPanelProps = {
   state: CalendarState
@@ -39,89 +40,85 @@ export function FilterPanel({ state, shown, total, monthView, requestsLinked, re
     <div className={clsx(styles.panel, onShow && styles.sheet)} data-calendar-filters>
       <div className={styles.head}>
         <h2 className={styles.heading}>{t('web_calendar_filters')}</h2>
-        <CalButton variant="link" onClick={state.clearAll} data-calendar-clear>
+        <WebButton kind="text" onClick={state.clearAll} data-calendar-clear>
           {t('web_calendar_clear_all')}
-        </CalButton>
+        </WebButton>
       </div>
 
       <div className={styles.section}>
         <span className={styles.caption}>{t('web_calendar_match')}</span>
         <div className={styles.matchRow}>
-          <span className={styles.segment} role="radiogroup" aria-label={t('web_calendar_match')}>
-            <CalButton size={36} aria-pressed={f.mode === 'any'} className={clsx(styles.seg, f.mode === 'any' && styles.segOn)} onClick={() => state.setMode('any')} data-calendar-match="any">
-              {t('web_calendar_match_or')}
-            </CalButton>
-            <CalButton
-              size={36}
-              aria-pressed={f.mode === 'all'}
-              disabled={f.chips.length < 2}
-              className={clsx(styles.seg, f.mode === 'all' && styles.segOn)}
-              onClick={() => state.setMode('all')}
-              data-calendar-match="all"
-            >
-              {t('web_calendar_match_and')}
-            </CalButton>
-          </span>
-          <CalCheckbox inline label={t('web_calendar_match_not')} checked={f.not} onChange={state.setNot} data-calendar-chip="not" />
+          <ChipGroup
+            label={t('web_calendar_match')}
+            options={[
+              { value: 'any', label: t('web_calendar_match_or') },
+              // "all of these" needs two types ticked
+              { value: 'all', label: t('web_calendar_match_and'), disabled: f.chips.length < 2 },
+            ]}
+            value={f.mode}
+            onChange={state.setMode}
+          />
+          <CheckBox checked={f.not} onChange={state.setNot} data-calendar-chip="not">
+            {t('web_calendar_match_not')}
+          </CheckBox>
         </div>
       </div>
 
       <div className={styles.section}>
         <span className={styles.caption}>{t('web_calendar_release_type')}</span>
         {types.map((c) => (
-          <CalCheckbox key={c} label={t(CHIP_KEYS[c])} checked={on(c)} onChange={() => state.toggleChip(c)} mark={<TypeMark kind={kindOf(c)} />} data-calendar-chip={c} />
+          <CheckBox key={c} checked={on(c)} onChange={() => state.toggleChip(c)} data-calendar-chip={c}>
+            <span className={styles.marked}>
+              <TypeMark kind={kindOf(c)} />
+              {t(CHIP_KEYS[c])}
+            </span>
+          </CheckBox>
         ))}
       </div>
 
       <div className={styles.section}>
         <span className={styles.caption}>{t('web_calendar_status')}</span>
-        <CalCheckbox
-          label={t('web_calendar_in_library')}
-          checked={on('available')}
-          onChange={() => state.toggleChip('available')}
-          mark={
+        <CheckBox checked={on('available')} onChange={() => state.toggleChip('available')} data-calendar-chip="available">
+          <span className={styles.marked}>
             <span className={styles.playMark}>
-              <CalIcon name="play" size={12} />
+              <LineIcon name="playFilled" size={12} />
             </span>
-          }
-          data-calendar-chip="available"
-        />
+            {t('web_calendar_in_library')}
+          </span>
+        </CheckBox>
         {!requestsForced && (
-          <CalCheckbox
-            label={t('web_calendar_my_requests')}
+          <CheckBox
             checked={on('requested')}
             disabled={!requestsLinked}
             tip={requestsLinked ? undefined : t('web_calendar_my_requests_unlinked')}
             onChange={() => state.toggleChip('requested')}
-            mark={<CalIcon name="bell" size={13} className={styles.bell} />}
             data-calendar-chip="requested"
-          />
+          >
+            <span className={styles.marked}>
+              <LineIcon name="bell" size={13} className={styles.bell} />
+              {t('web_calendar_my_requests')}
+            </span>
+          </CheckBox>
         )}
       </div>
 
       <hr className={styles.rule} />
       <div className={styles.section}>
-        <CalCheckbox
-          label={t('web_calendar_collapse')}
-          checked={state.collapse}
-          onChange={state.setCollapse}
-          data-calendar-chip="collapse"
-        />
-        <CalCheckbox
-          label={t('web_calendar_show_unmonitored')}
-          checked={f.showUnmonitored}
-          onChange={state.setShowUnmonitored}
-          data-calendar-chip="unmonitored"
-        />
+        <CheckBox checked={state.collapse} onChange={state.setCollapse} data-calendar-chip="collapse">
+          {t('web_calendar_collapse')}
+        </CheckBox>
+        <CheckBox checked={f.showUnmonitored} onChange={state.setShowUnmonitored} data-calendar-chip="unmonitored">
+          {t('web_calendar_show_unmonitored')}
+        </CheckBox>
       </div>
       <hr className={styles.rule} />
       <p className={clsx(cal.secondary, styles.count)} data-calendar-count>
         {t(monthView ? 'web_calendar_count_of' : 'web_calendar_count_of_period', { shown, total })}
       </p>
       {onShow && (
-        <CalButton variant="filled" size={48} fullWidth onClick={onShow} data-calendar-show>
+        <WebButton kind="primary" size={48} fullWidth onClick={onShow} data-calendar-show>
           {t('web_calendar_show_n', { count: shown })}
-        </CalButton>
+        </WebButton>
       )}
     </div>
   )

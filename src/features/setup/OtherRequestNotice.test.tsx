@@ -1,4 +1,5 @@
 // "One request at a time": the reset page says plainly that this browser already waits on another request, with Cancel right there (owner).
+// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'

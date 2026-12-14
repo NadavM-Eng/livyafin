@@ -2,7 +2,7 @@
 // The settings "Customize Navigation Drawer Items" dialog writes them with saveNavPins().
 import { create } from 'zustand'
 import { readJson, writeJson } from '../../lib/storage'
-import { useSessionStore, userKey } from '../../stores/session'
+import { currentUserKey, useSessionStore } from '../../stores/session'
 import type { NavPins, PinType } from './drawerItems'
 
 const PREFIX = 'wholphin.navPins.v1.'
@@ -13,11 +13,6 @@ interface PinsState {
 }
 
 const usePinsStore = create<PinsState>()(() => ({ user: null, pins: {} }))
-
-function currentUserKey(): string | null {
-  const cur = useSessionStore.getState().current
-  return cur ? userKey(cur.server.id, cur.user.id) : null
-}
 
 function sync() {
   const user = currentUserKey()

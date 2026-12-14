@@ -24,9 +24,6 @@ export type NavDrawerItemProps = {
   ref?: Ref<HTMLElement>
   'data-drawer-id'?: string
   ariaExpanded?: boolean
-  /** Greyed out: still focusable (`aria-disabled`) but activating it does nothing. */
-  disabled?: boolean
-  title?: string
 }
 
 /**
@@ -47,8 +44,6 @@ export function NavDrawerItem({
   focusTarget,
   ref,
   ariaExpanded,
-  disabled,
-  title,
   ...rest
 }: NavDrawerItemProps) {
   const [hovered, setHovered] = useState(false)
@@ -63,9 +58,6 @@ export function NavDrawerItem({
     'data-drawer-id': rest['data-drawer-id'],
     'aria-current': selected ? ('page' as const) : undefined,
     'aria-expanded': ariaExpanded,
-    'aria-disabled': disabled || undefined,
-    // the admin panel's tooltip (its TipLayer), not the browser's title bubble
-    'data-tip': title,
     onPointerEnter: (e: { pointerType: string }) => e.pointerType !== 'touch' && setHovered(true),
     onPointerLeave: () => setHovered(false),
     // One focused item, like the TV: when the mouse really moves over an item while another drawer item
@@ -91,7 +83,7 @@ export function NavDrawerItem({
       {trailing && <span className={styles.trailing}>{trailing}</span>}
     </>
   )
-  if (href != null && !disabled) {
+  if (href != null) {
     const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       e.preventDefault()
@@ -104,7 +96,7 @@ export function NavDrawerItem({
     )
   }
   return (
-    <button {...common} ref={ref as Ref<HTMLButtonElement>} type="button" onClick={disabled ? undefined : onActivate}>
+    <button {...common} ref={ref as Ref<HTMLButtonElement>} type="button" onClick={onActivate}>
       {body}
     </button>
   )

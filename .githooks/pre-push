@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stops a push to the public repository (origin) when tools/privacy-scan.mjs finds a secret or a private detail in any
+# commit it would publish, or cannot scan (any non-zero exit stops it). Installed by npm install (postinstall) and
+# `npm run hooks`. Nobody skips it, the lead included: never `git push --no-verify` or `git -c core.hooksPath=… push`.
+# Every push is scanned but one to exactly the private repository's URL, read from local git config (privacyscan.skipUrl,
+# so that name stays out of the public tree), and only while that URL is not origin's.
+skip=$(git config --get privacyscan.skipUrl)
+if [ -n "$skip" ] && [ "$2" = "$skip" ] && [ "$skip" != "$(git remote get-url origin 2>/dev/null)" ] && [ "$skip" != "$(git remote get-url --push origin 2>/dev/null)" ]; then exit 0; fi
+exec node tools/privacy-scan.mjs --pushed

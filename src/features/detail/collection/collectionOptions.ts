@@ -6,10 +6,10 @@ import type { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models'
 import { BaseItemKind as Kinds } from '@jellyfin/sdk/lib/generated-client/models'
 import { useCallback, useSyncExternalStore } from 'react'
 import { readJson, writeJson } from '../../../lib/storage'
-import { useSessionStore, userKey } from '../../../stores/session'
-import type { AspectRatioName, ContentScale, ViewImageType } from '../../common/viewOptions'
-import type { GetItemsFilter } from '../../browse/model/filter'
-import type { SortAndDirection } from '../common/sortOptions'
+import { currentUserKey } from '../../../stores/session'
+import type { AspectRatioName, ContentScale, ViewImageType } from '../../../lib/library/viewOptions'
+import type { GetItemsFilter } from '../../../lib/library/filter'
+import type { SortAndDirection } from '../../../lib/library/sort'
 
 export type CollectionCardOptions = {
   showDetails: boolean
@@ -60,14 +60,9 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l)
 }
 
-function currentUser(): string {
-  const c = useSessionStore.getState().current
-  return c ? userKey(c.server.id, c.user.id) : 'anon'
-}
-
-const optionsKey = () => `wholphin.collectionViewOptions.v1.${currentUser()}`
-const sortKey = (collectionId: string) => `wholphin.collectionSort.v1.${currentUser()}.${collectionId}`
-const filterKey = (collectionId: string) => `wholphin.collectionFilter.v1.${currentUser()}.${collectionId}`
+const optionsKey = () => `wholphin.collectionViewOptions.v1.${currentUserKey() ?? 'anon'}`
+const sortKey = (collectionId: string) => `wholphin.collectionSort.v1.${currentUserKey() ?? 'anon'}.${collectionId}`
+const filterKey = (collectionId: string) => `wholphin.collectionFilter.v1.${currentUserKey() ?? 'anon'}.${collectionId}`
 
 let optionsCache: { key: string; value: CollectionViewOptions } | null = null
 

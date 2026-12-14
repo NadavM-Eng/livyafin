@@ -1,0 +1,128 @@
+/* A design D text field (components sheet K-Controls): 40px, outlined, 4px corners, the page colour inside; a lighter edge on hover, the accent edge while typing, red when wrong, dashed when read-only; search fields' clear button. */
+/* Written in rem: other modules compose from this file, and postcss-modules loads a composed file without the px-to-rem plugin. */
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 0.0625rem solid var(--c-surface-variant);
+  border-radius: 0.25rem;
+  background: var(--c-surface);
+  color: var(--c-on-surface);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.375rem;
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--c-on-surface-variant);
+  opacity: 1;
+}
+
+.area {
+  height: auto;
+  padding-block: 0.5rem;
+  resize: vertical;
+}
+
+.mono {
+  font-family: 'Roboto Mono', ui-monospace, monospace;
+}
+
+/* the placeholder is words ("Server default"), not a path: the page's font, so Hebrew is not spaced out in a monospace face */
+.mono::placeholder {
+  font-family: 'Roboto Variable', Roboto, system-ui, 'Segoe UI', 'Noto Sans', 'Noto Sans Hebrew', Arial, sans-serif;
+}
+
+.input:hover {
+  border-color: var(--web-field-hover);
+}
+
+.input:focus {
+  border-color: var(--web-ring);
+  box-shadow: 0 0 0 0.0625rem var(--web-ring);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--c-error);
+  box-shadow: 0 0 0 0.0625rem var(--c-error);
+}
+
+.input:read-only:not(:disabled) {
+  border-style: dashed;
+  border-color: var(--c-surface-variant);
+  box-shadow: none;
+  background: transparent;
+  color: var(--c-on-surface-variant);
+}
+
+.input:disabled {
+  opacity: 0.38;
+  border-color: var(--c-surface-variant);
+  box-shadow: none;
+}
+
+/* ---------- the clear button of a search field ---------- */
+/* a one-cell grid, not a positioned box: a page's own search icon (positioned, before the field) stays painted above it */
+.clearWrap {
+  display: inline-grid;
+  align-items: center;
+  min-width: 0;
+}
+
+.clearWrap > * {
+  grid-area: 1 / 1;
+}
+
+/* `.clearWrap .withClear` outranks a page's own padding on the field, whatever order the style sheets load in */
+.clearWrap .withClear {
+  width: 100%;
+  padding-inline-end: 2.5rem;
+}
+
+.unit {
+  composes: w-secondary from global;
+  justify-self: end;
+  margin-inline-end: 0.75rem;
+  color: var(--c-on-surface-variant);
+  pointer-events: none;
+}
+
+.clear {
+  justify-self: end;
+  margin-inline-end: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--c-on-surface-variant);
+  cursor: pointer;
+  outline: none;
+}
+
+.clear svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.clear:hover,
+.clear:focus-visible {
+  background: var(--web-pop-line);
+  color: var(--c-on-surface);
+}
+
+.clear:focus-visible {
+  outline: 0.125rem solid var(--web-ring);
+  outline-offset: 0.125rem;
+}

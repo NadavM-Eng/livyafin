@@ -1,65 +1,12 @@
-/* Devices and activity (boards P-Activity*, P-Devices, P-Device, P-CleanDevices): the tabs in the top bar, the filters in the panel head, the day-grouped log and the person's plays, the device table with its row actions, the small panels under a person, the pager. */
+/* Devices and activity (boards P-Activity*, P-Devices, P-Device, P-CleanDevices): the filters' Clear, the day-grouped log and the person's plays, the device table, the small panels under a person. */
 
-/* ---------- tabs in the top bar ---------- */
-.tabs {
-  display: flex;
-  gap: 4px;
-}
-
-.tab {
-  composes: label from '../ui/AdminType.module.css';
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding-inline: 12px;
-  border-radius: 4px;
-  color: var(--c-on-surface-variant);
-  text-decoration: none;
-  outline: none;
-  box-shadow: inset 0 -2px 0 transparent;
-}
-
-.tab:hover,
-.tab:focus-visible {
-  color: var(--c-on-surface);
-  background: color-mix(in srgb, var(--c-on-surface) 6%, transparent);
-}
-
-.tab:focus-visible {
-  box-shadow: 0 0 0 2px var(--c-border);
-}
-
-.tab[aria-current='page'] {
-  color: var(--c-on-surface);
-  box-shadow: inset 0 -2px 0 var(--c-primary);
-  border-radius: 4px 4px 0 0;
-}
-
-/* ---------- filters in the panel head ---------- */
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px 12px;
-  min-width: 0;
-}
-
-.filters > button[role='combobox'] {
-  inline-size: auto;
-  min-inline-size: 150px;
-  background-color: var(--admin-panel);
-}
-
+/* ---------- the filters' Clear, the panel head's link ---------- */
 .clear {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label w-bare-button from global;
   min-height: 40px;
   padding: 0 8px;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
   color: var(--c-primary);
-  cursor: pointer;
   outline: none;
 }
 
@@ -72,50 +19,8 @@
   box-shadow: 0 0 0 2px var(--c-border);
 }
 
-.search {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  flex: 1 1 200px;
-  max-width: 220px;
-}
-
-.searchIcon {
-  position: absolute;
-  inset-inline-start: 12px;
-  color: var(--c-on-surface-variant);
-  pointer-events: none;
-}
-
-/* Scoped under .search so it outranks the field's own `padding: 0 12px`, whatever order the two style sheets load in. */
-.search .searchInput {
-  padding-inline-start: 38px;
-  background: var(--admin-panel);
-}
-
 .headLink {
-  composes: label from '../ui/AdminType.module.css';
-  color: var(--c-primary);
-  text-decoration: none;
-  border-radius: 4px;
-  outline: none;
-}
-
-.headLink:hover,
-.headLink:focus-visible {
-  text-decoration: underline;
-}
-
-.headLink:focus-visible {
-  box-shadow: 0 0 0 2px var(--c-border);
-}
-
-/* ---------- tables (ui/DataTable) ---------- */
-.tableBlock {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  composes: w-label adm-head-link from global;
 }
 
 /* above a table: its notes at the start, the Columns menu at the end, on one line while they fit */
@@ -129,11 +34,9 @@
 }
 
 .toolbarNotes {
-  display: flex;
+  composes: w-column from global;
   flex: 1 1 320px;
-  flex-direction: column;
   gap: 2px;
-  min-width: 0;
 }
 
 .toolbar > :last-child {
@@ -219,10 +122,8 @@
 }
 
 .whatText {
+  composes: adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 /* links in a list are plain until hovered or focused, as names and titles are on every other page (audit F21) */
@@ -266,10 +167,8 @@
 }
 
 .deviceLink {
+  composes: adm-ellipsis from global;
   display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   color: var(--c-on-surface-variant);
   text-decoration: none;
 }
@@ -306,7 +205,7 @@
   inline-size: 56px;
   block-size: 4px;
   border-radius: 2px;
-  background: var(--admin-grid);
+  background: var(--web-grid);
   overflow: hidden;
 }
 
@@ -321,9 +220,7 @@
 }
 
 .farText {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  composes: adm-ellipsis from global;
 }
 
 /* ---------- devices ---------- */
@@ -347,68 +244,6 @@
   white-space: nowrap;
 }
 
-.rowActions {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: flex-end;
-  /* "This device" on the row's middle line, beside the ⋮ button (audit F09) */
-  align-items: center;
-  gap: 4px;
-}
-
-.rowAction {
-  composes: label from '../ui/AdminType.module.css';
-  min-height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--c-primary);
-  cursor: pointer;
-  outline: none;
-  opacity: 0;
-}
-
-.danger {
-  color: var(--c-error);
-}
-
-tr:hover .rowAction,
-tr:focus-within .rowAction,
-.rowAction:focus-visible {
-  opacity: 1;
-}
-
-.rowAction:hover,
-.rowAction:focus-visible {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.rowAction:focus-visible {
-  box-shadow: 0 0 0 2px var(--c-border);
-}
-
-/* no hover on touch screens: the actions stay visible */
-@media (hover: none) {
-  .rowAction {
-    opacity: 1;
-  }
-}
-
-.footer {
-  composes: secondary from '../ui/AdminType.module.css';
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1PX solid var(--admin-grid);
-  color: var(--c-on-surface-variant);
-}
-
 .allLink {
   align-self: flex-start;
   margin-top: 8px;
@@ -424,12 +259,10 @@ tr:focus-within .rowAction,
 }
 
 .cleanList {
+  composes: adm-plain-list from global;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .cleanPerson {
@@ -462,13 +295,11 @@ tr:focus-within .rowAction,
 }
 
 .barCol {
-  display: flex;
+  composes: w-column from global;
   flex: 1 1 0;
-  flex-direction: column;
   align-items: center;
   gap: 6px;
   block-size: 100%;
-  min-width: 0;
 }
 
 .barTrack {
@@ -477,7 +308,7 @@ tr:focus-within .rowAction,
   align-items: flex-end;
   inline-size: 100%;
   max-inline-size: 24px;
-  border-bottom: 1PX solid var(--admin-grid);
+  border-bottom: 1PX solid var(--web-grid);
 }
 
 .bar {
@@ -493,22 +324,20 @@ tr:focus-within .rowAction,
 }
 
 .barLabel {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   min-block-size: 22px;
   color: var(--c-on-surface-variant);
   white-space: nowrap;
 }
 
 .miniList {
+  composes: adm-plain-list from global;
   display: flex;
   flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .miniRow {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -525,10 +354,8 @@ tr:focus-within .rowAction,
 }
 
 .miniName {
+  composes: adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   color: inherit;
   text-decoration: none;
   border-radius: 2px;
@@ -545,41 +372,6 @@ tr:focus-within .rowAction,
   box-shadow: 0 0 0 2px var(--c-border);
 }
 
-/* ---------- pager ---------- */
-.pager {
-  composes: secondary from '../ui/AdminType.module.css';
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 8px 16px;
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1PX solid var(--admin-grid);
-  color: var(--c-on-surface-variant);
-}
-
-.pagerSize {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--c-on-surface);
-  white-space: nowrap;
-}
-
-.pagerSize > button {
-  min-inline-size: 80px;
-}
-
-.pagerText {
-  text-align: center;
-}
-
-.pagerButtons {
-  display: flex;
-  justify-content: flex-end;
-  margin-inline-end: -14px;
-}
-
 /* ---------- narrower pages ---------- */
 @container (max-width: 66rem) {
   .personPanels {
@@ -591,26 +383,6 @@ tr:focus-within .rowAction,
 @container (max-width: 40rem) {
   .personPanels {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pager {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-  }
-
-  .pagerText {
-    flex: 1 0 100%;
-    order: -1;
-    text-align: start;
-  }
-
-  .pagerButtons {
-    margin-inline-start: auto;
-  }
-
-  .filters {
-    justify-content: flex-start;
   }
 }
 
@@ -646,7 +418,7 @@ tr:focus-within .rowAction,
 }
 
 .cleanCount {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   color: var(--c-on-surface);
 }

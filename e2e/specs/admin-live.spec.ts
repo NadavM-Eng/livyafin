@@ -1,6 +1,8 @@
 // Admin pages update without a reload: a new and a deleted account appear and go on the Users page, a new device on the Devices page (socket messages), a policy changed elsewhere reaches the open user page when the admin comes back to the tab, and a new sign-up request reaches the waiting list and its badge at once (our server's live channel) while an open Approve dialog keeps what the admin typed.
 import type { Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
+import { devStack, freshDevStack } from '../fixtures/devStack'
+import { signInAs } from '../fixtures/api'
 import { assertThrowaway, e2eDeviceId, testServerEnv } from '../fixtures/env'
 
 /** Marks the page so a reload would show (the marker would be gone). */
@@ -48,7 +50,6 @@ test.describe('Live admin pages', () => {
     const password = `Pw-${Math.random().toString(36).slice(2)}-Aa1`
     await adminApi.request('POST', '/Users/Password', { query: { userId: user.id }, body: { NewPw: password } })
     const deviceId = e2eDeviceId('live-check')
-    const auth = (token?: string) => `MediaBrowser Client="wholphin-e2e", Device="e2e live", DeviceId="${deviceId}", Version="1"${token ? `, Token="${token}"` : ''}`
     // signing out or deleting the account usually removes the device already
     adminApi.track(`device ${deviceId}`, async () => void (await adminApi.request('DELETE', '/Devices', { query: { id: deviceId } }).catch(() => undefined)))
 
@@ -57,14 +58,13 @@ test.describe('Live admin pages', () => {
     await expect(root.locator('[data-admin-device]').first()).toBeVisible()
     await markPage(page)
 
-    const r = await fetch(`${base}/Users/AuthenticateByName`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth() }, body: JSON.stringify({ Username: user.name, Pw: password }) })
-    expect(r.status).toBe(200)
-    const token = ((await r.json()) as { AccessToken: string }).AccessToken
+    const signedIn = await signInAs(base, deviceId, user.name, password)
+    expect(signedIn.status).toBe(200)
     try {
       await expect(root.locator(`[data-admin-device="${deviceId}"]`).first()).toBeVisible({ timeout: 10_000 })
       expect(await stillSamePage(page)).toBe(true)
     } finally {
-      await fetch(`${base}/Sessions/Logout`, { method: 'POST', headers: { Authorization: auth(token) } })
+      await signedIn.session?.signOut()
     }
   })
 
@@ -95,14 +95,11 @@ test.describe('Live admin pages', () => {
     expect(await stillSamePage(page)).toBe(true)
   })
 
-  test('a new sign-up request reaches the waiting list and its badge at once; the open Approve dialog keeps its ticks and typing', { tag: [TAG.admin] }, async ({ app, page }) => {
+  test('a new sign-up request reaches the waiting list and its badge at once; the open Approve dialog keeps its ticks and typing', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
+    await freshDevStack(page, adminApi, { fixtures: true })
     await app.goto('/admin/users')
     const panel = page.locator('[data-admin-panel="signups"]')
-    const seen = await panel.waitFor({ timeout: 15_000 }).then(
-      () => true,
-      () => false,
-    )
-    test.skip(!seen, 'the dev server runs without VITE_SIGNUP_MOCK=1')
+    await expect(panel).toBeVisible({ timeout: 15_000 })
     const badge = panel.locator('[data-admin-signup-badge]')
     await expect(badge).toHaveText(/^\d+$/)
     const before = Number(await badge.textContent())
@@ -117,11 +114,8 @@ test.describe('Live admin pages', () => {
     const box = dialog.getByRole('group', { name: 'Libraries', exact: true }).locator('input[type="checkbox"]').first()
     await box.check({ force: true })
 
-    // meanwhile someone asks for an account (the mock's console control, as a visitor's request would)
-    await page.evaluate(() => {
-      const control = (globalThis as unknown as { __wwSignupMock: { add: (r: object) => unknown } }).__wwSignupMock
-      control.add({ kind: 'signup', username: 'Invented Newcomer', note: 'Invented: a new request', deviceId: 'wholphin-e2e-live-dev', deviceName: 'Edge' })
-    })
+    // meanwhile someone asks for an account (put in on the server, as a visitor's form would)
+    await devStack('add', { kind: 'signup', username: 'Invented Newcomer', note: 'Invented: a new request', deviceId: 'wholphin-e2e-live-dev', deviceName: 'Edge' })
     // well inside the minute poll: only the live channel can bring it this fast
     await expect(badge).toHaveText(String(before + 1), { timeout: 5_000 })
     await expect(panel).toContainText('Invented Newcomer')

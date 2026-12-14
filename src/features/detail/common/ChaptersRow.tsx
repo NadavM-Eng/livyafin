@@ -23,8 +23,6 @@ export function ChaptersRow({ itemId, chapters, onPlay, restoreKey }: { itemId: 
       count={sorted.length}
       itemWidth={(CHAPTER_HEIGHT * 16) / 9}
       restoreKey={restoreKey}
-      previousLabel={t('web_previous')}
-      nextLabel={t('web_next')}
       renderItem={(i) => {
         const { c, index } = sorted[i]
         const ms = ticksToMs(c.StartPositionTicks ?? 0)

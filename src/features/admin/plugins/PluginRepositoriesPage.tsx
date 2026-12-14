@@ -1,27 +1,30 @@
 // Plugins › Repositories (board PL-Repositories): the warning that plugins run with full access, the repositories as a table (name with Official or Third party, address, how many plugins it offers, on or off, Remove), Add repository; changes wait for the Save bar (the server takes the whole list).
+import form from '../../../ui/web/DialogForm.module.css'
+import { FieldError } from '../../../ui/web/FieldError'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
 import type { RepositoryInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AdminSwitch } from '../ui/AdminSwitch'
 import { usePackages, useRepositories, useSetRepositories } from '../api/plugins'
 import { describeAdminError } from '../api/useAdminMutation'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminConfirm } from '../ui/AdminConfirm'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebButton } from '../../../ui/web/WebButton'
+import { Confirm } from '../../../ui/web/Confirm'
+import { WebDialog } from '../../../ui/web/WebDialog'
 import { Badge } from '../ui/Badge'
 import { DataTable, useDataTable, type TableColumn } from '../ui/DataTable'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
 import { DashPage } from '../ui/PageBar'
 import { Panel } from '../ui/Panel'
 import { SaveBar } from '../ui/SaveBar'
-import { TextInput } from '../ui/TextInput'
-import devices from '../devices/Devices.module.css'
-import dialog from '../users/UserDialogs.module.css'
+import { TextInput } from '../../../ui/web/TextInput'
+import tableCss from '../ui/tableTools.module.css'
 import { PluginsBar } from './PluginsBar'
 import styles from './Plugins.module.css'
 import { isInsecure, isThirdParty } from './pluginsModel'
+import { BlockEmpty } from '../ui/BlockStates'
+import { blockState } from '../ui/blockState'
+import { Switch } from '../../../ui/inputs/Switch'
 
 const same = (a: readonly RepositoryInfo[], b: readonly RepositoryInfo[]) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -69,7 +72,7 @@ export default function PluginRepositoriesPage() {
       id: 'on',
       header: t('web_admin_plugins_repo_on'),
       width: 90,
-      cell: (r) => <AdminSwitch checked={r.Enabled !== false} onChange={(v) => change(list.map((x) => (x === r ? { ...x, Enabled: v } : x)))} label={t('web_admin_plugins_repo_on_for', { p1: r.Name ?? '' })} />,
+      cell: (r) => <Switch checked={r.Enabled !== false} onChange={(v) => change(list.map((x) => (x === r ? { ...x, Enabled: v } : x)))} label={t('web_admin_plugins_repo_on_for', { p1: r.Name ?? '' })} />,
     },
     {
       id: 'actions',
@@ -78,8 +81,8 @@ export default function PluginRepositoriesPage() {
       fixed: true,
       align: 'end',
       cell: (r) => (
-        <span className={devices.rowActions}>
-          <button type="button" className={`${devices.rowAction} ${devices.danger}`} onClick={() => setRemoving(r)} data-focusable data-admin-repo-action="remove">
+        <span className={tableCss.rowActions}>
+          <button type="button" className={`${tableCss.rowAction} ${tableCss.danger}`} onClick={() => setRemoving(r)} data-focusable data-admin-repo-action="remove">
             {t('web_admin_plugins_remove')}
           </button>
         </span>
@@ -115,32 +118,27 @@ export default function PluginRepositoriesPage() {
         name="repositories"
         title={t('web_admin_plugins_repositories')}
         end={
-          <AdminButton kind="text" onClick={() => setAdding(true)} data-admin-action="add-repository">
+          <WebButton kind="text" onClick={() => setAdding(true)} data-admin-action="add-repository">
             <LineIcon name="plus" />
             {t('web_admin_plugins_add_repo')}
-          </AdminButton>
+          </WebButton>
         }
       >
-        {repos.isError && !repos.data ? (
-          <BlockError onRetry={() => void repos.refetch()} />
-        ) : !repos.data ? (
-          <BlockLoading rows={3} />
-        ) : list.length === 0 ? (
+        {blockState(repos) ?? (list.length === 0 ? (
           <BlockEmpty text={t('web_admin_plugins_no_repos')} />
         ) : (
-          <div className={devices.tableBlock}>
+          <div className={tableCss.tableBlock}>
             <DataTable table={table} rows={list} rowKey={(r) => r.Url ?? r.Name ?? ''} rowProps={(r) => ({ 'data-admin-repo': r.Url ?? '' })} />
           </div>
-        )}
+        ))}
       </Panel>
-      <SaveBar busy={setRepos.isPending} error={saveError} dirty={dirty} changeCount={changedNames.length} names={changedNames} saving={setRepos.isPending} onSave={save} onDiscard={() => setDraft(null)} />
+      <SaveBar busy={setRepos.isPending} error={saveError} dirty={dirty} changeCount={changedNames.length} names={changedNames} onSave={save} onDiscard={() => setDraft(null)} />
       <AddRepositoryDialog open={adding} onClose={() => setAdding(false)} taken={list.map((r) => r.Url ?? '')} onAdd={(r) => (change([...list, r]), setAdding(false))} />
-      <AdminConfirm
+      <Confirm
         open={removing != null}
         tone="danger"
         title={t('web_admin_plugins_remove_repo_title', { p1: removing?.Name ?? '' })}
         body={t('web_admin_plugins_remove_repo_body')}
-        cancelLabel={t('web_admin_api_cancel')}
         confirmLabel={t('web_admin_plugins_remove_repo')}
         onCancel={() => setRemoving(null)}
         onConfirm={() => {
@@ -155,9 +153,9 @@ export default function PluginRepositoriesPage() {
 function AddRepositoryDialog({ open, taken, onClose, onAdd }: { open: boolean; taken: readonly string[]; onClose: () => void; onAdd: (r: RepositoryInfo) => void }) {
   const { t } = useTranslation()
   return (
-    <AdminDialog open={open} onClose={onClose} label={t('web_admin_plugins_add_repo_title')} size="form">
+    <WebDialog open={open} onClose={onClose} title={t('web_admin_plugins_add_repo_title')} size="form">
       {open && <AddRepositoryForm taken={taken} onClose={onClose} onAdd={onAdd} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -171,36 +169,30 @@ function AddRepositoryForm({ taken, onClose, onAdd }: { taken: readonly string[]
   const error = url.trim() === '' ? null : isInsecure(url) ? t('web_admin_plugins_repo_http') : !valid ? t('web_admin_plugins_repo_bad_url') : dup ? t('web_admin_plugins_repo_dup') : null
   return (
     <form
-      className={dialog.dialog}
+      className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
         if (name.trim() && valid && !dup) onAdd({ Name: name.trim(), Url: url.trim(), Enabled: true })
       }}
       data-admin-add-repo
     >
-      <h2 className={dialog.title}>{t('web_admin_plugins_add_repo_title')}</h2>
-      <label className={dialog.field}>
-        <span className={dialog.label}>{t('web_admin_plugins_repo_name')}</span>
+      <label className={form.field}>
+        <span className={form.label}>{t('web_admin_plugins_repo_name')}</span>
         <TextInput value={name} onChange={setName} label={t('web_admin_plugins_repo_name')} width="full" autoFocus name="repo-name" />
       </label>
-      <label className={dialog.field}>
-        <span className={dialog.label}>{t('web_admin_plugins_repo_manifest')}</span>
+      <label className={form.field}>
+        <span className={form.label}>{t('web_admin_plugins_repo_manifest')}</span>
         <TextInput value={url} onChange={setUrl} label={t('web_admin_plugins_repo_manifest')} width="full" mono invalid={!!error} placeholder="https://…/manifest.json" name="repo-url" />
-        {error ? (
-          <span className={dialog.error} role="alert">
-            <LineIcon name="error" size={16} />
-            {error}
-          </span>
-        ) : null}
+        {error ? <FieldError>{error}</FieldError> : null}
       </label>
-      <div className={dialog.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose}>
-          {t('web_admin_api_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" type="submit" disabled={!name.trim() || !valid || dup} data-admin-add-repo-go>
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" type="submit" disabled={!name.trim() || !valid || dup} data-admin-add-repo-go>
           {t('web_admin_plugins_add_repo')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </form>
   )
 }

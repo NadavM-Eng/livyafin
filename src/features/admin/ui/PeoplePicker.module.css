@@ -1,6 +1,6 @@
 /* The people filter's pop-up: the drop-down's menu look, a search field, "All people" (everyone / nobody, a dash for some), then one checkable row with an avatar per person, scrolling inside itself. */
 .pop {
-  composes: menu from './Select.module.css';
+  composes: menu from '../../../ui/web/Select.module.css';
   display: flex;
   flex-direction: column;
   min-inline-size: 260px;
@@ -10,7 +10,7 @@
 }
 
 .search {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0 8px 6px;
   min-block-size: 36px;
   padding: 0 10px;
@@ -50,7 +50,7 @@
 .allRow {
   font-weight: 500;
   padding-block-end: 4px;
-  border-block-end: 1PX solid var(--admin-grid);
+  border-block-end: 1PX solid var(--web-grid);
 }
 
 .list {
@@ -63,10 +63,8 @@
 }
 
 .name {
+  composes: adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .empty {
@@ -80,5 +78,5 @@ button.trigger {
   inline-size: auto;
   min-inline-size: 150px;
   max-inline-size: 220px;
-  background-color: var(--admin-panel);
+  background-color: var(--web-panel);
 }

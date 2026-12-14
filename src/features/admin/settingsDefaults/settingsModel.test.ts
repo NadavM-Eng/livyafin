@@ -1,6 +1,6 @@
 // Tests of the admin side of default settings: grouping, values in words, changes to one person's documents, and what a preset would change.
 import { describe, expect, it } from 'vitest'
-import { parseManagedDoc, parseMineDoc } from '../../../api/settingsCatalog/layers'
+import { parseManagedDoc } from '../../../api/settingsCatalog/layers'
 import { HEBREW_VIEWERS } from '../../../api/settingsCatalog/presets'
 import {
   applyPersonDraft,
@@ -10,14 +10,15 @@ import {
   personValue,
   personValueWithoutYours,
   portableGroups,
-  presetChanges,
+  presetLines,
   removeManaged,
-  removeMine,
   setManaged,
   valueText,
   type SettingDesc,
 } from './settingsModel'
-import type { Translate } from '../../settings/prefModel'
+import type { Translate } from '../../common/prefModel'
+import { PREFERENCE_PORTABILITY } from '../../../stores/preferences.gen'
+import { PREFERENCE_META } from '../../../stores/preferencesMeta.gen'
 
 const t = ((k: string, o?: Record<string, unknown>) => (o ? `${k}:${JSON.stringify(o)}` : k)) as unknown as Translate
 const desc = (key: string): SettingDesc => portableGroups().flatMap((g) => g.settings).find((s) => s.key === key)!
@@ -30,6 +31,23 @@ describe('settings the panel can set', () => {
     expect(all).not.toContain('maxBitrate')
     expect(all).not.toContain('searchExcludedTypes')
     expect(new Set(all).size).toBe(all.length)
+  })
+
+  it("follows the subjects of the app's Settings, by their names and in their order, then the options set on other pages", () => {
+    const groups = portableGroups()
+    expect(groups.map((g) => g.titleKey)).toEqual(['ui_interface', 'home', 'playback', 'subtitles', 'audio', 'video', 'screensaver', 'live_tv', 'search', 'now_playing'])
+    const keys = (title: string) => groups.find((g) => g.titleKey === title)!.settings.map((s) => s.key)
+    // a row that opens a page (subtitle style, skip segments, customize home) stands for that page's settings
+    expect(keys('subtitles').slice(0, 3)).toEqual(['preferredSubtitleLang', 'subtitleMode', 'subFontSize'])
+    expect(keys('subtitles').slice(-2)).toEqual(['assSubtitleMode', 'directPlayPgs'])
+    expect(keys('playback')).toContain('skipIntros')
+    expect(keys('home')[0]).toBe('homePageItems')
+    expect(keys('video')).toEqual(['webDecodeAudioInBrowser'])
+    // every setting the panel can set has exactly one place
+    const placed = groups.flatMap((g) => g.settings.map((s) => s.key)).sort()
+    // (the calendar's options have no title to show: they were never in the panel)
+    const portable = PREFERENCE_META.flatMap((m) => (m.key && m.titleKey && PREFERENCE_PORTABILITY[m.key] === 'portable' && m.key !== 'searchExcludedTypes' ? [m.key] : [])).sort()
+    expect(placed).toEqual(portable)
   })
 
   it('says values in words', () => {
@@ -58,11 +76,6 @@ describe("one person's documents", () => {
     const json = setManaged(null, 'themeColors', 'RED', 50)
     expect(parseManagedDoc(json).values.themeColors).toEqual({ v: 'RED', at: 50, by: 'admin' })
     expect(parseManagedDoc(removeManaged(json, 'themeColors')).values).toEqual({})
-  })
-
-  it("forgets the person's own choice", () => {
-    const mine = JSON.stringify({ v: 1, values: { themeColors: { v: 'GREEN', at: 5 }, showClock: { v: false, at: 5 } } })
-    expect(parseMineDoc(removeMine(mine, 'themeColors', 10)).values).toEqual({ showClock: { v: false, at: 5 } })
   })
 
   it('applies a preset: app values marked with the preset, the Jellyfin fields set, other fields kept', () => {
@@ -109,10 +122,11 @@ describe("one person's documents", () => {
     expect(() => setManaged(null, 'maxBitrate', 1, 1)).toThrow()
   })
 
-  it('lists what a preset would change, leaving out what is already so', () => {
+  it("lists a preset's lines for a person, what changes marked; a profile override only when it changes", () => {
     const layers = personLayers({ mine: { v: 1, values: { userInterfaceLanguage: { v: 'he', at: 5 } } }, managed: { v: 1, values: {}, presets: [] } }, {})
-    const changes = presetChanges(HEBREW_VIEWERS, layers, { SubtitleMode: 'Default', SubtitleLanguagePreference: 'heb' })
-    expect(changes.map((c) => c.key)).toEqual(['SubtitleMode', 'PlayDefaultAudioTrack'])
+    const lines = presetLines(HEBREW_VIEWERS, layers, { SubtitleMode: 'Default', SubtitleLanguagePreference: 'heb' })
+    expect(lines.map((l) => l.key)).toEqual(['userInterfaceLanguage', 'AudioLanguagePreference', 'SubtitleLanguagePreference', 'SubtitleMode', 'PlayDefaultAudioTrack'])
+    expect(lines.filter((l) => l.changes).map((l) => l.key)).toEqual(['SubtitleMode', 'PlayDefaultAudioTrack'])
     expect(personValue('userInterfaceLanguage', layers)).toMatchObject({ value: 'he', source: 'mine' })
     expect(personValue('themeColors', layers)).toMatchObject({ value: 'PURPLE', source: 'builtin' })
   })

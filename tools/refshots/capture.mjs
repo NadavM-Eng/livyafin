@@ -4,7 +4,7 @@
 //   node tools/refshots/capture.mjs --scene movie-detail,home   run selected scenes
 //   node tools/refshots/capture.mjs --list              list scene ids
 //   node tools/refshots/capture.mjs --keep-going        (default) a failing scene is logged and skipped
-import { ADB, OUT, ROOT, SERIAL, fs, path, run } from './common.mjs';
+import { OUT, ROOT, booted, fs, path } from './common.mjs';
 import { spawnSync } from 'node:child_process';
 import * as ui from './adbui.mjs';
 import { SCENES } from './scenes.mjs';
@@ -30,8 +30,7 @@ manifest.shots = manifest.shots.filter((s) => fs.existsSync(path.join(OUT, s.fil
 const save = () => { manifest.generated = new Date().toISOString(); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)); };
 
 function ensureEmulator() {
-  const up = () => new RegExp(SERIAL + '\\s+device').test(run(ADB(), ["devices"]).stdout || "");
-  if (up() && (run(ADB(), ["-s", SERIAL, "shell", "getprop", "sys.boot_completed"]).stdout || "").trim() === "1") return;
+  if (booted()) return;
   console.log("emulator not running: starting it");
   spawnSync(process.execPath, [path.join(ROOT, "tools", "refshots", "emulator.mjs"), "start"], { stdio: "inherit" });
 }

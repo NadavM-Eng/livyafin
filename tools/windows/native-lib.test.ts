@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { compareLockfiles, healthHost, parseEnvFile, pickRelease, RotatingLog, serverHasIpcShutdown, writeJsonSafe } from './native-lib.mjs'
+import { loadConfig } from '../../server/config.ts'
+import { compareLockfiles, healthHost, parseEnvFile, pickRelease, releaseConfigProblem, RotatingLog, serverEnv, serverHasIpcShutdown, writeJsonSafe } from './native-lib.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const dirs: string[] = []
@@ -75,8 +76,8 @@ describe('native-cli endpoint (what the tray app WholphinWeb.exe reads)', () => 
     writeFileSync(f, SAMPLE)
     expect(JSON.parse(run(f))).toEqual({ port: 8091, host: '127.0.0.1', node: '' })
     expect(JSON.parse(run(f, '8095')).port).toBe(8095)
-    writeFileSync(f, 'PORT=8090\nHOST=0.0.0.0\nNATIVE_NODE=C:\\node\\node.exe\n')
-    expect(JSON.parse(run(f))).toEqual({ port: 8090, host: '127.0.0.1', node: 'C:\\node\\node.exe' })
+    writeFileSync(f, 'PORT=8090\nHOST=0.0.0.0\nNATIVE_NODE=Z:\\node\\node.exe\n')
+    expect(JSON.parse(run(f))).toEqual({ port: 8090, host: '127.0.0.1', node: 'Z:\\node\\node.exe' })
   })
 
   it('refuses a file without a usable port', () => {
@@ -85,6 +86,47 @@ describe('native-cli endpoint (what the tray app WholphinWeb.exe reads)', () => 
     expect(() => run(f)).toThrow()
     writeFileSync(f, 'PORT=99999\n')
     expect(() => run(f)).toThrow()
+  })
+})
+
+describe('releaseConfigProblem (what the download\'s tray app refuses to start with)', () => {
+  const app = 'Z:\\Livyafin\\app'
+
+  it('refuses a trusted proxy on an address other devices reach, whether TRUST_PROXY is on or left out', () => {
+    expect(releaseConfigProblem({ HOST: '0.0.0.0', TRUST_PROXY: 'true' }, app)).toMatch(/TRUST_PROXY=false/)
+    expect(releaseConfigProblem({ HOST: '192.168.7.5' }, app)).toMatch(/TRUST_PROXY=false/)
+    expect(releaseConfigProblem({ HOST: '0.0.0.0', TRUST_PROXY: 'false' }, app)).toBeNull()
+    expect(releaseConfigProblem({ HOST: '127.0.0.1', TRUST_PROXY: 'true' }, app)).toBeNull()
+    expect(releaseConfigProblem({ TRUST_PROXY: 'yes' }, app)).toBeNull()
+  })
+
+  it('keeps DATA_DIR a full path outside the app folder', () => {
+    expect(releaseConfigProblem({ DATA_DIR: 'data' }, app)).toMatch(/full path/)
+    expect(releaseConfigProblem({ DATA_DIR: 'Z:\\Livyafin\\app' }, app)).toMatch(/outside the app folder/)
+    expect(releaseConfigProblem({ DATA_DIR: 'z:\\livyafin\\APP\\releases\\x\\dist\\d' }, app)).toMatch(/outside the app folder/)
+    expect(releaseConfigProblem({ DATA_DIR: 'Z:\\Livyafin\\data' }, app)).toBeNull()
+    expect(releaseConfigProblem({ DATA_DIR: 'Z:\\Livyafin\\app-data' }, app)).toBeNull()
+    expect(releaseConfigProblem({ DATA_DIR: 'Y:\\data' }, app)).toBeNull()
+  })
+})
+
+describe('a blank HOST: the check, the supervisor and the server agree', () => {
+  const app = 'Z:\\Livyafin\\app'
+  const dist = 'Z:\\Livyafin\\app\\releases\\x\\dist'
+  // every way to write "nothing": empty, spaces, a tab, quoted (the parser keeps what is inside quotes)
+  it.each(['HOST=', 'HOST= ', 'HOST=\t', 'HOST=" "', "HOST='\t'", 'HOST=""'])('%j binds 127.0.0.1 and passes the check', (line) => {
+    const { config } = parseEnvFile(`PORT=8095\n${line}\n`)
+    const env = serverEnv(config, {}, 8095, dist)
+    expect(env.HOST).toBe('127.0.0.1')
+    expect(loadConfig(env).host).toBe('127.0.0.1')
+    expect(releaseConfigProblem(config, app)).toBeNull()
+  })
+
+  it('refuses a quoted address the server would open to every network, with the proxy trusted by default', () => {
+    const { config } = parseEnvFile('PORT=8095\nHOST=" 0.0.0.0 "\n')
+    const server = loadConfig(serverEnv(config, {}, 8095, dist))
+    expect([server.host, server.trustProxy]).toEqual(['0.0.0.0', true])
+    expect(releaseConfigProblem(config, app)).toMatch(/TRUST_PROXY=false/)
   })
 })
 

@@ -67,3 +67,6 @@ dev/native/
 
 # crash dumps of shell tools
 *.stackdump
+
+# The code map is written on demand by `npm run map` (owner, 2026-12-13)
+docs/CODE-MAP.md

@@ -1,15 +1,16 @@
 // The /wh-api/settings routes: the defaults for any signed-in Jellyfin user, and the administrator's catalog of defaults and presets; same-origin JSON, size caps and limits, errors as { code, message }.
 import { Hono, type Context } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
 import type { Catalog, DefaultsAnswer } from '../../src/api/settingsCatalog/types.ts'
 import type { AdminCheck } from '../adminCheck.ts'
+import { adminGate, jsonApi, refuseSignedIn } from '../apiKit.ts'
 import type { ServerConfig } from '../config.ts'
 import type { JsonStore } from '../dataStore.ts'
 import type { createUserCheck } from '../qcPopup/userCheck.ts'
 import { clientAddress } from '../requestInfo.ts'
-import { sameOriginJson } from '../sameOriginJson.ts'
+import { readJsonObject } from '../jsonBody.ts'
+import { signedIn } from '../signedIn.ts'
 import { createRateLimiter, limitKey, type RateLimiter } from '../signup/rateLimit.ts'
-import { CatalogError, putDefault, putPreset, removeDefault, removePreset } from './catalog.ts'
+import { CatalogError, putDefault, removeDefault } from './catalog.ts'
 
 export { SETTINGS_MOUNT } from '../../src/api/settingsCatalog/types.ts'
 
@@ -43,55 +44,37 @@ export function createSettingsRoutes(deps: SettingsRouteDeps): Hono<Env> {
   const adminLimit = limiter(deps.limits?.admin ?? 120)
   const app = new Hono<Env>()
 
-  app.onError((err, c) => {
-    if (err instanceof CatalogError) return c.json(errorBody(err.code, err.message), err.status)
-    console.error('settings: request failed:', err instanceof Error ? err.message : err)
-    return c.json(errorBody('internal', 'Something went wrong'), 500)
+  const kit = jsonApi(app, {
+    cfg: deps.cfg,
+    bodyMax: BODY_MAX,
+    tooLarge: { code: 'too_large', message: 'Request too large' },
+    cache: 'no-store',
+    errors: { log: 'settings', known: (err, c) => (err instanceof CatalogError ? c.json(errorBody(err.code, err.message), err.status) : undefined) },
   })
 
-  app.use(async (c, next) => {
-    c.header('cache-control', 'no-store')
-    await next()
-  })
-  app.use(sameOriginJson(deps.cfg))
-  app.use(bodyLimit({ maxSize: BODY_MAX, onError: (c) => c.json(errorBody('too_large', 'Request too large'), 413) }))
-
-  const refuse = (c: Context, l: RateLimiter, key: string) => {
+  const TOO_MANY = 'Too many requests: try again later'
+  /** Counts the request; over the limit, the 429. */
+  const limited = (c: Context, l: RateLimiter, key: string) => {
     const r = l.hit(key)
-    if (r.ok) return null
-    c.header('retry-after', String(r.retryAfterS))
-    return c.json(errorBody('rate_limited', 'Too many requests: try again later'), 429)
+    return r.ok ? null : kit.refuse(c, 429, 'rate_limited', TOO_MANY, r.retryAfterS)
   }
 
   async function body(c: Context): Promise<Record<string, unknown>> {
-    let v: unknown
-    try {
-      v = await c.req.json()
-    } catch {
-      throw new CatalogError('invalid', 'Not valid JSON')
-    }
-    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new CatalogError('invalid', 'Send a JSON object')
-    return v as Record<string, unknown>
+    const v = await readJsonObject(c)
+    if (!v) throw new CatalogError('invalid', 'Send a JSON object')
+    return v
   }
 
   // ---- any signed-in person: the defaults only (no presets, nothing about anyone) ----
 
   app.get('/defaults', async (c) => {
-    const address = limitKey(clientAddress(c, deps.cfg))
-    const blocked = authFails.blocked(address)
-    if (!blocked.ok) {
-      c.header('retry-after', String(blocked.retryAfterS))
-      return c.json(errorBody('rate_limited', 'Too many requests: try again later'), 429)
-    }
-    const byAddress = refuse(c, readAddressLimit, address)
+    // reads per address, before Jellyfin is asked (security review, Q1)
+    const byAddress = limited(c, readAddressLimit, limitKey(clientAddress(c, deps.cfg)))
     if (byAddress) return byAddress
-    const who = await deps.checkUser(c.req.header('authorization'))
-    if (!who.ok) {
-      if (who.reason === 'unauthorized') authFails.hit(address)
-      const status = who.reason === 'unavailable' ? 503 : who.reason === 'forbidden' ? 403 : 401
-      return c.json(errorBody(who.reason, who.reason === 'unavailable' ? 'Jellyfin could not be asked' : 'Sign in first'), status)
-    }
-    const stop = refuse(c, readLimit, who.userId)
+    const w = await signedIn(c, { cfg: deps.cfg, checkUser: deps.checkUser, authFails })
+    if (!w.ok) return refuseSignedIn(c, w, kit.refuse, { rate_limited: TOO_MANY, unavailable: 'Jellyfin could not be asked', unauthorized: 'Sign in first', forbidden: 'Sign in first' })
+    const who = w.person
+    const stop = limited(c, readLimit, who.userId)
     if (stop) return stop
     const cat = deps.store.read()
     // values only: who set a default is for administrators
@@ -102,21 +85,21 @@ export function createSettingsRoutes(deps: SettingsRouteDeps): Hono<Env> {
 
   // ---- the administrator ----
 
-  app.use('/admin/*', async (c, next) => {
-    const who = await deps.checkAdmin(c.req.header('authorization'))
-    if (!who.ok) {
-      const status = who.reason === 'unavailable' ? 503 : who.reason === 'forbidden' ? 403 : 401
-      return c.json(errorBody(who.reason, who.reason === 'unavailable' ? 'Jellyfin could not be asked' : 'An administrator must be signed in'), status)
-    }
-    const stop = refuse(c, adminLimit, who.userId)
-    if (stop) return stop
-    c.set('admin', who.userId)
-    await next()
-  })
+  app.use(
+    '/admin/*',
+    adminGate<Env>({
+      checkAdmin: deps.checkAdmin,
+      refuse: kit.refuse,
+      unavailable: { code: 'unavailable', message: 'Jellyfin could not be asked' },
+      denied: 'An administrator must be signed in',
+      limit: { limiter: adminLimit, message: TOO_MANY },
+      onAdmin: (c, id) => c.set('admin', id),
+    }),
+  )
 
   app.get('/admin/catalog', (c) => c.json(deps.store.read()))
 
-  /** Every change: the key or preset id and who, never values (they are not personal, but the log stays short). */
+  /** Every change: the key and who, never values (they are not personal, but the log stays short). */
   const change = async (c: Context<Env>, what: string, fn: (cat: Catalog, t: number) => void) => {
     const t = now()
     await deps.store.mutate((cat) => fn(cat, t))
@@ -132,15 +115,6 @@ export function createSettingsRoutes(deps: SettingsRouteDeps): Hono<Env> {
   app.delete('/admin/defaults/:key', async (c) => {
     const key = c.req.param('key')
     return change(c, `default ${key} removed`, (cat, t) => removeDefault(cat, key, t))
-  })
-  app.put('/admin/presets/:id', async (c) => {
-    const id = c.req.param('id')
-    const b = await body(c)
-    return change(c, `preset ${id} saved`, (cat, t) => putPreset(cat, id, b, t, c.get('admin')))
-  })
-  app.delete('/admin/presets/:id', async (c) => {
-    const id = c.req.param('id')
-    return change(c, `preset ${id} removed`, (cat, t) => removePreset(cat, id, t))
   })
 
   return app

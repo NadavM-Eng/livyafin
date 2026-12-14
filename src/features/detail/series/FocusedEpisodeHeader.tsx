@@ -1,12 +1,12 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import clsx from 'clsx'
-import { usePrefs } from '../../../stores/preferences'
 import { OverviewText, QuickDetails } from '../../../ui'
-import { quickDetailsFor, type DisplayToggle } from '../../common/itemText'
+import { quickDetailsFor } from '../../common/itemText'
+import { useDisplayToggles } from '../common/detailShared'
 import { useTranslate } from '../../common/useTranslate'
 import headerStyles from '../common/DetailHeader.module.css'
 import { StreamChips } from '../common/StreamChips'
-import type { ChosenStreams } from '../common/streams'
+import type { ChosenStreams } from '../../common/streams'
 import { useMinuteClock } from '../common/useMinuteClock'
 import styles from './SeriesOverview.module.css'
 
@@ -18,7 +18,7 @@ import styles from './SeriesOverview.module.css'
  */
 export function FocusedEpisodeHeader({ ep, chosen, onOverview }: { ep: BaseItemDto | undefined; chosen: ChosenStreams | null; onOverview: () => void }) {
   const { t, locale } = useTranslate()
-  const toggles = usePrefs('displayToggles') as readonly DisplayToggle[]
+  const toggles = useDisplayToggles()
   const now = useMinuteClock()
   const qd = ep ? quickDetailsFor(t, ep, { toggles, nowMs: now, locale }) : null
   return (

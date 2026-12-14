@@ -1,6 +1,7 @@
 // Cross-worker lock so @admin tests never overlap, however many workers the run uses (safety rule 7: admin writes run one at a time).
 import { mkdirSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { OUTPUT_DIR } from '../projects'
 
 const LOCK = path.join(OUTPUT_DIR, 'admin.lock')
@@ -21,7 +22,7 @@ export async function acquireAdminLock(timeoutMs = 10 * 60_000): Promise<() => v
         // released between the two calls: try again
       }
       if (Date.now() > deadline) throw new Error('e2e admin: waited too long for the admin lock')
-      await new Promise((r) => setTimeout(r, 250))
+      await sleep(250)
     }
   }
 }

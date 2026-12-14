@@ -1,13 +1,15 @@
 // NowPlayingViewModel.listenForBackdrop (MU-10): the song's backdrops (tags sorted, sorted position = image
-// index) then every artist's, each group shuffled, cycled every 2 minutes; a change is skipped when less than
-// 15 s of the track remain (unless nothing shows yet). Cleared when the preference is off, on errors, or when
-// there is nothing to show. Colours are extracted per image for the dynamic background.
+// index) then every artist's, each group shuffled, cycled every 2 minutes while the page is shown (web: a hidden tab
+// does not download backdrops nobody sees); a change is skipped when less than 15 s of the track remain (unless
+// nothing shows yet). Cleared when the preference is off, on errors, or when there is nothing to show. Colours are
+// extracted per image for the dynamic background.
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useEffect, useMemo, useState } from 'react'
 import { buildItemImageUrl } from '../../../api/images'
 import { useSession } from '../../../api/session'
 import { BACKDROP_NONE, usePageBackdrop, type BackdropResult } from '../../../app/shell/backdropService'
 import { extractBackdropColors } from '../../../app/shell/extractColors'
+import { usePageShown } from '../../../lib/usePageShown'
 import { useMusicQueue } from '../../../stores/musicQueue'
 import { shuffled } from '../queue/queueOps'
 import { useNowPlayingBackdropItems } from '../data/musicQueries'
@@ -65,14 +67,15 @@ export function useNowPlayingBackdrop(songId: string | null, enabled: boolean) {
   // keep the previous image while the next one's colours are extracted; nothing when there is no URL
   const result = url ? loaded : BACKDROP_NONE
 
+  const pageShown = usePageShown()
   useEffect(() => {
-    if (!enabled || list.length < 2) return
+    if (!enabled || !pageShown || list.length < 2) return
     const id = setInterval(() => {
       const s = useMusicQueue.getState()
       if (s.durationMs - s.positionMs >= BACKDROP_MIN_REMAINING_MS) setStepState((x) => ({ songId, step: (x.songId === songId ? x.step : 0) + 1 }))
     }, BACKDROP_ROTATE_MS)
     return () => clearInterval(id)
-  }, [enabled, list.length, songId])
+  }, [enabled, pageShown, list.length, songId])
 
   usePageBackdrop(result)
   return result

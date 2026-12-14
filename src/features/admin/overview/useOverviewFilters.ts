@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 import { dayKey, daysBetween, parseDayKey } from '../ui/calendar'
 import { parsePeople, peopleParams, type PeopleChoice } from '../ui/peopleChoice'
-import { addDays } from './statsModel'
+import { addDays } from '../ui/calendar'
 
 /** The periods the filter offers, in days. */
 export const PERIODS = [7, 30, 90] as const

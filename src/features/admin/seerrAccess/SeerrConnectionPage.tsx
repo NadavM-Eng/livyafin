@@ -4,21 +4,22 @@ import type { TFunction } from 'i18next'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { nav } from '../../../app/nav'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
-import { useNow } from '../overview/useNow'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { WebButton } from '../../../ui/web/WebButton'
+import { Confirm } from '../../../ui/web/Confirm'
 import { durationText } from '../signups/signupsModel'
 import { EmptyState } from '../ui/EmptyState'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
+import { useAdminAction } from '../ui/useAdminAction'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelGrid } from '../ui/Panel'
-import { TextInput } from '../ui/TextInput'
+import { TextInput } from '../../../ui/web/TextInput'
 import type { SeerrConnection, SeerrConnectionState } from '../../../api/seerrAccess/types'
 import { cleanKey, errorCode, errorKey, keyEditable, STATE_KEY } from './accessModel'
 import { accessAdminApi, accessKeys, useRefreshAccess, useSeerrConnection } from './accessQueries'
 import styles from './SeerrConnection.module.css'
+import { useNow } from '../../../lib/useNow'
+import { BlockError, BlockLoading } from '../ui/BlockStates'
 
 /** What the key field says under it: testing, a passed test (for which key), or what went wrong. */
 type Check = { kind: 'testing' } | { kind: 'ok'; key: string; text: string } | { kind: 'failed'; text: string }
@@ -71,13 +72,13 @@ function ConnectionCard({ c }: { c: SeerrConnection }) {
   const { t, i18n } = useTranslation()
   const qc = useQueryClient()
   const refresh = useRefreshAccess()
-  const now = useNow()
+  const now = useNow(30_000)
   const [key, setKey] = useState('')
   const [check, setCheck] = useState<Check | null>(null)
   const [saving, setSaving] = useState(false)
   const [replacing, setReplacing] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
-  const [busyDisconnect, setBusyDisconnect] = useState(false)
+  const { busy: busyDisconnect, run } = useAdminAction((e) => t('web_admin_seerr_disconnect_failed', { p1: t(errorKey(e)) }), refresh)
   const api = accessAdminApi()!
   const pasted = cleanKey(key)
   const testing = check?.kind === 'testing'
@@ -114,20 +115,13 @@ function ConnectionCard({ c }: { c: SeerrConnection }) {
       void refresh()
     }
   }
-  const disconnect = async () => {
-    setBusyDisconnect(true)
-    try {
+  const disconnect = () =>
+    run(async () => {
       const after = await api.removeKey()
       qc.setQueryData(accessKeys.connection(), after)
       notice(t('web_admin_seerr_disconnected'))
       setDisconnecting(false)
-    } catch (e) {
-      notice(t('web_admin_seerr_disconnect_failed', { p1: t(errorKey(e)) }), { kind: 'error' })
-    } finally {
-      setBusyDisconnect(false)
-      void refresh()
-    }
-  }
+    })
 
   const facts = [
     c.seerrVersion ? t('web_admin_seerr_version', { p1: c.seerrVersion }) : null,
@@ -175,12 +169,12 @@ function ConnectionCard({ c }: { c: SeerrConnection }) {
           </div>
           {keyEditable(c) && (
             <div className={styles.actions}>
-              <AdminButton kind="text" onClick={() => setReplacing(true)} data-admin-seerr-action="replace">
+              <WebButton kind="text" onClick={() => setReplacing(true)} data-admin-seerr-action="replace">
                 {t('web_admin_seerr_replace')}
-              </AdminButton>
-              <AdminButton kind="textDanger" onClick={() => setDisconnecting(true)} data-admin-seerr-action="disconnect">
+              </WebButton>
+              <WebButton kind="textDanger" onClick={() => setDisconnecting(true)} data-admin-seerr-action="disconnect">
                 {t('web_admin_seerr_disconnect')}
-              </AdminButton>
+              </WebButton>
             </div>
           )}
         </>
@@ -225,14 +219,14 @@ function ConnectionCard({ c }: { c: SeerrConnection }) {
             </p>
           )}
           <div className={styles.actions}>
-            <AdminButton kind="text" disabled={!pasted || testing || saving} onClick={() => void test()} data-admin-seerr-action="test">
+            <WebButton kind="text" disabled={!pasted || testing || saving} onClick={() => void test()} data-admin-seerr-action="test">
               {t('web_admin_seerr_test')}
-            </AdminButton>
-            <AdminButton kind="primary" disabled={!tested || saving} loading={saving} onClick={() => void save()} data-admin-seerr-action="save">
+            </WebButton>
+            <WebButton kind="primary" disabled={!tested || saving} loading={saving} onClick={() => void save()} data-admin-seerr-action="save">
               {t('web_admin_seerr_save')}
-            </AdminButton>
+            </WebButton>
             {replacing && (
-              <AdminButton
+              <WebButton
                 kind="textMuted"
                 onClick={() => {
                   setReplacing(false)
@@ -241,17 +235,16 @@ function ConnectionCard({ c }: { c: SeerrConnection }) {
                 }}
                 data-admin-seerr-action="cancel-replace"
               >
-                {t('web_admin_access_cancel')}
-              </AdminButton>
+                {t('web_admin_kit_cancel')}
+              </WebButton>
             )}
           </div>
         </div>
       )}
-      <AdminConfirm
+      <Confirm
         open={disconnecting}
         title={t('web_admin_seerr_disconnect_title')}
         body={t('web_admin_seerr_disconnect_body')}
-        cancelLabel={t('web_admin_access_cancel')}
         confirmLabel={t('web_admin_seerr_disconnect')}
         tone="danger"
         busy={busyDisconnect}

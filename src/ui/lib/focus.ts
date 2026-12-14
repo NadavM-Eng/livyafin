@@ -1,3 +1,4 @@
+// Keyboard focus helpers: the Tab-reachable elements inside a box, arrow keys within a list, and whether the focused element takes typing.
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { bringIntoView } from './bringIntoView'
 
@@ -34,4 +35,13 @@ export function handleListArrowKeys(
   next.focus({ preventScroll: true })
   bringIntoView(next)
   return true
+}
+
+const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'image', 'color', 'file'])
+
+/** The keys go to a text field: contenteditable, textarea, select, or an <input> that takes text. */
+export function isTextEntry(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false
+  if (el.isContentEditable || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true
+  return el instanceof HTMLInputElement && !NOT_TEXT.has(el.type)
 }

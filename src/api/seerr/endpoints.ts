@@ -1,9 +1,9 @@
 /**
- * The Seerr endpoints upstream calls (spec 04 §D.11), one typed function each. Paths are relative to
- * `{proxy}/api/v1`. `logout` is the one web addition: unlinking must also drop the session cookie,
- * which the Android app never needed because its cookie jar lived in memory.
+ * The Seerr endpoints upstream calls (spec 04 §D.11), one typed function each. Paths are Seerr's own (below
+ * `/api/v1`); our server (/wh-api/seerr) passes on only those its allowlist names. There is no sign-in or sign-out:
+ * nobody signs in to Seerr on the web.
  */
-import { SeerrError, seerrFetch, type SeerrQuery } from './client'
+import { SeerrError, seerrFetch, type SeerrQuery, type SeerrRequestOptions } from './client'
 import { SeerrAvailability } from './status'
 import type {
   GenreSlider,
@@ -16,7 +16,6 @@ import type {
   RatingsResponse,
   RequestPage,
   RequestPostBody,
-  RequestPutBody,
   SearchResult,
   SeerrQuota,
   SeerrUser,
@@ -27,7 +26,8 @@ import type {
   WatchProviderDetails,
 } from './types'
 
-type Opts = { signal?: AbortSignal }
+/** A caller's own options, passed on as they are. */
+type Opts = Pick<SeerrRequestOptions, 'signal'>
 
 /**
  * Seerr answers 202 with only `{ message }` when a show has no season left to ask for (it still lists them as in the
@@ -55,125 +55,49 @@ export function requestRefusal(e: unknown): RequestRefusal | null {
   return null
 }
 
-/** Sign-in calls answer within upstream's test-connection budget (connect 2 s + read 6 s). */
+/** Who-am-I and the public settings answer within upstream's test-connection budget (connect 2 s + read 6 s). */
 const LOGIN_TIMEOUT_MS = 8000
 
 export const seerrApi = {
   // auth
-  me: (o: Opts & { apiKey?: string | null } = {}) =>
-    seerrFetch<SeerrUser>('/auth/me', {
-      signal: o.signal,
-      apiKey: o.apiKey,
-      timeoutMs: LOGIN_TIMEOUT_MS,
-    }),
-  loginJellyfin: (username: string, password: string) =>
-    seerrFetch<SeerrUser>('/auth/jellyfin', {
-      method: 'POST',
-      body: { username, password },
-      apiKey: null,
-      timeoutMs: LOGIN_TIMEOUT_MS,
-    }),
-  /** The UI labels the field "Username" but Seerr reads it as `email` (upstream `seerrLogin`). */
-  loginLocal: (email: string, password: string) =>
-    seerrFetch<SeerrUser>('/auth/local', {
-      method: 'POST',
-      body: { email, password },
-      apiKey: null,
-      timeoutMs: LOGIN_TIMEOUT_MS,
-    }),
-  logout: () => seerrFetch<unknown>('/auth/logout', { method: 'POST', apiKey: null }),
-  publicSettings: (o: Opts = {}) =>
-    seerrFetch<PublicSettings>('/settings/public', {
-      signal: o.signal,
-      timeoutMs: LOGIN_TIMEOUT_MS,
-    }),
+  me: (o: Opts = {}) => seerrFetch<SeerrUser>('/auth/me', { ...o, timeoutMs: LOGIN_TIMEOUT_MS }),
+  publicSettings: (o: Opts = {}) => seerrFetch<PublicSettings>('/settings/public', { ...o, timeoutMs: LOGIN_TIMEOUT_MS }),
 
   // discover
-  search: (query: string, page = 1, o: Opts = {}) =>
-    seerrFetch<Paged<SearchResult>>('/search', {
-      query: { query, page },
-      signal: o.signal,
-    }),
-  trending: (page = 1, o: Opts = {}) =>
-    seerrFetch<Paged<SearchResult>>('/discover/trending', {
-      query: { page },
-      signal: o.signal,
-    }),
-  discoverMovies: (query: SeerrQuery, o: Opts = {}) =>
-    seerrFetch<Paged<MovieResult>>('/discover/movies', {
-      query,
-      signal: o.signal,
-    }),
-  discoverTv: (query: SeerrQuery, o: Opts = {}) => seerrFetch<Paged<TvResult>>('/discover/tv', { query, signal: o.signal }),
-  upcomingMovies: (page = 1, o: Opts = {}) =>
-    seerrFetch<Paged<MovieResult>>('/discover/movies/upcoming', {
-      query: { page },
-      signal: o.signal,
-    }),
-  upcomingTv: (page = 1, o: Opts = {}) =>
-    seerrFetch<Paged<TvResult>>('/discover/tv/upcoming', {
-      query: { page },
-      signal: o.signal,
-    }),
-  genreSliderMovie: (o: Opts = {}) =>
-    seerrFetch<GenreSlider[]>('/discover/genreslider/movie', {
-      signal: o.signal,
-    }),
-  genreSliderTv: (o: Opts = {}) => seerrFetch<GenreSlider[]>('/discover/genreslider/tv', { signal: o.signal }),
-  watchProvidersMovies: (watchRegion: string, o: Opts = {}) =>
-    seerrFetch<WatchProviderDetails[]>('/watchproviders/movies', {
-      query: { watchRegion },
-      signal: o.signal,
-    }),
-  watchProvidersTv: (watchRegion: string, o: Opts = {}) =>
-    seerrFetch<WatchProviderDetails[]>('/watchproviders/tv', {
-      query: { watchRegion },
-      signal: o.signal,
-    }),
+  search: (query: string, page = 1, o: Opts = {}) => seerrFetch<Paged<SearchResult>>('/search', { ...o, query: { query, page } }),
+  trending: (page = 1, o: Opts = {}) => seerrFetch<Paged<SearchResult>>('/discover/trending', { ...o, query: { page } }),
+  discoverMovies: (query: SeerrQuery, o: Opts = {}) => seerrFetch<Paged<MovieResult>>('/discover/movies', { ...o, query }),
+  discoverTv: (query: SeerrQuery, o: Opts = {}) => seerrFetch<Paged<TvResult>>('/discover/tv', { ...o, query }),
+  upcomingMovies: (page = 1, o: Opts = {}) => seerrFetch<Paged<MovieResult>>('/discover/movies/upcoming', { ...o, query: { page } }),
+  upcomingTv: (page = 1, o: Opts = {}) => seerrFetch<Paged<TvResult>>('/discover/tv/upcoming', { ...o, query: { page } }),
+  genreSliderMovie: (o: Opts = {}) => seerrFetch<GenreSlider[]>('/discover/genreslider/movie', o),
+  genreSliderTv: (o: Opts = {}) => seerrFetch<GenreSlider[]>('/discover/genreslider/tv', o),
+  watchProvidersMovies: (watchRegion: string, o: Opts = {}) => seerrFetch<WatchProviderDetails[]>('/watchproviders/movies', { ...o, query: { watchRegion } }),
+  watchProvidersTv: (watchRegion: string, o: Opts = {}) => seerrFetch<WatchProviderDetails[]>('/watchproviders/tv', { ...o, query: { watchRegion } }),
 
   // details
-  movie: (id: number, o: Opts = {}) => seerrFetch<MovieDetails>(`/movie/${id}`, { signal: o.signal }),
-  movieRatings: (id: number, o: Opts = {}) => seerrFetch<RatingsResponse>(`/movie/${id}/ratings`, { signal: o.signal }),
-  movieSimilar: (id: number, page = 1, o: Opts = {}) =>
-    seerrFetch<Paged<MovieResult>>(`/movie/${id}/similar`, {
-      query: { page },
-      signal: o.signal,
-    }),
-  movieRecommendations: (id: number, page = 1, o: Opts = {}) =>
-    seerrFetch<Paged<MovieResult>>(`/movie/${id}/recommendations`, {
-      query: { page },
-      signal: o.signal,
-    }),
-  tv: (id: number, o: Opts = {}) => seerrFetch<TvDetails>(`/tv/${id}`, { signal: o.signal }),
-  tvRatings: (id: number, o: Opts = {}) => seerrFetch<RatingsResponse>(`/tv/${id}/ratings`, { signal: o.signal }),
-  tvSimilar: (id: number, page = 1, o: Opts = {}) =>
-    seerrFetch<Paged<TvResult>>(`/tv/${id}/similar`, {
-      query: { page },
-      signal: o.signal,
-    }),
-  tvRecommendations: (id: number, page = 1, o: Opts = {}) =>
-    seerrFetch<Paged<TvResult>>(`/tv/${id}/recommendations`, {
-      query: { page },
-      signal: o.signal,
-    }),
-  personCombinedCredits: (id: number, o: Opts = {}) =>
-    seerrFetch<PersonCombinedCredits>(`/person/${id}/combined_credits`, {
-      signal: o.signal,
-    }),
+  movie: (id: number, o: Opts = {}) => seerrFetch<MovieDetails>(`/movie/${id}`, o),
+  movieRatings: (id: number, o: Opts = {}) => seerrFetch<RatingsResponse>(`/movie/${id}/ratings`, o),
+  movieSimilar: (id: number, page = 1, o: Opts = {}) => seerrFetch<Paged<MovieResult>>(`/movie/${id}/similar`, { ...o, query: { page } }),
+  movieRecommendations: (id: number, page = 1, o: Opts = {}) => seerrFetch<Paged<MovieResult>>(`/movie/${id}/recommendations`, { ...o, query: { page } }),
+  tv: (id: number, o: Opts = {}) => seerrFetch<TvDetails>(`/tv/${id}`, o),
+  tvRatings: (id: number, o: Opts = {}) => seerrFetch<RatingsResponse>(`/tv/${id}/ratings`, o),
+  tvSimilar: (id: number, page = 1, o: Opts = {}) => seerrFetch<Paged<TvResult>>(`/tv/${id}/similar`, { ...o, query: { page } }),
+  tvRecommendations: (id: number, page = 1, o: Opts = {}) => seerrFetch<Paged<TvResult>>(`/tv/${id}/recommendations`, { ...o, query: { page } }),
+  personCombinedCredits: (id: number, o: Opts = {}) => seerrFetch<PersonCombinedCredits>(`/person/${id}/combined_credits`, o),
 
   // requests
   /** `query`: take, skip, filter, sort, requestedBy (the Request content page asks for the person's own). */
-  requests: (o: Opts & { query?: SeerrQuery } = {}) => seerrFetch<RequestPage>('/request', { query: o.query, signal: o.signal }),
+  requests: (o: Opts & { query?: SeerrQuery } = {}) => seerrFetch<RequestPage>('/request', o),
   createRequest: async (body: RequestPostBody) => madeRequest(await seerrFetch<MediaRequest | { message?: string }>('/request', { method: 'POST', body })),
-  updateRequest: (id: number, body: RequestPutBody) => seerrFetch<MediaRequest>(`/request/${id}`, { method: 'PUT', body }),
   deleteRequest: (id: number) => seerrFetch<unknown>(`/request/${id}`, { method: 'DELETE' }),
 
   /** The person's own request limits (web: the Request content page's quota line). */
-  quota: (userId: number, o: Opts = {}) => seerrFetch<SeerrQuota>(`/user/${userId}/quota`, { signal: o.signal }),
+  quota: (userId: number, o: Opts = {}) => seerrFetch<SeerrQuota>(`/user/${userId}/quota`, o),
 
   // radarr / sonarr (advanced request options)
-  radarrServers: (o: Opts = {}) => seerrFetch<ServiceServer[]>('/service/radarr', { signal: o.signal }),
-  radarrServer: (id: number, o: Opts = {}) => seerrFetch<ServiceDetails>(`/service/radarr/${id}`, { signal: o.signal }),
-  sonarrServers: (o: Opts = {}) => seerrFetch<ServiceServer[]>('/service/sonarr', { signal: o.signal }),
-  sonarrServer: (id: number, o: Opts = {}) => seerrFetch<ServiceDetails>(`/service/sonarr/${id}`, { signal: o.signal }),
+  radarrServers: (o: Opts = {}) => seerrFetch<ServiceServer[]>('/service/radarr', o),
+  radarrServer: (id: number, o: Opts = {}) => seerrFetch<ServiceDetails>(`/service/radarr/${id}`, o),
+  sonarrServers: (o: Opts = {}) => seerrFetch<ServiceServer[]>('/service/sonarr', o),
+  sonarrServer: (id: number, o: Opts = {}) => seerrFetch<ServiceDetails>(`/service/sonarr/${id}`, o),
 } as const

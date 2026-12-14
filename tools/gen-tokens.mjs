@@ -46,6 +46,9 @@ for (const name of order) {
   for (const [role, value] of Object.entries(scheme)) css += `  --c-${kebab(role)}: ${value};\n`
   css += `  --c-surface-1: ${surfaceAt(scheme, 1)};\n`
   css += `  --c-surface-3: ${surfaceAt(scheme, 3)};\n`
+  // Web: the pressed fill of the light (hovered) surface, its own text colour at 14% over it, a state layer as Material
+  // draws one; #CFC6D7 in PURPLE, where the calendar's look had picked #CFC5DB by hand
+  css += `  --c-inverse-surface-pressed: ${format(over([...parse(scheme.inverseOnSurface).slice(0, 3), 0.14], parse(scheme.inverseSurface)))};\n`
   css += `  --c-accent: var(--c-border);\n`
   css += '}\n'
 }

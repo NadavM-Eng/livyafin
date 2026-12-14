@@ -2,7 +2,8 @@
 // transport, right group), Chapters and Queue as buttons in it and the two lists as panels, the times as clocks, a
 // top strip without a logo. jsdom lays nothing out: positions, sizes, the gradient and focus are asserted in e2e
 // (e2e/specs/playback-layout.spec.ts); here the markup, the order, the conditions and the actions.
-import { cleanup, fireEvent, render } from '@testing-library/react'
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { usePlaybackStore } from '../engine'
@@ -296,9 +297,16 @@ describe('the queue panel', () => {
 
 describe('the D-pad seek overlay', () => {
   it('shows its preview chip and both timecodes as clocks', () => {
-    const { container } = render(<DpadSeekOverlay positionMs={3_173_000} durationMs={6_773_000} bufferedMs={0} />)
+    const { container } = render(<DpadSeekOverlay positionMs={3_173_000} durationMs={6_773_000} />)
     // the chip over the bar, then the two timecodes under it
     expect(Array.from(container.querySelectorAll('span'), (el) => el.textContent)).toEqual(['52:53', '52:53', '-1:00:00'])
+  })
+
+  it('draws the buffered end from the store (the player itself does not re-render for it)', () => {
+    usePlaybackStore.setState({ bufferedMs: 3_386_500 })
+    const { container } = render(<DpadSeekOverlay positionMs={0} durationMs={6_773_000} />)
+    // the first bar in the track is the buffered one, then the progress
+    expect((container.querySelector('[style*="--p"]') as HTMLElement).style.getPropertyValue('--p')).toBe('0.5')
   })
 })
 
@@ -317,6 +325,24 @@ describe('the top strip', () => {
     expect(top.firstElementChild).toBe(back.parentElement)
     expect(back.parentElement!.nextElementSibling).toBe(titles)
   })
+
+  it('moves the clock when the next minute starts, not every second', () => {
+    vi.useFakeTimers({ now: new Date(2026, 0, 1, 10, 0, 30) })
+    try {
+      usePlaybackStore.setState(playing)
+      const { container } = render(<PlayerTopBar onBack={() => {}} visible showClock showDebug={false} />)
+      const clock = () => container.querySelector('[data-player-top]')!.lastElementChild!.textContent
+      expect(clock()).toMatch(/10:00/)
+      act(() => vi.advanceTimersByTime(29_000))
+      expect(clock()).toMatch(/10:00/)
+      act(() => vi.advanceTimersByTime(1_000))
+      expect(clock()).toMatch(/10:01/)
+      // one timer at a time: the next one is a minute away
+      expect(vi.getTimerCount()).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('shortcuts and sheets', () => {
@@ -330,11 +356,11 @@ describe('shortcuts and sheets', () => {
   })
 
   it('the sheets that stand on the strip keep it up; the centered ones do not', () => {
-    for (const d of ['settings', 'speed', 'scale', 'bitrate', 'captions', 'audio', 'chapters', 'queue'] as const) expect(STRIP_SHEETS.has(d)).toBe(true)
-    for (const d of ['delay', 'search', 'help'] as const) expect(STRIP_SHEETS.has(d)).toBe(false)
+    for (const d of ['settings', 'speed', 'scale', 'quality', 'captions', 'audio', 'chapters', 'queue'] as const) expect(STRIP_SHEETS.has(d)).toBe(true)
+    for (const d of ['search', 'help'] as const) expect(STRIP_SHEETS.has(d)).toBe(false)
   })
 
-  it('every sheet a button of the strip opens stands at the physical left; the subtitle delay is centred', () => {
+  it('every sheet a button of the strip opens stands at the physical left', () => {
     usePlaybackStore.setState({ chapters, queue })
     const placement = (ui: ReactElement) => {
       const { container } = render(ui)
@@ -345,11 +371,10 @@ describe('shortcuts and sheets', () => {
     const dialog = (name: PlayerDialog) => (
       <PlaybackDialogs dialog={name} setDialog={() => {}} showDebug={false} onToggleDebug={() => {}} scale="FIT" onScale={() => {}} onSearchSubtitles={() => {}} />
     )
-    for (const name of ['settings', 'speed', 'scale', 'bitrate'] as const) expect(placement(dialog(name)), name).toBe('bottom-left')
+    for (const name of ['settings', 'speed', 'scale', 'quality'] as const) expect(placement(dialog(name)), name).toBe('bottom-left')
     for (const name of ['captions', 'audio'] as const) expect(placement(dialog(name)), name).toBe('bottom-right')
     expect(placement(<ChaptersPanel onClose={() => {}} onPicked={() => {}} />)).toBe('bottom-right')
     expect(placement(<QueuePanel onClose={() => {}} onPicked={() => {}} />)).toBe('bottom-right')
-    expect(placement(dialog('delay'))).toBe('center')
   })
 })
 

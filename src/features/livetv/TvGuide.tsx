@@ -242,6 +242,7 @@ export function TvGuide({ onRowPosition }: Props) {
       )}
       {channelDialog && (
         <DialogPopup
+          tv
           open
           title={channelDialog.channel.name ?? ''}
           elevation={3}

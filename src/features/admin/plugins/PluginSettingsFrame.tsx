@@ -3,16 +3,18 @@ import axios from 'axios'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { notice } from '../ui/notices'
-import { useApi, useSession } from '../../../api/session'
-import { AdminConfirm } from '../ui/AdminConfirm'
-import { AdminDialog } from '../ui/AdminDialog'
+import { useApi, useUserId } from '../../../api/session'
+import { Confirm } from '../../../ui/web/Confirm'
+import { WebDialog } from '../../../ui/web/WebDialog'
 import { useConfigurationPages } from '../api/plugins'
-import { rawRequest, updatePluginConfiguration } from '../api/raw'
+import { rawRequest } from '../../../api/raw'
+import { updatePluginConfiguration } from '../api/raw'
 import { useFolderFetchers } from '../api/server'
 import { FolderBrowser } from '../ui/FolderBrowser'
-import { createLimiter, newToken, parseHostMessage } from './bridgeGuard'
+import { createLimiter, parseHostMessage } from './bridgeGuard'
 import { allowanceFor, canonicalPath, refusal, type BridgeCall } from './settingsBridge'
 import styles from './Plugins.module.css'
+import { randomId } from '../../../lib/ids'
 
 const PARENT = 'wholphin-plugin-parent'
 /** The host page, served by the app itself; the sandbox gives it an opaque origin all the same. */
@@ -46,10 +48,10 @@ const HOST_THEME: Record<string, string> = {
   '--h-error': '--c-error',
   '--h-error-container': '--c-error-container',
   '--h-on-error-container': '--c-on-error-container',
-  '--h-ring': '--admin-ring',
-  '--h-field-hover': '--admin-field-hover',
-  '--h-pop': '--admin-pop',
-  '--h-pop-line': '--admin-pop-line',
+  '--h-ring': '--web-ring',
+  '--h-field-hover': '--web-field-hover',
+  '--h-pop': '--web-pop',
+  '--h-pop-line': '--web-pop-line',
 }
 
 /** The current theme as the host page's variables, so a plugin's fields look like ours in every theme. */
@@ -66,7 +68,7 @@ export function hostThemeCss(): string {
 export function PluginSettingsFrame({ pluginId, pluginName, page, css, onStatus, testPage }: PluginSettingsFrameProps) {
   const { t } = useTranslation()
   const api = useApi()
-  const me = useSession()?.user.id ?? ''
+  const me = useUserId()
   const pages = useConfigurationPages()
   const frame = useRef<HTMLIFrameElement>(null)
   const folders = useFolderFetchers()
@@ -117,6 +119,11 @@ export function PluginSettingsFrame({ pluginId, pluginName, page, css, onStatus,
           const users = (await rawRequest<{ Id?: string; Name?: string }[]>(api, { method: 'GET', url: '/Users' })).data
           return users.map((u) => ({ Id: u.Id, Name: u.Name }))
         }
+        case 'getVirtualFolders': {
+          // name, id and kind only: a plugin page never sees the libraries' folders or options
+          const folders = (await rawRequest<{ Name?: string; ItemId?: string; CollectionType?: string | null }[]>(api, { method: 'GET', url: '/Library/VirtualFolders' })).data
+          return folders.map((f) => ({ Name: f.Name, ItemId: f.ItemId, CollectionType: f.CollectionType }))
+        }
         case 'request': {
           // only the canonical path that was checked is sent (security review HIGH-1)
           const c = canonicalPath(call.path)
@@ -137,7 +144,7 @@ export function PluginSettingsFrame({ pluginId, pluginName, page, css, onStatus,
       }
       const cur = latest.current
       if (m.kind === 'ready') {
-        s.token = newToken()
+        s.token = randomId()
         cur.onStatus?.({ state: 'loading' })
         send({ kind: 'init', token: s.token, pluginId, page: cur.testPage ?? cur.page, test: cur.testPage ? 'hostile' : undefined, userId: cur.me, parentOrigin: window.location.origin, css: hostThemeCss() + (cur.css ?? '') })
       } else if (m.kind === 'call') {
@@ -218,11 +225,10 @@ export function PluginSettingsFrame({ pluginId, pluginName, page, css, onStatus,
         }}
         data-admin-plugin-frame={pluginId}
       />
-      <AdminConfirm
+      <Confirm
         open={confirming != null}
         title={t('web_admin_plugins_asks', { p1: pluginName, p2: confirming?.title || t('web_admin_plugins_confirm') })}
         body={confirming?.message || null}
-        cancelLabel={t('web_admin_users_cancel')}
         confirmLabel={t('web_admin_plugins_ok')}
         onCancel={() => {
           if (confirming) answer(confirming.id, false)
@@ -234,12 +240,13 @@ export function PluginSettingsFrame({ pluginId, pluginName, page, css, onStatus,
         }}
         marker="admin-plugin-confirm"
       />
-      <AdminConfirm
+      <Confirm
         open={linking != null}
         title={t('web_admin_plugins_link_title', { p1: pluginName })}
         body={linking ? t('web_admin_plugins_link_body', { p1: linking.host }) : null}
-        cancelLabel={t('web_admin_users_cancel')}
         confirmLabel={t('web_admin_plugins_link_open')}
+        // the plugin raises this, not the admin's click: start on Cancel so a stray Enter or Space never opens its link unread (security review 27)
+        tone="danger"
         onCancel={() => {
           if (linking) answer(linking.id, false)
           setLinking(null)
@@ -258,8 +265,8 @@ export function PluginSettingsFrame({ pluginId, pluginName, page, css, onStatus,
             {linking.href}
           </code>
         )}
-      </AdminConfirm>
-      <AdminDialog
+      </Confirm>
+      <WebDialog
         open={picking != null}
         onClose={() => {
           if (picking) answer(picking.id, null)
@@ -284,7 +291,7 @@ export function PluginSettingsFrame({ pluginId, pluginName, page, css, onStatus,
             }}
           />
         )}
-      </AdminDialog>
+      </WebDialog>
     </figure>
   )
 }

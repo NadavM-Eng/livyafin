@@ -16,19 +16,27 @@ const NOA = { token: 'b'.repeat(32), id: 'c'.repeat(32), name: 'Noa' }
 const GIL = { token: 'f'.repeat(32), id: '1'.repeat(32), name: 'Straße' }
 const ADMIN = { token: 'a'.repeat(32), id: '0123456789abcdef0123456789abcdef', name: 'Owner' }
 const DISABLED = { token: 'd'.repeat(32), id: '2'.repeat(32), name: 'Gone' }
+/** Shared accounts (security review 15, J7): a password with "Can change their own name and password" off, and no password at all. */
+const SHARED = { token: 's'.repeat(32), id: '3'.repeat(32), name: 'Living room' }
+const GUEST = { token: 'g'.repeat(32), id: '4'.repeat(32), name: 'Guest' }
 const CHROME_WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const PUBLIC_A = '203.0.113.9'
 const PUBLIC_B = '198.51.100.7'
 
-function makeServer(opts: { limits?: QcPopupRouteDeps['limits'] } = {}) {
+/** `as12`: the Jellyfin stand-in answers as 12 does, HasPassword true for every account (UserDto.cs, v12.4). */
+function makeServer(opts: { limits?: QcPopupRouteDeps['limits']; as12?: boolean } = {}) {
   let t = Date.UTC(2026, 11, 8, 12, 0, 0)
   const now = () => t
   let jellyfinCalls = 0
   const fakeJellyfin = (async (_u: string | URL | Request, init?: RequestInit) => {
     jellyfinCalls += 1
     const auth = new Headers(init?.headers).get('authorization') ?? ''
-    for (const u of [NOA, GIL]) if (auth === `MediaBrowser Token="${u.token}"`) return Response.json({ Id: u.id, Name: u.name, Policy: { IsAdministrator: false } })
-    if (auth === `MediaBrowser Token="${ADMIN.token}"`) return Response.json({ Id: ADMIN.id, Name: ADMIN.name, Policy: { IsAdministrator: true } })
+    const person = (u: { id: string; name: string }, hasPassword: boolean, selfEdit: boolean, admin = false) =>
+      Response.json({ Id: u.id, Name: u.name, HasPassword: opts.as12 ? true : hasPassword, Policy: { IsAdministrator: admin, EnableUserPreferenceAccess: selfEdit } })
+    for (const u of [NOA, GIL]) if (auth === `MediaBrowser Token="${u.token}"`) return person(u, true, true)
+    if (auth === `MediaBrowser Token="${SHARED.token}"`) return person(SHARED, true, false)
+    if (auth === `MediaBrowser Token="${GUEST.token}"`) return person(GUEST, false, true)
+    if (auth === `MediaBrowser Token="${ADMIN.token}"`) return person(ADMIN, true, true, true)
     if (auth === `MediaBrowser Token="${DISABLED.token}"`) return Response.json({ Id: DISABLED.id, Name: DISABLED.name, Policy: { IsAdministrator: false, IsDisabled: true } })
     return new Response('', { status: 401 })
   }) as typeof fetch
@@ -95,10 +103,10 @@ describe('qc pop-up: matching rules', () => {
   })
 
   it('calls an address private only inside the private ranges, never carrier NAT (Q5)', () => {
-    for (const a of ['10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.10.20', '127.0.0.1', '::1', 'fd12:3456::1', 'fe80::1%eth0', '::ffff:192.168.10.4']) expect(isPrivateAddress(a)).toBe(true)
+    for (const a of ['10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.7.20', '127.0.0.1', '::1', 'fd12:3456::1', 'fe80::1%eth0', '::ffff:192.168.7.4']) expect(isPrivateAddress(a)).toBe(true)
     for (const a of ['100.64.0.1', '100.100.1.1', '172.32.0.1', '203.0.113.9', '2001:db8::1', '', 'unknown']) expect(isPrivateAddress(a)).toBe(false)
-    expect(sameHome('192.168.10.4', '10.0.0.2')).toBe(true)
-    expect(sameHome('192.168.10.4', PUBLIC_A)).toBe(false)
+    expect(sameHome('192.168.7.4', '10.0.0.2')).toBe(true)
+    expect(sameHome('192.168.7.4', PUBLIC_A)).toBe(false)
   })
 })
 
@@ -211,8 +219,8 @@ describe('qc pop-up: announcing', () => {
 
   it('says "home" only when both ends are on private addresses (Q5)', async () => {
     const s = makeServer()
-    await s.announce({ userId: NOA.id }, '192.168.10.30')
-    expect((await s.poll(NOA, '192.168.10.20')).answer.requests[0].home).toBe(true)
+    await s.announce({ userId: NOA.id }, '192.168.7.30')
+    expect((await s.poll(NOA, '192.168.7.20')).answer.requests[0].home).toBe(true)
     expect((await s.poll(NOA, PUBLIC_B)).answer.requests[0].home).toBe(false)
     const t = makeServer()
     await t.announce({ userId: NOA.id }, '100.64.3.4')
@@ -229,6 +237,32 @@ describe('qc pop-up: the pages that ask', () => {
     expect(p.status).toBe(200)
     expect(p.answer).toEqual({ requests: [], settled: [], pausedUntil: null, off: 'admin' })
     expect((await s.settle(ADMIN, 'x', 'approved')).status).toBe(403)
+  })
+
+  for (const as12 of [false, true]) {
+    it(`${as12 ? 'Jellyfin 12' : 'Jellyfin 10.11'}: never gives a shared account a pop-up, even one announced for it (security review 15, J7)`, async () => {
+      const s = makeServer({ as12 })
+      await s.announce({ userId: SHARED.id })
+      await s.announce({ name: 'living room' }, '192.0.2.61')
+      const p = await s.poll(SHARED)
+      expect(p.status).toBe(200)
+      expect(p.answer).toEqual({ requests: [], settled: [], pausedUntil: null, off: 'shared' })
+      expect((await s.settle(SHARED, 'x', 'approved')).status).toBe(403)
+      // a personal account still gets its own
+      await s.announce({ userId: NOA.id }, '192.0.2.62')
+      expect((await s.poll(NOA)).answer.requests).toHaveLength(1)
+    })
+  }
+
+  it('Jellyfin 10.11: an account without a password is shared; on 12 it cannot be told apart until its switch is off', async () => {
+    const old = makeServer()
+    await old.announce({ userId: GUEST.id })
+    expect((await old.poll(GUEST)).answer.off).toBe('shared')
+    const twelve = makeServer({ as12: true })
+    await twelve.announce({ userId: GUEST.id })
+    const p = await twelve.poll(GUEST)
+    expect(p.answer.off).toBeUndefined()
+    expect(p.answer.requests).toHaveLength(1)
   })
 
   it('gives nothing without a working token, and stops asking Jellyfin after 20 bad tokens a minute from one address (Q7)', async () => {

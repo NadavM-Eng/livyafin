@@ -31,7 +31,10 @@ npx playwright test e2e/specs/home.spec.ts -g "arrow keys"   # one test
   screenshot and error context of each failure), `report/` (HTML report). Read a trace with
   `npx playwright show-trace e2e/.output/test-results/<test>/trace.zip` (opens a window: not on the shared machine).
   Traces record what the test typed, including the test server's passwords: keep them local.
-- Retries: 0 locally (a test that fails once is a bug: fix the test, or report the app bug), 1 on CI.
+- Retries: a test that fails once is a bug (fix the test, or report the app bug), so a failure fails the run. Only the
+  known flaky tests of `e2e/flaky.json` get one retry (`e2e/fixtures/flaky.ts`); each entry names the spec, the title
+  (`*`: every test of the spec), the owner who fixes it, the reason seen in the logs, and the date it was added.
+  The owner removes the entry with the fix.
 
 ## Layout
 
@@ -44,6 +47,7 @@ npx playwright test e2e/specs/home.spec.ts -g "arrow keys"   # one test
 | `e2e/fixtures/index.ts` | the suite's `test`/`expect`, tags, `SIGNED_OUT` |
 | `e2e/fixtures/app.ts` | `app`: settle, landmarks, Home helpers, focus helpers, preferences, overflow check |
 | `e2e/fixtures/api.ts` | `api`: the test server as the test user (lookups, user data snapshot/restore, Quick Connect) |
+| `e2e/flaky.json`, `e2e/fixtures/flaky.ts` | the known flaky tests and their owners; only these get a retry |
 | `e2e/fixtures/guard.ts` | the shared console / request check and its allow-list |
 | `e2e/fixtures/env.ts` | `TESTSRV_*` from `.env.local` (never printed), port and base URL |
 | `e2e/flows/*.ts` | multi-step UI flows shared by specs (sign-in screens) |
@@ -337,7 +341,7 @@ Other engines, things to know:
 | | a click on a program after keyboard focus left the first guide row opens that program | `livetv` | desktop, firefox, webkit |
 | | the DVR tab opened by its address takes focus (first row, or the selected tab when the schedule is empty) | `livetv` | keyboard |
 | | a Live TV tab chosen with the mouse keeps focus; chosen with the keyboard, its content takes it (writes answered locally) | `livetv` | desktop, firefox, webkit |
-| Discover | real server, read-only: drawer entry, rows, title page, request answered locally (never reaches Seerr) | `discover` | desktop |
+| Discover | invented Seerr answers in the browser (`tools/shots/seerrInBrowser.ts`, which refuses the real Seerr): drawer entry, rows, title page, a request answered locally with Undo while it waits and none when it approved itself, the season picker with specials and Seerr's season names | `discover` | desktop |
 | Layout | no horizontal overflow on every route and on the sign-in screens | `layout` | desktop, phone |
 | Engines | the app starts with no "browser too old" notice; a failing feature test shows it and the app does not start | `engines` | desktop, firefox, webkit |
 | | resizing Home, a library grid and Favorites raises no ResizeObserver loop error | `engines` | desktop, firefox, webkit |
@@ -358,9 +362,6 @@ Other engines, things to know:
 | | ASS: a right-to-left script in reading order is drawn right to left; a script that stores its full stops first is left as it is | `subtitles-bidi` | desktop |
 | Subtitles after a skip | with the controls hidden, an arrow-key skip takes the text subtitles away for the skip indicator's time; every frame after the key press is recorded with animations running (this spec turns reduced motion off, in headless Edge) and the line is in its place from its first frame, it does not fly in from the left, and the ASS renderer is kept over a skip; the cues are put into the player's store through the development hook | `subtitles-skip` | writes |
 | Subtitle style in the player | a paused film in headless Edge (1600x900): the Settings menu is as wide as its longest label (the label is over 70 % of the menu's width); Settings > Subtitle style opens a sheet that is wider than the menu, under 400 px and see-through, with the options of the Settings page and without the row that opens another page; with no subtitle track a sample line shows in the current style; a colour choice opens its own dialog, whose Escape closes only that dialog, and the chosen colour changes the sample at once; arrow keys on the size slider change the size and do not seek the video; with a burned-in subtitle (set through the dev hook, not a real track) the sheet shows its note and no sample line; Escape goes back to Settings, then closes, and the sample line goes with the sheet; the two preferences are put back | `playback-subtitle-style` | writes |
-
-The Discover spec signs in to a real server with a limited account (`TEST_JELLYFIN_USER` /
-`TEST_JELLYFIN_PASSWORD`); it is skipped when those are not configured.
 
 The Projects column says where a test is tagged to run, not that it has run there (some older rows name only the
 main projects; the two subset rows under Engines say what also runs in Firefox, WebKit and the iPhone profile). State on 2026-11-24 (commit

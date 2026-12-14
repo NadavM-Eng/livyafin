@@ -1,4 +1,5 @@
 // The Settings row mark's bubble: shown on pointing and on a tap, one bubble at a time, drawn above the page.
+// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { initI18n } from '../../i18n'

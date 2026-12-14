@@ -4,21 +4,20 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { nav } from '../../../app/nav'
 import { usePluginList, useRepositories } from '../api/plugins'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { Badge } from '../ui/Badge'
-import { Chip } from '../ui/Chip'
-import { LineIcon } from '../ui/LineIcon'
+import { Chip } from '../../../ui/web/Chip'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { DashPage } from '../ui/PageBar'
 import { Panel } from '../ui/Panel'
-import { Select } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
-import devices from '../devices/Devices.module.css'
+import { Select } from '../../../ui/web/Select'
 import { PluginIcon } from './PluginIcon'
 import { PluginsBar } from './PluginsBar'
 import styles from './Plugins.module.css'
 import { isThirdParty, majorMinor, newestCompatible, pluginState, type PluginEntry } from './pluginsModel'
 import { usePluginActions } from './usePluginActions'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { SearchField } from '../../../ui/web/SearchField'
 
 export default function PluginCatalogPage() {
   const { t } = useTranslation()
@@ -51,10 +50,10 @@ export default function PluginCatalogPage() {
     const newest = newestCompatible(e.pkg ?? undefined, serverVersion)
     if (!newest) return <Badge>{t('web_admin_plugins_not_for', { p1: ver })}</Badge>
     return (
-      <AdminButton kind="text" onClick={() => actions.install(e, newest)} data-admin-plugin-install={e.id}>
+      <WebButton kind="text" onClick={() => actions.install(e, newest)} data-admin-plugin-install={e.id}>
         <LineIcon name="plus" />
         {t('web_admin_plugins_install')}
-      </AdminButton>
+      </WebButton>
     )
   }
 
@@ -63,10 +62,7 @@ export default function PluginCatalogPage() {
       <PluginsBar />
       <Panel name="catalogue" title={category ? t('web_admin_plugins_cat_count', { p1: catName(category), count: shown.length }) : t('web_admin_plugins_all_count', { count: shown.length })}>
         <div className={styles.catTools}>
-          <span className={devices.search}>
-            <LineIcon name="search" className={devices.searchIcon} />
-            <TextInput value={query} onChange={setQuery} label={t('web_admin_plugins_search_catalogue', { count: packages.length })} placeholder={t('web_admin_plugins_search_catalogue', { count: packages.length })} width={260} className={devices.searchInput} name="search" />
-          </span>
+          <SearchField value={query} onChange={setQuery} label={t('web_admin_plugins_search_catalogue', { count: packages.length })} width={260} />
           <Select value={repo} onChange={setRepo} options={[{ value: '', label: t('web_admin_plugins_all_repos') }, ...(repos.data ?? []).map((r) => ({ value: r.Url ?? '', label: r.Name ?? r.Url ?? '' }))]} label={t('web_admin_plugins_repository')} width={220} name="repository" />
           <Select value={allVersions ? 'all' : 'this'} onChange={(v) => setAllVersions(v === 'all')} options={[{ value: 'this', label: t('web_admin_plugins_for_this', { p1: ver }) }, { value: 'all', label: t('web_admin_plugins_all_versions') }]} label={t('web_admin_plugins_versions')} width={220} name="compat" />
         </div>

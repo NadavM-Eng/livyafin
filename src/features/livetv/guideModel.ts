@@ -7,6 +7,7 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { ltr } from '../../lib/bidi'
 import { formatDuration, formatSeasonEpisode, roundMinutesMs, ticksToMs, type Translate } from '../../lib/format'
+import { dayKey, startOfDay } from '../../lib/localDay'
 
 /** `MAX_HOURS` (LiveTvViewModel.kt:71). */
 export const MAX_HOURS = 48
@@ -125,9 +126,7 @@ export function guideHours(times: readonly number[]): number {
 }
 
 export function sameLocalDate(a: number, b: number): boolean {
-  const x = new Date(a)
-  const y = new Date(b)
-  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate()
+  return dayKey(new Date(a)) === dayKey(new Date(b))
 }
 
 /** Timeline label (TvGuideGrid.kt:425-438): locale time, plus the weekday when the date differs from the guide start. */
@@ -183,9 +182,7 @@ export function formatDayHeading(dayStart: number, locale?: string): string {
 
 /** Local midnight of the day containing `ms` (`toLocalDate()`). */
 export function localDay(ms: number): number {
-  const d = new Date(ms)
-  d.setHours(0, 0, 0, 0)
-  return d.getTime()
+  return startOfDay(new Date(ms)).getTime()
 }
 
 /** Category precedence (LiveTvViewModel.kt:254-265): kids, movie, news, sports. */

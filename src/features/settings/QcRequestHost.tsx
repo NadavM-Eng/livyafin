@@ -1,4 +1,4 @@
-// Shows "Someone wants to sign in as you" on every signed-in page (not in the player): one request at a time, then a short note (done, nothing signed in, ended on another device, paused).
+// Shows "Someone wants to sign in as you" on every signed-in page (not in the player or a slideshow, where it does not even ask): one request at a time, then a short note (done, nothing signed in, ended on another device, paused).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
@@ -7,7 +7,7 @@ import { isolateIn } from './leaveQuickConnect'
 import { QcNote, type QcNoteKind } from './QcNote'
 import { QcRequestCard } from './QcRequestCard'
 import styles from './QcRequestCard.module.css'
-import { qcDeviceLabel, qcPausedUntil } from './qcPopupText'
+import { qcDeviceLabel, qcPausedUntil } from '../../api/qcPopup/qcPopupText'
 import { useQcRequests } from './useQcRequests'
 
 type Note = { kind: Exclude<QcNoteKind, 'paused' | 'approved'> } | { kind: 'approved'; device: QcDevice } | { kind: 'paused'; until: number }
@@ -24,7 +24,6 @@ const HIDDEN_PATHS = /^\/(?:play|slideshow)(?:\/|$)/
 export function QcRequestHost() {
   const { t, i18n } = useTranslation()
   const { pathname } = useLocation()
-  const { data } = useQcRequests()
   // requests this page ended or saw expire: never shown again here, whatever the next poll says
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set())
   // requests this page has shown: if another page ends one of them, this one says so
@@ -33,6 +32,8 @@ export function QcRequestHost() {
   const [noteFocus, setNoteFocus] = useState(false)
   const hostRef = useRef<HTMLDivElement>(null)
   const hidden = HIDDEN_PATHS.test(pathname)
+  // the card waits there, so nothing is asked either (the poll resumes, and asks at once, on leaving)
+  const { data } = useQcRequests(!hidden)
 
   const current = hidden ? null : (data?.requests.find((r) => !gone.has(r.id)) ?? null)
   useEffect(() => {

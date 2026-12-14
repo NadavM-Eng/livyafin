@@ -1,7 +1,7 @@
 /* The range picker (S-Overview-Users): the raised surface, two months of 36px days, the range lit in a tint with its ends filled, today outlined, blocked days faint; a footer with the length, Cancel and Apply. */
 .panel {
-  composes: surface from './Pop.module.css';
-  composes: secondary from './AdminType.module.css';
+  composes: w-pop from global;
+  composes: w-secondary from global;
   position: fixed;
   z-index: 960;
   box-sizing: border-box;
@@ -19,17 +19,15 @@
 }
 
 .navButton {
+  composes: w-bare-button from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   inline-size: 32px;
   block-size: 32px;
   padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: transparent;
   color: var(--c-on-surface);
-  cursor: pointer;
   pointer-events: auto;
 }
 
@@ -48,11 +46,11 @@
 }
 
 .navButton:hover:not(:disabled) {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .navButton:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 1px;
 }
 
@@ -99,22 +97,20 @@
 }
 
 .day {
+  composes: w-bare-button from global;
   block-size: 36px;
   padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--c-on-surface);
   font: inherit;
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
 }
 
 .day:hover:not([aria-disabled]) {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .day:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: -2px;
 }
 
@@ -144,7 +140,7 @@
   gap: 8px;
   margin-block-start: 10px;
   padding-block-start: 10px;
-  border-block-start: 1PX solid var(--admin-pop-line);
+  border-block-start: 1PX solid var(--web-pop-line);
 }
 
 .footText {

@@ -1,15 +1,16 @@
+import { mediaMatches } from '../../../lib/media'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { plainT } from './text'
 import { MaterialIcon, Slider } from '../../../ui'
 import { getPlaybackEngine, usePlaybackStore } from '../engine'
-import { PlaybackButton } from './PlaybackButton'
+import { PlaybackButton } from '../../../ui/buttons/PlaybackButton'
 import { volumeIcon } from './playerIcons'
 import styles from './VolumeControl.module.css'
+import { plainT } from '../../../lib/format'
 
 /** Where a finger is the main pointer the stylesheet hides the slider: a mouse there opens nothing either. */
-const sliderHidden = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+const sliderHidden = () => mediaMatches('(pointer: coarse)')
 
 /**
  * Web addition (the TV has hardware volume): mute button plus a volume slider that opens on hover, built from

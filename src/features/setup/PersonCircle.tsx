@@ -4,7 +4,7 @@ import { useRef, useState, type CSSProperties } from 'react'
 import { CardFrame, type CardActions } from '../../ui'
 import { personColorCss } from './personColor'
 import styles from './PersonCircle.module.css'
-import { SignInIcon } from './SignInIcon'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 // Sizes follow the grid's --circle and --name-size (PeopleGrid.module.css), as on the boards: plus 0.32 x circle, lock 0.8 x name.
 const PLUS_SIZE: CSSProperties = { width: 'calc(var(--circle) * 0.32)', height: 'calc(var(--circle) * 0.32)' }
@@ -69,7 +69,7 @@ export function PersonCircle({
       >
         <span className={styles.center}>
           {add ? (
-            <SignInIcon name="plus" strokeWidth={1.8} style={PLUS_SIZE} />
+            <LineIcon size={20} name="plus" strokeWidth={1.8} style={PLUS_SIZE} />
           ) : imageSrc && failed !== imageSrc ? (
             <img src={imageSrc} alt="" className={styles.img} draggable={false} onError={() => setFailed(imageSrc)} />
           ) : (
@@ -89,7 +89,7 @@ export function PersonCircle({
         onContextMenu={actions.onContextMenu}
       >
         <bdi className={styles.nameText}>{name}</bdi>
-        {locked && <SignInIcon name="lock" className={styles.lock} style={LOCK_SIZE} />}
+        {locked && <LineIcon size={20} name="lock" className={styles.lock} style={LOCK_SIZE} />}
       </span>
     </div>
   )

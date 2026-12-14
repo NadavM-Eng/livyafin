@@ -8,8 +8,10 @@ import { createUserCheck } from './userCheck.ts'
 const HOST = 'app.example'
 const NOA = { token: 'b'.repeat(32), id: 'c'.repeat(32), name: 'Noa' }
 const ADMIN = { token: 'a'.repeat(32), id: '0123456789abcdef0123456789abcdef', name: 'Owner' }
+/** A shared account ("Can change their own name and password" off): it keeps one tap (security review 15, J7). */
+const SHARED = { token: 's'.repeat(32), id: '3'.repeat(32), name: 'Living room' }
 const TV_UA = 'Mozilla/5.0 (Linux; Android 12; BRAVIA 4K VH2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'
-const HOME_LAN = '192.168.10.40'
+const HOME_LAN = '192.168.7.40'
 const HOME_PUBLIC = '203.0.113.20'
 const AWAY = '198.51.100.7'
 
@@ -20,12 +22,13 @@ function makeServer(opts: { limits?: QcQrRouteDeps['limits']; enabled?: boolean 
     const auth = new Headers(init?.headers).get('authorization') ?? ''
     if (auth === `MediaBrowser Token="${NOA.token}"`) return Response.json({ Id: NOA.id, Name: NOA.name, Policy: { IsAdministrator: false } })
     if (auth === `MediaBrowser Token="${ADMIN.token}"`) return Response.json({ Id: ADMIN.id, Name: ADMIN.name, Policy: { IsAdministrator: true } })
+    if (auth === `MediaBrowser Token="${SHARED.token}"`) return Response.json({ Id: SHARED.id, Name: SHARED.name, HasPassword: true, Policy: { IsAdministrator: false, EnableUserPreferenceAccess: false } })
     return new Response('', { status: 401 })
   }) as typeof fetch
   const home = createHomeTest({
     enabled: opts.enabled ?? true,
     homeName: 'watch.example',
-    interfaces: () => ({ Ethernet: [{ address: '192.168.10.10', netmask: '255.255.255.0', family: 'IPv4', internal: false, mac: '', cidr: null } as never] }),
+    interfaces: () => ({ Ethernet: [{ address: '192.168.7.10', netmask: '255.255.255.0', family: 'IPv4', internal: false, mac: '', cidr: null } as never] }),
     resolve4: async () => [HOME_PUBLIC],
     now,
   })
@@ -72,8 +75,8 @@ describe('one-tap QR: issuing numbers', () => {
     expect(nonceOf(await s.issue(HOME_LAN))).not.toBe('')
     expect(nonceOf(await s.issue(HOME_LAN))).not.toBe('')
     expect(await s.issue(HOME_LAN)).toEqual({ nonce: null })
-    expect(nonceOf(await s.issue('192.168.10.41'))).not.toBe('')
-    expect(await s.issue('192.168.10.42')).toEqual({ nonce: null })
+    expect(nonceOf(await s.issue('192.168.7.41'))).not.toBe('')
+    expect(await s.issue('192.168.7.42')).toEqual({ nonce: null })
   })
 })
 
@@ -84,6 +87,12 @@ describe('one-tap QR: checking a scanned number', () => {
     const first = await s.check(NOA, n, HOME_PUBLIC)
     expect(first.answer).toEqual({ oneTap: true, device: { browser: 'chrome', system: 'tv' } })
     expect((await s.check(NOA, n, HOME_PUBLIC)).answer).toEqual({ oneTap: false, why: 'stale' })
+  })
+
+  it('keeps one tap for a shared account: signing the family TV in as the family account is its main use (security review 15, J7)', async () => {
+    const s = makeServer()
+    const n = nonceOf(await s.issue(HOME_LAN))
+    expect((await s.check(SHARED, n, HOME_PUBLIC)).answer).toEqual({ oneTap: true, device: { browser: 'chrome', system: 'tv' } })
   })
 
   it('says why there is no one tap: an administrator, then a stale number, then away from home; each check uses the number up', async () => {

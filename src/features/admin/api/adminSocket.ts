@@ -5,36 +5,10 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { acquireLiveTopics, isLiveUp, subscribeLive, type LiveListener } from '../../../api/live/connection'
 import { useSession } from '../../../api/session'
+import { forgetActivityLog } from './activityLog'
 import { adminKeys, liveTargets } from './keys'
 import { applyLiveMessage, queryClientSink, type LiveMessage, type LiveSink } from './liveReducer'
 import { dispatchPower, resetAdminLive, setAdminLive } from './liveStore'
-
-/**
- * The message types the admin panel listens to. The first three have a Start/Stop pair, sent by the shared connection
- * while an admin page holds them (Jellyfin refuses them for a non-admin); the others come without asking.
- */
-export const ADMIN_SOCKET_TYPES = [
-  'Sessions',
-  'ScheduledTasksInfo',
-  'ActivityLogEntry',
-  'ScheduledTaskEnded',
-  'RefreshProgress',
-  'RestartRequired',
-  'ServerRestarting',
-  'ServerShuttingDown',
-  'PackageInstalling',
-  'PackageInstallationCompleted',
-  'PackageInstallationFailed',
-  'PackageInstallationCancelled',
-  'PackageUninstalled',
-  'LibraryChanged',
-  'UserUpdated',
-  'UserDeleted',
-  'TimerCreated',
-  'TimerCancelled',
-  'SeriesTimerCreated',
-  'SeriesTimerCancelled',
-] as const
 
 /** The types the admin panel asks the server to start (the ones with a Start/Stop pair). */
 export const ADMIN_TOPICS = ['Sessions', 'ScheduledTasksInfo', 'ActivityLogEntry'] as const
@@ -134,6 +108,7 @@ export function acquireAdminSocket(
       if (e.count === 0) {
         e.release?.()
         e.release = null
+        forgetActivityLog(api)
       }
     }, graceMs)
   }

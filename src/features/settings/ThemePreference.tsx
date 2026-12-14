@@ -1,11 +1,9 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getPref, setPref, usePrefs } from '../../stores/preferences'
 import { THEME_LABEL_KEYS, THEME_NAMES, type ThemeName } from '../../theme/themes.gen'
-import { Dialog, ListItem, SelectedDot } from '../../ui'
-import { handleListArrowKeys } from '../../ui/lib/focus'
-import { ClickPreference } from './ClickPreference'
-import styles from './ThemePreference.module.css'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
+import { DialogPopup, SelectedDot } from '../../ui'
 
 function preview(theme: ThemeName) {
   document.documentElement.dataset.theme = theme
@@ -13,8 +11,8 @@ function preview(theme: ThemeName) {
 
 /**
  * Application Theme (AppPreference.ThemeColors, an AppChoicePreference): upstream's choice dialog of the 8
- * palettes (ChoicePreference.kt: the selected-dot leading content, no selected state; choosing one commits and
- * closes), opened on the current choice like every web choice dialog.
+ * palettes (ChoicePreference.kt; choosing one commits and closes), opened on the current choice like every web choice
+ * dialog. Web: a DialogPopup, so the web kit's dialog after a mouse or the keyboard and the TV's list after a finger.
  * Web addition: a live preview. Focusing or hovering an option re-themes the app until the dialog closes;
  * choosing one persists it (applied by src/app/applyPreferences).
  */
@@ -22,7 +20,6 @@ export function ThemePreference({ id, title }: { id: string; title: string }) {
   const { t } = useTranslation()
   const current = usePrefs('themeColors')
   const [open, setOpen] = useState(false)
-  const list = useRef<HTMLDivElement>(null)
 
   const close = () => {
     preview(getPref('themeColors'))
@@ -32,43 +29,30 @@ export function ThemePreference({ id, title }: { id: string; title: string }) {
   return (
     <>
       <ClickPreference id={id} title={title} summary={t(THEME_LABEL_KEYS[current])} onClick={() => setOpen(true)} />
-      <Dialog
-        open={open}
-        onClose={close}
-        variant="popup"
-        label={title}
-        initialFocus={() => list.current?.querySelector<HTMLElement>(`[data-theme-option="${current}"] [data-focusable]`)}
-      >
-        <div className={styles.column}>
-          <h2 className={styles.title}>{title}</h2>
-          <div
-            ref={list}
-            role="menu"
-            aria-label={title}
-            className={styles.list}
-            onKeyDown={(e) => list.current && handleListArrowKeys(e, list.current)}
-          >
-            {THEME_NAMES.map((name) => (
-              <div
-                key={name}
-                data-theme-option={name}
-                onFocus={() => preview(name)}
-                onPointerEnter={(e) => e.pointerType === 'mouse' && preview(name)}
-              >
-                <ListItem
-                  role="menuitem"
-                  headline={t(THEME_LABEL_KEYS[name])}
-                  leading={<SelectedDot selected={name === current} />}
-                  onClick={() => {
-                    setPref('themeColors', name)
-                    close()
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      </Dialog>
+      {/* focusing or hovering a palette shows it on the whole app until the dialog closes (the dialog is a portal, but
+          its React events still reach this wrapper) */}
+      <div style={{ display: 'contents' }} onFocus={(e) => onPalette(e.target)} onPointerOver={(e) => e.pointerType === 'mouse' && onPalette(e.target)}>
+        <DialogPopup
+          open={open}
+          onClose={close}
+          title={title}
+          initialFocusIndex={THEME_NAMES.indexOf(current)}
+          items={THEME_NAMES.map((name) => ({
+            key: name,
+            headline: t(THEME_LABEL_KEYS[name]),
+            leading: <SelectedDot selected={name === current} />,
+            onSelect: () => setPref('themeColors', name),
+          }))}
+        />
+      </div>
     </>
   )
+}
+
+/** The palette of the row an event came from, if any: the rows are the palettes in order. */
+function onPalette(target: EventTarget) {
+  const row = target instanceof Element ? target.closest('[role^="menuitem"]') : null
+  const rows = row?.closest('[role="menu"]')?.querySelectorAll('[role^="menuitem"]')
+  const name = rows ? THEME_NAMES[[...rows].indexOf(row as Element)] : undefined
+  if (name) preview(name)
 }

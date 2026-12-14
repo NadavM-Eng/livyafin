@@ -32,6 +32,10 @@ export const GUIDES: readonly Guide[] = data.guides as Guide[]
 
 export const guideById = (id: string | undefined): Guide | undefined => GUIDES.find((g) => g.id === id)
 
+/** Location state of a guide opened from a Help list tile: the list is the history entry below the guide. */
+export const FROM_HELP_LIST = { helpList: true } as const
+export const openedFromList = (state: unknown): boolean => (state as Partial<typeof FROM_HELP_LIST> | null)?.helpList === true
+
 /** What decides whether an extra card shows. */
 export interface StepContext {
   fromSignIn: boolean

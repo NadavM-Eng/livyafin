@@ -1,13 +1,12 @@
 // Pure helpers of the Seerr detail pages (DiscoverMovieDetailsHeader.kt, DiscoverSeriesDetails.kt, ViewModels).
 import type { MovieDetails, RelatedVideo, TvDetails } from '../../api/seerr'
+import type { Trailer } from '../common/trailers'
 
-export type Trailer = { name: string; url: string; site?: string }
-
-/** Trailers = `relatedVideos` of type Trailer with a non-blank name and URL. */
+/** Trailers = `relatedVideos` of type Trailer with a non-blank name and URL; the site ("YouTube") is the chooser's subtitle (DiscoverMovieViewModel.kt: RemoteTrailer(name, url, site)). */
 export function trailersOf(videos: RelatedVideo[] | null | undefined): Trailer[] {
   return (videos ?? [])
     .filter((v) => v.type === 'Trailer' && v.name?.trim() && v.url?.trim())
-    .map((v) => ({ name: v.name!, url: v.url!, site: v.site }))
+    .map((v) => ({ kind: 'remote', name: v.name!, url: v.url!, subtitle: v.site ?? null }))
 }
 
 /** Country of the UI locale ("fr-FR" -> "FR"), the device-locale stand-in. */

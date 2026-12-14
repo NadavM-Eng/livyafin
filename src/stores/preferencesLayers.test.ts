@@ -4,7 +4,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { setAppConfig } from '../api/config'
 import {
   getPref,
-  isDeviceOnly,
   loadUserPrefs,
   MIGRATED_AT,
   readPrefsCache,
@@ -74,6 +73,40 @@ describe('first sign-in with this version', () => {
     loadUserPrefs(U)
     expect(readPrefsCache(U).pending).toEqual([])
   })
+
+  it('a browser that moved before the decoding keys followed the person moves its values of those, once, the same way', () => {
+    localStorage.setItem(`wholphin.prefs.migrated.v1.${U}`, 'true')
+    localStorage.setItem('wholphin.prefs.app.v1', JSON.stringify({ directPlayPgs: false, maxBitrate: 1000, themeColors: 'GREEN' }))
+    loadUserPrefs(U)
+    expect(readPrefsCache(U).pending).toEqual([{ key: 'directPlayPgs', at: MIGRATED_AT, set: false }])
+    expect(getPref('directPlayPgs')).toBe(false)
+    // the device's own keys, and a value chosen here while nobody was signed in, stay where they were
+    expect(JSON.parse(localStorage.getItem('wholphin.prefs.app.v1')!)).toEqual({ maxBitrate: 1000, themeColors: 'GREEN' })
+    loadUserPrefs(null)
+    localStorage.setItem('wholphin.prefs.app.v1', JSON.stringify({ assSubtitleMode: 'ASS_TRANSCODE' }))
+    loadUserPrefs(U)
+    expect(readPrefsCache(U).pending).toHaveLength(1)
+  })
+
+  it('a value stored for a setting the web no longer has (AV1 software decoding, 2026-12-11) is ignored wherever it is', () => {
+    const old = { decodeAv1: { v: true, at: 5 }, themeColors: { v: 'GREEN', at: 5 } }
+    localStorage.setItem(`wholphin.prefs.migrated.v1.${U}`, '2')
+    localStorage.setItem('wholphin.prefs.app.v1', JSON.stringify({ decodeAv1: true }))
+    localStorage.setItem(`wholphin.prefs.local.v1.${U}`, JSON.stringify({ decodeAv1: true }))
+    localStorage.setItem(
+      `wholphin.prefs.cache.v1.${U}`,
+      JSON.stringify({
+        mine: { v: 1, values: old },
+        managed: { v: 1, values: old, presets: [] },
+        defaults: { decodeAv1: { v: true, at: 5, everyone: true } },
+        pending: [{ key: 'decodeAv1', at: 6, set: false }],
+      }),
+    )
+    loadUserPrefs(U)
+    expect(getPref('themeColors')).toBe('GREEN')
+    expect('decodeAv1' in usePrefsStore.getState().values).toBe(false)
+    expect(readPrefsCache(U).pending).toEqual([])
+  })
 })
 
 describe('signed in', () => {
@@ -96,6 +129,22 @@ describe('signed in', () => {
     expect(usePrefsStore.getState().sources.themeColors).toMatchObject({ source: 'admin', by: 'admin' })
   })
 
+  it('a read or save that changes nothing keeps the same values (and lists), so nothing renders for it', () => {
+    setPref('displayToggles', ['CRITIC_RATING'])
+    const before = usePrefsStore.getState().values
+    // the saved document comes back: the list is a new array with the same items
+    updatePrefsCache(U, (c) => {
+      c.mine = { v: 1, values: { displayToggles: { v: ['CRITIC_RATING'], at: Date.now() } } }
+      c.pending = []
+    })
+    expect(usePrefsStore.getState().values).toBe(before)
+    updatePrefsCache(U, (c) => {
+      c.mine = { v: 1, values: { displayToggles: { v: ['OFFICIAL_RATING'], at: Date.now() } } }
+    })
+    expect(usePrefsStore.getState().values).not.toBe(before)
+    expect(getPref('displayToggles')).toEqual(['OFFICIAL_RATING'])
+  })
+
   it('a default for people who never chose shows until the person chooses', () => {
     updatePrefsCache(U, (c) => {
       c.defaults = { showClock: { v: false, at: 10, everyone: false } }
@@ -109,7 +158,7 @@ describe('signed in', () => {
   it('"Only on this device" keeps the value here and stops sending changes to the account', () => {
     setPref('themeColors', 'GREEN')
     setDeviceOnly('themeColors', true)
-    expect(isDeviceOnly('themeColors')).toBe(true)
+    expect(source('themeColors')).toBe('device')
     setPref('themeColors', 'ORANGE')
     expect(getPref('themeColors')).toBe('ORANGE')
     expect(source('themeColors')).toBe('device')

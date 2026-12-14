@@ -53,6 +53,12 @@ export const isPlayableType = (t: BaseItemKind | null | undefined) => t != null 
 export const isShufflableType = (t: BaseItemKind | null | undefined) => t != null && SUPPORTED_SHUFFLABLE_TYPES.has(t)
 export const isPlayKeyType = (t: BaseItemKind | null | undefined) => t != null && PLAY_KEY_TYPES.has(t)
 
+/** The TV Play key on a focused card: MediaPlayPause / MediaPlay, and (web) Space without Ctrl/Alt/Meta when `space`. */
+export function isPlayKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey'>, space: boolean): boolean {
+  if (e.key === 'MediaPlayPause' || e.key === 'MediaPlay') return true
+  return space && e.key === ' ' && !e.ctrlKey && !e.altKey && !e.metaKey
+}
+
 /** `formatTypeName` (Formatting.kt:276-310): plural display name string key of a kind. */
 export function typeNameKey(kind: BaseItemKind): string {
   switch (kind) {
@@ -117,4 +123,20 @@ export function typeNameKey(kind: BaseItemKind): string {
     default:
       return 'folders_title'
   }
+}
+
+/** The kinds of title the editor can open (Live TV channels, programs and recordings are the server's own). */
+const NOT_EDITABLE = new Set<string>(['TvChannel', 'LiveTvChannel', 'LiveTvProgram', 'Program', 'Recording', 'UserView', 'Playlist'])
+
+/** The kinds of title the server can search a provider for (Identify); episodes and seasons go through their series. */
+export type IdentifyKind = 'Movie' | 'Series' | 'BoxSet' | 'MusicAlbum' | 'MusicArtist' | 'MusicVideo' | 'Person' | 'Trailer'
+
+const IDENTIFY_KINDS: readonly string[] = ['Movie', 'Series', 'BoxSet', 'MusicAlbum', 'MusicArtist', 'MusicVideo', 'Person', 'Trailer']
+
+export function identifyKindOf(type: string | null | undefined): IdentifyKind | null {
+  return type && IDENTIFY_KINDS.includes(type) ? (type as IdentifyKind) : null
+}
+
+export function isEditableType(type: BaseItemKind | string | null | undefined): boolean {
+  return !!type && !NOT_EDITABLE.has(type)
 }

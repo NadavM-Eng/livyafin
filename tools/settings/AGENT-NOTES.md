@@ -1,8 +1,8 @@
-<!-- The settings developer's own notes: default settings for everyone, settings that follow the person, and an administrator changing one person's settings; read first so the next session does not start cold. -->
+<!-- The settings developer's own notes: default settings for everyone, settings that follow the person, and the owner changing one person's settings; read first so the next session does not start cold. -->
 
 # Settings developer: notes
 
-Plan and answers: `docs/spec/settings/default-settings-research.md` (section 9). One-page build plan: the shared notes folder, `settings-plan-2026-12-09.md`.
+Plan and the owner's answers: `docs/spec/settings/default-settings-research.md` (section 9). One-page build plan: the shared notes folder, `settings-plan-2026-12-09.md`.
 
 ## Model (built 2026-12-09)
 
@@ -40,14 +40,41 @@ Plan and answers: `docs/spec/settings/default-settings-research.md` (section 9).
 ## State (2026-12-09, ~03:00)
 
 - Built to the designer's ST-* boards; security READY for go-live; full report sent to the lead (shared notes: settings-report-2026-12-09.md). Uncommitted.
-- Open: the one-time "settings now follow your account" notice (designed, not built); preset editor and head counts (left out).
+- Open for the owner: the one-time "settings now follow your account" notice (designed, not built); preset editor and head counts (left out).
 - The row's "more" button is pointer/touch only (tabIndex -1, no data-focusable): the e2e keyboard walk across the first screen's two columns breaks otherwise.
 - Admin pages checked in Hebrew and at 360 px (shots/out/settings/shots3, shots4); fixed: apply dialog stacks on narrow widths, languages named in the panel's language (useLanguageName.ts), names/values isolated in sentences (`isolate`), wrapping "Who gets…?" buttons, presets card sticky only when wide.
 - Lead's decisions (2026-12-09): no one-time notice for now (design kept), no preset editor or head counts for now. The lead commits settings last; don't touch shared files (routes, nav, string files, server/app.ts) unless asked.
 - Known, not mine: a tapped admin chip's tooltip (admin kit TipLayer) stays while scrolling on touch.
 
+## Jellyfin 12.4 check (2026-12-11)
+
+- `dev/local/settings-jf12/check.mjs <label>` (git-ignored): two devices + a new device + the admin, switch off → on, sync, "only on this device", a default, the Hebrew preset; cleans up and signs out. Run through `bash dev/local/jellyfin-12/run.sh jf12|jf1011 node …`; 8099 is the container `wholphin-web-test-jellyfin-12` (docker start/stop). 16/16 on 10.11.11 and 12.4.0.
+- Seen: after switch-on a device's own screen is unchanged at its first sync, but a choice another device of the same person put up for a key this device never set follows on its next refresh (S5).
+- Turning the switch off again after it was on (fixed 2026-12-11, `layered()` in preferences.ts): a person with the migrated marker keeps the layered store while off (cached copy + "only here" values, no network, no marks/menus); changes queue as dated pending ops that prefsSync saves when on again (newest wins). Reset-all text follows `prefsFollowAccount()`. Check: `dev/local/settings-jf12/wayback.mjs` (on, off, on again; 7/7 on 8097).
+- `settings.json` is `{ version, data: { defaults, presets } }` (server/dataStore.ts).
+
+## Admin sections and decoding keys (2026-12-11)
+
+- `portableGroups()` follows `TOPICS` (topics.ts); a destination row stands for its page's rows (`PAGE_OF`); Live TV / Search / Now playing options follow. Profile and About have nothing to set for someone else; the calendar options have no titles.
+- Portable since 2026-12-11: `webDecodeAudioInBrowser`, `assSubtitleMode`, `directPlayPgs` (66 portable / 43 device). Marker `wholphin.prefs.migrated.v1.<user>` is `true` (first move) or `2`; a `true` browser moves its app-doc values of those three once (`PORTABLE_SINCE_2`, at MIGRATED_AT).
+- `decodeAv1` is not on the web since 2026-12-11 (owner): `CLASSIFICATION_OVERRIDES` in tools/gen-preferences.ts makes it android-only, so it lands in `ANDROID_ONLY_PREFERENCES`. Old stored values are dropped on read (ALL_KEYS / PORTABLE_KEYS / `isPortableKey` filters; test in preferencesLayers.test.ts). Its string `software_decoding_av1` stays: locales are generated from all of upstream's strings.xml. Sound in the browser is gated by `caps.browserDecode`.
+- Pictures (final, 2026-12-11): `dev/local/settings-jf12/admin-shots/` (person/defaults, EN/HE, `menu-webDecodeAudioInBrowser-en.png`). The script also checks the person's own Settings: no AV1 row; "Only on this device" on the three; `Ac3Supported` only Reset. It waits for `[data-pref-id]` after each topic load (a fixed 2.5 s wait once missed the audio rows).
+
+## One PIN pad (2026-12-12, owner d01)
+
+- The PIN pad, key model, `usePinInput` and `SetPinFlow` live in `src/features/common/pin/` (the sign-in page's look). Settings' Profile protection opens the same `SetPinFlow` with `mode="change"` for "Change PIN". The sign-in "Enter PIN" check (`setup/PinEntryDialog.tsx`) stays in setup.
+- On touch a new PIN is digits only; the arrow row shows while typing a current PIN that holds arrows (`hasArrowKeys`, flow test F10).
+- Check script: `dev/local/pin-merge/run.mjs <spec:line>...` (warm Vite 5711, e2e desktop/keyboard/phone, pictures, sign-outs).
+
 ## Gotchas
 
-- Python on Windows can write CRLF in text mode: use `newline=''` or the Edit tool.
+- Python on this machine writes CRLF in text mode: use `newline=''` or the Edit tool.
 - `npm run test` has other sessions' failures in flight (Quick Connect texts 2026-12-09): check `git status` before blaming yourself.
 - Clock skew: a person's choice is stamped by their device's clock, a server default by our server's. A device whose clock runs behind can lose to a default set "now". Accepted.
+- Admin CSS (since 233be92): `AdminType.module.css` is gone; compose `adm-primary` / `adm-secondary` / `adm-label` `from global` (`src/features/admin/ui/adminKit.css`) in the settingsDefaults stylesheets.
+- Bundling (pass 2, 2026-12-12): a bundler puts a whole module in one chunk. The catalogue (`PREFERENCE_META`, `PREFERENCE_SCREENS`) lives in `stores/preferencesMeta.gen.ts`, which `stores/preferences.ts` must never re-export; the main chunk's check reads the slim `PREFERENCE_LIMITS` in `preferences.gen.ts`. `values.test.ts` holds the old rule and compares.
+- Licence texts: `gen-licenses` writes each text once (`licenseTexts.gen.json`; entries carry `textId`). The License page loads them after the list. Running `gen:licenses` with `reference/wholphin` detached writes `"branch": "HEAD"` into `upstream.gen.json`: keep the committed one.
+- The preferences store keeps its `values` object (and unchanged lists) when a recompose changes nothing; a whole-values subscriber (Settings page, the player's `SubtitleLayer`) renders only on a real change.
+- Client name (2026-12-12): `CLIENT_NAME = APP_NAME` ("Livyafin"), applied after the security engineer's OK. Reviewed patch: the shared notes folder, `settings-livyafin-client-name.patch` (side-session-notes of the lead's session). Old devices keep "Wholphin Web" on the dashboard until each person signs in again; each open browser briefly shows two sessions after the deploy (Jellyfin keys sessions by app name + device id).
+- Account dialogs (pass 2 row 12): `AccountDialog` (+ css) and `ChangePasswordDialog` live in `src/features/common/account/` (Settings › Profile and Requests' "Set a password" share them); `ChangeNameDialog`, `ChangePictureDialog` stay in settings.
+- Vite 8.4 command lock (2026-12-12): `vite.kill()` on Windows leaves `node_modules/.vite-<port>/lock/*.json`; once Windows hands that PID to another process, the next Vite on that cache is refused ("Found another Vite dev process"). Local scripts remove their own lock dir after the kill.

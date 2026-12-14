@@ -1,3 +1,4 @@
+import { TICKS_PER_MS } from '../../../../lib/format'
 // Text subtitle data: parse the server's JSON (`Stream.js`) or WebVTT (`Stream.vtt`) delivery into cue lists, and a
 // plain-text reading of ASS for the "ExoPlayer built-in" ASS mode (styling dropped, as media3's SSA parser does).
 
@@ -8,7 +9,6 @@ export interface SubtitleCue {
   text: string
 }
 
-const TICKS_PER_MS = 10_000
 
 /** Keeps <i>, <b>, <u> (and their closing tags); drops other tags and VTT timestamps; decodes basic entities. */
 export function sanitizeCueText(raw: string): string {
@@ -102,12 +102,8 @@ export function parseAssAsText(src: string): SubtitleCue[] {
   return out.sort((a, b) => a.startMs - b.startMs)
 }
 
-/**
- * Cues visible at `positionMs` with a subtitle delay applied (positive delay = subtitles later, like mpv
- * `sub-delay`). `cues` must be sorted by start.
- */
-export function activeCues(cues: readonly SubtitleCue[], positionMs: number, delayMs = 0): SubtitleCue[] {
-  const t = positionMs - delayMs
+/** Cues visible at `t` (ms). `cues` must be sorted by start. */
+export function activeCues(cues: readonly SubtitleCue[], t: number): SubtitleCue[] {
   const out: SubtitleCue[] = []
   // binary search for the first cue starting after t; overlapping earlier cues are scanned backwards
   let lo = 0

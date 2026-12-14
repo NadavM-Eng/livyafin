@@ -1,7 +1,8 @@
 // Generates the open-source license data for the License page (upstream Destination.License, which shows
 // AboutLibraries' list) and the upstream reference the web port tracks.
-//   src/features/settings/licenses.gen.json  production npm dependencies (package-lock.json) + bundled assets
-//   src/features/settings/upstream.gen.json  the Wholphin commit in reference/wholphin (if present)
+//   src/features/settings/licenses.gen.json      production npm dependencies (package-lock.json) + bundled assets
+//   src/features/settings/licenseTexts.gen.json  their license texts, each once (the page loads them after the list)
+//   src/api/upstream.gen.json      the Wholphin commit in reference/wholphin (if present)
 // Part of `npm run gen` (`npm run gen:licenses`). Output is committed.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -168,15 +169,30 @@ function git(cwd: string, args: string[]): string | null {
   }
 }
 
+/**
+ * The list without the texts, and each different text once: most packages ship the same MIT or Apache text, and a
+ * text is shown only when its entry is opened. `textId` indexes `texts`; null = the package ships none.
+ */
+export function splitTexts(entries: readonly LicenseEntry[]) {
+  const texts: string[] = []
+  const list = entries.map(({ text, ...rest }) => {
+    if (text == null) return { ...rest, textId: null }
+    const known = texts.indexOf(text)
+    return { ...rest, textId: known >= 0 ? known : texts.push(text) - 1 }
+  })
+  return { list, texts }
+}
+
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const out = resolve(root, 'src/features/settings')
-  const entries = [...collect(root), ...BUNDLED]
-  writeFileSync(resolve(out, 'licenses.gen.json'), JSON.stringify(entries, null, 1) + '\n')
-  console.log(`gen-licenses: ${entries.length} entries -> src/features/settings/licenses.gen.json`)
+  const { list, texts } = splitTexts([...collect(root), ...BUNDLED])
+  writeFileSync(resolve(out, 'licenses.gen.json'), JSON.stringify(list, null, 1) + '\n')
+  writeFileSync(resolve(out, 'licenseTexts.gen.json'), JSON.stringify(texts, null, 1) + '\n')
+  console.log(`gen-licenses: ${list.length} entries, ${texts.length} texts -> src/features/settings/licenses.gen.json, licenseTexts.gen.json`)
 
   const ref = resolve(root, 'reference/wholphin')
-  const upstreamPath = resolve(out, 'upstream.gen.json')
+  const upstreamPath = resolve(root, 'src/api/upstream.gen.json')
   if (existsSync(ref)) {
     const commit = git(ref, ['rev-parse', 'HEAD'])
     const upstream = {

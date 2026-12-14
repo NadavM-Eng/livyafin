@@ -12,6 +12,7 @@
 import type { Page } from '@playwright/test'
 import { uiText } from '../../tools/shots/uiText.ts'
 import { TAG, expect, test } from '../fixtures'
+import { leavePlayer, playPaused, videoState, waitForPicture } from '../fixtures/player'
 import type { Item } from '../fixtures/api'
 
 test.use({ channel: 'msedge' })
@@ -26,30 +27,6 @@ const DESKTOP_SHARE = 0.09
 const strip = '[data-player-strip]'
 const button = (page: Page, name: string) => page.locator(`[data-player-button="${name}"]`)
 const panel = (page: Page, name: 'chapters' | 'queue') => page.locator(`[data-player-panel="${name}"]`)
-
-/** Opens the player on the item and pauses it once it decodes and advances. */
-async function playPaused(page: Page, item: Item, startMs = 0) {
-  await page.goto(`/play/${item.Id}?t=${startMs}`)
-  await page.waitForFunction((from) => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && !v.seeking && v.currentTime > from + 0.3
-  }, startMs / 1000, { timeout: 30_000 })
-  // k = play / pause. Pressed again when the video still runs: the first key of a page can arrive before the
-  // player listens.
-  const paused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)
-  await expect(async () => {
-    if (!(await paused())) await page.keyboard.press('k')
-    await expect.poll(paused, { timeout: 2_000 }).toBe(true)
-  }).toPass({ timeout: 15_000 })
-}
-
-/** Back out of the player and wait until the server has answered the Stopped report (its session is closed). */
-async function leavePlayer(page: Page) {
-  const stopped = page.waitForRequest((r) => /\/Sessions\/Playing\/Stopped/.test(r.url()), { timeout: 20_000 })
-  for (let i = 0; i < 8 && new URL(page.url()).pathname.startsWith('/play'); i++) await page.keyboard.press('Escape')
-  await expect(page).not.toHaveURL(/\/play\//)
-  await (await stopped).response()
-}
 
 /** The controls, shown the way a mouse user gets them. The pointer ends on the picture, away from both strips. */
 async function showControlsWithMouse(page: Page) {
@@ -699,7 +676,7 @@ test.describe('player layout: the picture and the control strip', () => {
     const abovePoint = { x: Math.round(await page.evaluate(() => innerWidth * 0.5)), y: Math.round(s.top - 10) }
     expect(alpha(abovePoint.y), 'the click point lies in the gradient').toBeGreaterThan(0.1)
     expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-player-strip], [data-player-top]'), abovePoint)).toBe(false)
-    const isPaused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)
+    const isPaused = () => videoState(page).then((v) => v.paused)
     await page.mouse.click(abovePoint.x, abovePoint.y)
     await expect.poll(isPaused, { message: 'a click just above the strip plays the picture' }).toBe(false)
     await page.mouse.click(abovePoint.x, abovePoint.y)
@@ -735,7 +712,7 @@ test.describe('player layout: the picture and the control strip', () => {
     await page.setViewportSize({ width: 1280, height: 720 })
     await playPaused(page, item, 60_000)
     // the file really is a wide film
-    const ratio = await page.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth / v.videoHeight)
+    const ratio = await videoState(page).then((v) => v.videoWidth / v.videoHeight)
     expect(ratio).toBeGreaterThan(2.3)
 
     const sizes: Array<{ w: number; h: number; desktop?: boolean; wide16x9?: boolean; portrait?: boolean }> = [
@@ -811,7 +788,7 @@ test.describe('player layout: the player is the whole window', () => {
     await page.setViewportSize({ width: 1280, height: 720 })
     // 20 s in: a bright frame from edge to edge
     await playPaused(page, item, 20_000)
-    const file = await page.locator('video').evaluate((v: HTMLVideoElement) => ({ w: v.videoWidth, h: v.videoHeight }))
+    const file = await videoState(page).then((v) => ({ w: v.videoWidth, h: v.videoHeight }))
     expect(file.w * 9, 'the file is 16:9').toBe(file.h * 16)
     await expect(page.locator(strip)).toBeHidden({ timeout: 20_000 })
 
@@ -955,7 +932,7 @@ test.describe('player layout: chapters and queue panels', () => {
     // a press outside closes it and does not start the video
     await page.mouse.click(box.window * 0.25, s.window * 0.4)
     await expect(list).toBeHidden()
-    expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+    expect(await videoState(page).then((v) => v.paused)).toBe(true)
     await expect(page.locator(strip)).toBeVisible()
 
     // its own button closes it too (and does not open it again)
@@ -976,8 +953,8 @@ test.describe('player layout: chapters and queue panels', () => {
     await button(page, 'chapters').click()
     await list.locator('[data-chapter="1"] button').click()
     const target = (chapters[1].StartPositionTicks ?? 0) / 10_000_000
-    await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(target - 0.5)
-    expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(target + 5)
+    await expect.poll(() => videoState(page).then((v) => v.currentTime)).toBeGreaterThanOrEqual(target - 0.5)
+    expect(await videoState(page).then((v) => v.currentTime)).toBeLessThan(target + 5)
     await expect(list).toBeHidden()
     await expect(page.locator(strip)).toBeHidden()
 
@@ -1001,7 +978,7 @@ test.describe('player layout: chapters and queue panels', () => {
     await expect(page.locator(strip)).toBeHidden({ timeout: 20_000 })
     // Where the pause landed, a segment of the episode (its intro) may still run: the floating Skip button then
     // has the focus and Enter would skip instead of showing the controls. Back dismisses that button first.
-    const pausedAt = await page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)
+    const pausedAt = await videoState(page).then((v) => v.currentTime)
     const segments = (await api.get<{ Items?: { StartTicks?: number; EndTicks?: number }[] }>(`/MediaSegments/${first.Id}`)).Items ?? []
     if (segments.some((s) => pausedAt >= (s.StartTicks ?? 0) / 10_000_000 && pausedAt < (s.EndTicks ?? 0) / 10_000_000)) {
       await expect(page.locator('[data-skip-segment]')).toBeVisible()
@@ -1121,10 +1098,7 @@ test.describe('player layout: chapters and queue panels', () => {
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL((u) => u.pathname === `/play/${second.Id}`, { timeout: 20_000 })
     await expect(queueList).toBeHidden()
-    await page.waitForFunction(() => {
-      const v = document.querySelector('video')
-      return !!v && v.readyState >= 2 && v.currentTime > 0.2
-    }, null, { timeout: 30_000 })
+    await waitForPicture(page, 0.2)
     await page.keyboard.press('k')
 
     await leavePlayer(page)
@@ -1282,22 +1256,23 @@ test.describe('player layout: fixed positions in every language', () => {
         const at = `${size.w}x${size.h}, ${lang}`
 
         // the sheets and panels stand at the physical side of the button that opens them, above it: settings (and
-        // its speed, scale and bitrate sheets) at the left; subtitles, audio, chapters and queue at the right
+        // its speed, scale and quality sheets) at the left; subtitles, audio, chapters and queue at the right
         for (const opener of ['settings', 'subtitles', 'audio', 'chapters', 'queue'] as const) {
           await showControlsWithMouse(page)
           await button(page, opener).click()
           await expect(sheet).toBeVisible()
           await sheetStands(`${at}: the sheet of ${opener}`, opener)
           if (opener === 'settings') {
-            // its own sheets stand at the same place: speed and scale return to Settings, bitrate closes
-            for (const row of ['playback_speed', 'video_scale', 'max_bitrate']) {
+            // its own sheets stand at the same place, and Escape returns from each to Settings
+            for (const row of ['playback_speed', 'video_scale', 'web_quality']) {
               await sheet.getByText(uiText(lang, row), { exact: true }).click()
               await expect(sheet.getByRole('menuitemradio').first()).toBeVisible()
               await sheetStands(`${at}: ${row}`, opener)
               await page.keyboard.press('Escape')
-              if (row !== 'max_bitrate') await expect(sheet.getByText(uiText(lang, 'max_bitrate'), { exact: true })).toBeVisible()
+              await expect(sheet.getByText(uiText(lang, 'video_scale'), { exact: true })).toBeVisible()
             }
-          } else await page.keyboard.press('Escape')
+          }
+          await page.keyboard.press('Escape')
           await expect(sheet).toBeHidden()
         }
 
@@ -1335,7 +1310,7 @@ test.describe('player layout: fixed positions in every language', () => {
       // ---- the times: clocks, left to right, the minus in front, and a seek bar that keeps its length
       const elapsed = page.locator('[data-player-time="elapsed"]')
       const remaining = page.locator('[data-player-time="remaining"]')
-      const duration = await page.locator('video').evaluate((v: HTMLVideoElement) => v.duration)
+      const duration = await videoState(page).then((v) => v.duration)
       const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`
       expect(duration, 'the test film is a few minutes long').toBeGreaterThan(60)
       expect(duration).toBeLessThan(600)
@@ -1349,7 +1324,7 @@ test.describe('player layout: fixed positions in every language', () => {
       for (const second of [7, late, late + 1]) {
         await page.evaluate((ms) => (window as unknown as { __playback: DevPlayback }).__playback.engine.seekTo(ms), second * 1000 + 300)
         await expect(elapsed, `${lang}: elapsed time`).toHaveText(clock(second))
-        await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false)
+        await expect.poll(() => videoState(page).then((v) => v.seeking)).toBe(false)
         await setDuration(3_600_000 + 40_000)
         await expect(remaining, `${lang}: remaining time of the longer film`).toHaveText(second < 40 ? /^-1:00:\d\d$/ : /^-5\d:\d\d$/)
         expect(await elapsed.textContent()).toMatch(/^\d+:\d\d(:\d\d)?$/)
@@ -1751,10 +1726,7 @@ test.describe('player layout: the favourite button', () => {
     await expect(page).toHaveURL((u) => u.pathname === `/play/${second.Id}`, { timeout: 20_000 })
     await expect.poll(async () => (await store()).item, { timeout: 20_000 }).toBe(second.Id)
     await page.unroute((url) => url.pathname.endsWith(`/Items/${second.Id}`))
-    await page.waitForFunction(() => {
-      const v = document.querySelector('video')
-      return !!v && v.readyState >= 2 && v.currentTime > 0.2
-    }, null, { timeout: 30_000 })
+    await waitForPicture(page, 0.2)
     await page.keyboard.press('k')
     // nothing was marked meanwhile: no request, and both episodes as they were
     expect(favoriteCalls.length, `favourite requests while the entry loaded (${favoriteCalls.slice(2).join(', ')})`).toBe(2)
@@ -1890,7 +1862,7 @@ test.describe('player layout: phone', () => {
     // whole strip, and every button before it in the row)
     await showStrip()
     await expect(button(page, 'next')).toHaveAttribute('aria-disabled', 'true')
-    const isPaused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)
+    const isPaused = () => videoState(page).then((v) => v.paused)
     await button(page, 'play').tap()
     await expect.poll(isPaused, { message: 'a tap on Play plays' }).toBe(false)
     await button(page, 'play').tap()
@@ -1908,7 +1880,7 @@ test.describe('player layout: phone', () => {
     // a tap on a row seeks there
     await list.locator('[data-chapter="1"] button').tap()
     await expect(list).toBeHidden()
-    await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(30)
+    await expect.poll(() => videoState(page).then((v) => v.currentTime)).toBeLessThan(30)
 
     // landscape: one row, every button inside the screen and finger-sized
     await page.setViewportSize({ width: 844, height: 390 })
@@ -1943,7 +1915,7 @@ test.describe('player layout: mouse clicks on the picture', () => {
     await app.setPreference('oneClickPause', true)
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.goto(`/play/${item.Id}?t=10000`)
-    const state = () => page.locator('video').evaluate((v: HTMLVideoElement) => ({ paused: v.paused, t: v.currentTime }))
+    const state = () => videoState(page).then((v) => ({ paused: v.paused, t: v.currentTime }))
     await expect.poll(async () => (await state()).t, { timeout: 30_000 }).toBeGreaterThan(10.3)
     const at = { x: 640, y: 360 }
 
@@ -1973,7 +1945,7 @@ test.describe('player layout: mouse clicks on the picture', () => {
     await app.goto('/')
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.goto(`/play/${item.Id}?t=10000`)
-    await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 30_000 }).toBeGreaterThan(10.3)
+    await expect.poll(() => videoState(page).then((v) => v.currentTime), { timeout: 30_000 }).toBeGreaterThan(10.3)
     const cursor = () => page.locator('video').evaluate((v) => {
       let el: Element | null = v
       while (el && getComputedStyle(el).position !== 'fixed') el = el.parentElement
@@ -2002,7 +1974,7 @@ test.describe('player layout: mouse clicks on the picture', () => {
     await page.setViewportSize({ width: 1280, height: 720 })
     await playPaused(page, item, 10_000)
     await expect(page.locator(strip)).toBeHidden({ timeout: 20_000 })
-    const volume = () => page.locator('video').evaluate((v: HTMLVideoElement) => Math.round(v.volume * 100))
+    const volume = () => videoState(page).then((v) => Math.round(v.volume * 100))
     const hud = page.locator('[role="status"]').filter({ hasText: '%' })
     const start = await volume()
     expect(start).toBeGreaterThanOrEqual(10)

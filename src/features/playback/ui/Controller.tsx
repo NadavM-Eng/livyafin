@@ -1,18 +1,17 @@
 import clsx from 'clsx'
-import { useEffect, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { formatClock, formatTimeOfDay } from '../../../lib/format'
+import { plainT, ticksToMs } from '../../../lib/format'
 import { DrawableIcon, MaterialIcon, TextButton } from '../../../ui'
 import { getPlaybackEngine, usePlaybackStore } from '../engine'
 import styles from './Controller.module.css'
 import { FavoriteButton } from './FavoriteButton'
-import { PlaybackButton } from './PlaybackButton'
+import { PlaybackButton } from '../../../ui/buttons/PlaybackButton'
+import { ControllerSeekRow } from './ControllerSeekRow'
+import { EndsAt } from './EndsAt'
 import { AUDIO_TRACK_ICON, CHAPTERS_ICON, QUEUE_ICON } from './playerIcons'
-import { SeekBar } from './SeekBar'
-import { plainT, skipSegmentKey } from './text'
+import { skipSegmentKey } from './text'
 import type { PlayerDialog } from './types'
 import { usePhoneStrip } from './usePhoneStrip'
-import { useSeekRange } from './useSeekRange'
 import { VolumeControl } from './VolumeControl'
 
 export interface ControllerProps {
@@ -30,7 +29,7 @@ export interface ControllerProps {
 const ICON = 24
 
 /** The sheets the phone strip opens from its "More" button (their buttons are not in the phone strip). */
-const MORE_SHEETS: ReadonlySet<PlayerDialog> = new Set(['more', 'captions', 'audio', 'chapters', 'queue', 'settings', 'speed', 'scale', 'bitrate', 'subtitleStyle'])
+const MORE_SHEETS: ReadonlySet<PlayerDialog> = new Set(['more', 'captions', 'audio', 'chapters', 'queue', 'settings', 'video', 'speed', 'scale', 'quality', 'subtitleStyle'])
 
 /**
  * The control strip of the web player. Owner request: not the TV controller (title, seek bar, three button
@@ -44,7 +43,8 @@ const MORE_SHEETS: ReadonlySet<PlayerDialog> = new Set(['more', 'captions', 'aud
  *   settings, favourite, picture in picture, volume | "Ends at" | previous, skip back, play / pause, skip
  *   forward, next (centred) | the Skip button of the current segment | subtitles, audio track, chapters, queue,
  *   fullscreen.
- * The DOM order is that order, so Tab walks the row left to right. Title, subtitle and clock are in the top strip
+ * The DOM order is that order, so Tab walks the row left to right. Only line 1 (ControllerSeekRow) and "Ends at"
+ * (EndsAt) follow the position; the buttons render when their own state changes. Title, subtitle and clock are in the top strip
  * (PlayerTopBar). The buttons keep upstream's actions; chapters and queue open panels (ChaptersPanel, QueuePanel)
  * instead of the rows the TV shows under the controller; favourite is a web addition (FavoriteButton).
  *
@@ -53,8 +53,7 @@ const MORE_SHEETS: ReadonlySet<PlayerDialog> = new Set(['more', 'captions', 'aud
  * opens the others as a sheet (MoreSheet: subtitles, audio, chapters, queue, settings, favourite, picture in picture).
  */
 export function Controller({ dialog, onDialog, onInteract, skipBackMs, skipForwardMs, fullscreen, pip }: ControllerProps) {
-  const { t: rawT, i18n } = useTranslation()
-  const t = plainT(rawT)
+  const t = plainT(useTranslation().t)
   const engine = getPlaybackEngine()
   const paused = usePlaybackStore((s) => s.paused)
   const hasNext = usePlaybackStore((s) => s.hasNext)
@@ -62,55 +61,17 @@ export function Controller({ dialog, onDialog, onInteract, skipBackMs, skipForwa
   const hasChapters = usePlaybackStore((s) => s.chapters.length > 0)
   const hasQueue = usePlaybackStore((s) => s.queue.length > 1)
   const segment = usePlaybackStore((s) => s.segment?.segment ?? null)
-  const rate = usePlaybackStore((s) => s.playbackRate)
-  const range = useSeekRange()
   const phone = usePhoneStrip()
-
-  const remaining = Math.max(0, range.endMs - range.positionMs)
-  const elapsed = formatClock(range.positionMs - range.startMs)
-  // Room for the longest text of this item ("1:52:53" needs more than "52:53"), so the seek bar keeps its length
-  // when a time gains or loses a character. Counted in `ch`: the digits have one width and ":" is narrower.
-  const timeChars = Math.max(formatClock(range.endMs - range.startMs).length, elapsed.length)
-
-  // "Ends at" = now + remaining / speed, refreshed every second (PlaybackController.kt:203-224)
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [])
-  const endsAt = formatTimeOfDay(new Date(now + remaining / (rate || 1)), i18n.language)
 
   const click = (fn: () => void) => () => {
     onInteract()
     fn()
   }
-  const settingsOpen = dialog === 'settings' || dialog === 'speed' || dialog === 'scale' || dialog === 'bitrate'
+  const settingsOpen = dialog === 'settings' || dialog === 'video' || dialog === 'speed' || dialog === 'scale' || dialog === 'quality'
 
   return (
     <div className={clsx(styles.root, phone && styles.phone)} data-player-strip data-phone-strip={phone || undefined}>
-      <div className={styles.seekRow} style={{ '--time-ch': timeChars } as CSSProperties}>
-        <span className={styles.time} dir="ltr" data-player-time="elapsed">
-          {elapsed}
-        </span>
-        <div className={styles.seek}>
-          <SeekBar
-            positionMs={range.positionMs}
-            durationMs={range.endMs}
-            startMs={range.startMs}
-            bufferedMs={range.bufferedMs}
-            skipBackMs={skipBackMs}
-            skipForwardMs={skipForwardMs}
-            onSeek={(ms) => engine.seekTo(ms)}
-            onInteract={onInteract}
-            disabled={range.endMs <= range.startMs}
-          />
-        </div>
-        {range.live ? (
-          <span className={styles.live}>{t('web_playback_live')}</span>
-        ) : (
-          <span className={styles.timeEnd} dir="ltr" data-player-time="remaining">{`-${formatClock(remaining)}`}</span>
-        )}
-      </div>
+      <ControllerSeekRow skipBackMs={skipBackMs} skipForwardMs={skipForwardMs} onInteract={onInteract} />
 
       <div className={styles.row}>
         <div className={styles.start}>
@@ -141,11 +102,7 @@ export function Controller({ dialog, onDialog, onInteract, skipBackMs, skipForwa
           </div>
           {/* "Ends at" shows when the row has room for it: a second, clipped line takes it otherwise */}
           <div className={styles.info}>
-            {!range.live && range.endMs > 0 && (
-              <span className={styles.endsAt} data-player-ends-at>
-                {t('ends_at', { p1: endsAt })}
-              </span>
-            )}
+            <EndsAt />
           </div>
         </div>
 
@@ -199,7 +156,7 @@ export function Controller({ dialog, onDialog, onInteract, skipBackMs, skipForwa
         <div className={styles.end}>
           {segment && (
             <div className={styles.skipSlot}>
-              <TextButton className={styles.segmentButton} data-player-skip onClick={click(() => engine.seekTo(Math.floor((segment.EndTicks ?? 0) / 10_000)))}>
+              <TextButton className={styles.segmentButton} data-player-skip onClick={click(() => engine.seekTo(ticksToMs(segment.EndTicks)))}>
                 <span className={styles.segmentLabel}>{t(skipSegmentKey(segment.Type))}</span>
               </TextButton>
             </div>

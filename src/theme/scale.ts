@@ -30,6 +30,10 @@ function apply() {
   const next = computeScale()
   if (typeof document !== 'undefined') {
     document.documentElement.style.fontSize = `${BASE_ROOT_PX * next}px`
+    // Owner request: the navigation rail and drawer keep the admin panel's size (automatic scale 1) on every width;
+    // NavDrawer.module.css zooms them by this factor (the person's own multiplier still applies)
+    const width = typeof window === 'undefined' ? 1280 : window.innerWidth
+    document.documentElement.style.setProperty('--shell-k', String(1 / (fixedAutoScale ?? autoScale(width))))
   }
   if (next !== current) {
     current = next
@@ -73,13 +77,27 @@ export function dpCss(n: number): string {
   return `${n / BASE_ROOT_PX}rem`
 }
 
-function subscribe(cb: () => void) {
+/** Calls `cb` whenever the scale changes; returns the unsubscribe. */
+export function subscribeScale(cb: () => void): () => void {
   listeners.add(cb)
-  return () => listeners.delete(cb)
+  return () => void listeners.delete(cb)
 }
 
 /** Returns a dp->px converter that re-renders the component when the scale changes. */
 export function useDp(): (n: number) => number {
-  const scale = useSyncExternalStore(subscribe, getScale, () => 1)
+  const scale = useSyncExternalStore(subscribeScale, getScale, () => 1)
   return (n: number) => n * scale
+}
+
+function subscribeDpr(cb: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {}
+  const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
+  mq.addEventListener('change', cb)
+  return () => mq.removeEventListener('change', cb)
+}
+const getDpr = () => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1)
+
+/** The device pixel ratio; re-renders the component when the window moves to a screen with another one. */
+export function useDpr(): number {
+  return useSyncExternalStore(subscribeDpr, getDpr, () => 1)
 }

@@ -1,13 +1,15 @@
-// HTTP client for "Someone wants to sign in as you" (/wh-api/qc on our own server): the new device's announcement, the signed-in page's poll and answer, the owner's list; every answer checked against the closed shapes.
+// HTTP client for "Someone wants to sign in as you" (/wh-api/qc on our own server): the new device's announcement, the signed-in page's poll and answer; every answer checked against the closed shapes.
 import { getAppConfig } from '../config'
+import { ownApiRequest, type OwnApiFailure } from '../ownApi'
 import {
   QC_DROP_REASONS,
   QC_QR_WHY,
+  type QcActivityEntry,
+  type QcDropReason,
   type QcQrWhy,
   type QcQrCheck,
   type QcQrIssue,
   qcDeviceOf,
-  type QcActivityEntry,
   type QcAnnounceBody,
   type QcPendingAnswer,
   type QcPendingRequest,
@@ -30,29 +32,15 @@ export class QcHttpError extends Error {
 /** Our server passes Quick Connect requests on (QC_POPUP_ENABLED). */
 export const qcPopupAvailable = () => getAppConfig().qcPopup === true
 
-async function request(path: string, init: { method: 'GET' | 'POST'; authorization?: string; body?: unknown; signal?: AbortSignal }): Promise<unknown> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (init.body !== undefined) headers['Content-Type'] = 'application/json'
-  if (init.authorization) headers.Authorization = init.authorization
-  const res = await fetch(QC_BASE + path, {
-    method: init.method,
-    headers,
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    // the server uses no cookies; other services' cookies on this host name stay out of it
-    credentials: 'omit',
-    cache: 'no-store',
-    signal: init.signal,
-  })
-  let data: unknown = null
-  try {
-    data = await res.json()
-  } catch {
-    // a missing route can come back as index.html: not an answer of this API
-    throw new QcHttpError(res.status, `Not an answer of the Quick Connect API (HTTP ${res.status})`)
-  }
-  if (!res.ok) throw new QcHttpError(res.status, `HTTP ${res.status}`)
-  return data
+/** No answer at all is status 0; a missing route (index.html) keeps its 200, which the QR code's poller stops on. */
+function qcFailure(f: OwnApiFailure): QcHttpError {
+  if (f.kind === 'network') return new QcHttpError(0, f.message)
+  if (f.kind === 'not_an_answer') return new QcHttpError(f.status, `Not an answer of the Quick Connect API (HTTP ${f.status})`)
+  return new QcHttpError(f.status, `HTTP ${f.status}`)
 }
+
+const request = (path: string, init: { method: 'GET' | 'POST'; authorization?: string; body?: unknown; signal?: AbortSignal }) =>
+  ownApiRequest<unknown>(QC_BASE + path, init, qcFailure)
 
 /**
  * On the new device, once Jellyfin gave it a code: tells our server whom it is for, and nothing else (no code, no
@@ -85,6 +73,28 @@ function settledOf(raw: unknown): QcSettled | null {
   return { id: o.id, how: o.how, at }
 }
 
+function activityOf(raw: unknown): QcActivityEntry | null {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const at = num(o.at)
+  if (at == null || (o.what !== 'notme' && o.what !== 'dropped')) return null
+  const p = (o.person && typeof o.person === 'object' ? o.person : {}) as Record<string, unknown>
+  const why = (QC_DROP_REASONS as readonly unknown[]).includes(o.why) ? (o.why as QcDropReason) : undefined
+  return {
+    at,
+    what: o.what,
+    ...(o.what === 'dropped' && why ? { why } : {}),
+    person: { ...(typeof p.userId === 'string' ? { userId: p.userId } : {}), ...(typeof p.name === 'string' ? { name: p.name } : {}) },
+    device: qcDeviceOf(o.device),
+    home: o.home === true,
+  }
+}
+
+/** The owner's list of Not me answers and held-back requests, newest first (administrators only). */
+export async function fetchQcActivity(authorization: string, signal?: AbortSignal): Promise<QcActivityEntry[]> {
+  const o = ((await request('/activity', { method: 'GET', authorization, signal })) ?? {}) as Record<string, unknown>
+  return Array.isArray(o.entries) ? o.entries.map(activityOf).filter((x): x is QcActivityEntry => x !== null) : []
+}
+
 /** The signed-in page asks what waits for its person, with its own Jellyfin authorization header. */
 export async function fetchQcPending(authorization: string, signal?: AbortSignal): Promise<QcPendingAnswer> {
   const o = ((await request('/pending', { method: 'GET', authorization, signal })) ?? {}) as Record<string, unknown>
@@ -93,7 +103,7 @@ export async function fetchQcPending(authorization: string, signal?: AbortSignal
     requests: list(o.requests, pendingOf),
     settled: list(o.settled, settledOf),
     pausedUntil: num(o.pausedUntil),
-    ...(o.off === 'admin' ? { off: 'admin' as const } : {}),
+    ...(o.off === 'admin' || o.off === 'shared' ? { off: o.off } : {}),
   }
 }
 
@@ -101,29 +111,6 @@ export async function fetchQcPending(authorization: string, signal?: AbortSignal
 export async function settleQcRequest(authorization: string, id: string, how: QcSettleHow): Promise<{ pausedUntil: number | null }> {
   const o = ((await request(`/pending/${encodeURIComponent(id)}`, { method: 'POST', authorization, body: { how } })) ?? {}) as Record<string, unknown>
   return { pausedUntil: num(o.pausedUntil) }
-}
-
-/** The owner's list for the admin panel: Not me answers and announcements dropped in silence, newest first. */
-export async function fetchQcActivity(authorization: string, signal?: AbortSignal): Promise<QcActivityEntry[]> {
-  const o = ((await request('/activity', { method: 'GET', authorization, signal })) ?? {}) as Record<string, unknown>
-  if (!Array.isArray(o.entries)) return []
-  return o.entries.flatMap((raw): QcActivityEntry[] => {
-    const e = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-    const at = num(e.at)
-    if (at == null || (e.what !== 'notme' && e.what !== 'dropped')) return []
-    const p = (e.person && typeof e.person === 'object' ? e.person : {}) as Record<string, unknown>
-    const why = (QC_DROP_REASONS as readonly unknown[]).includes(e.why) ? (e.why as QcActivityEntry['why']) : undefined
-    return [
-      {
-        at,
-        what: e.what,
-        ...(why ? { why } : {}),
-        person: { ...(typeof p.userId === 'string' ? { userId: p.userId } : {}), ...(typeof p.name === 'string' ? { name: p.name } : {}) },
-        device: qcDeviceOf(e.device),
-        home: e.home === true,
-      },
-    ]
-  })
 }
 
 /**

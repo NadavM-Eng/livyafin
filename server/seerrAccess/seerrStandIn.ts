@@ -48,6 +48,22 @@ const REQUEST_TV = 524288
 
 const has = (perm: number, bit: number) => (perm & ADMIN) !== 0 || (perm & bit) !== 0
 
+/** The tmdb id of the one invented film every search finds. */
+export const STAND_IN_FOUND_FILM = 9_300_001
+
+/**
+ * Seerr 3.5.2 checks every query with express-openapi-validator 5.6.2 (server/index.ts L239-244): a raw, undecoded value
+ * holding a reserved character, a bare '+' included, is refused with a 400 (req.parameter.mutator.ts L20 and L401-416;
+ * no parameter in seerr-api.yml sets `explode`, so commas pass). The first such key, or null.
+ */
+function unencodedQueryKey(search: string): string | null {
+  for (const pair of search.replace(/^\?/, '').split('&')) {
+    const [k, v] = pair.split('=')
+    if (v?.split(',').some((part) => /[:/?#[\]@!$&'()*+,;=]/.test(part))) return k ?? ''
+  }
+  return null
+}
+
 export function createSeerrStandIn(o: StandInOptions) {
   const state = {
     users: (o.users ?? []).map((u) => ({ ...u })),
@@ -109,6 +125,12 @@ export function createSeerrStandIn(o: StandInOptions) {
     })
     if (state.csrfProtection && c.req.method !== 'GET') return c.json({ message: 'invalid csrf token' }, 403)
     if (state.failPath && url.pathname === state.failPath) return c.json({ message: 'SQLITE_ERROR: no such table: internal_detail' }, 500)
+    const bad = unencodedQueryKey(url.search)
+    if (bad !== null) {
+      // Seerr's error handler (server/index.ts L282-285) around the validator's BadRequest
+      const message = `Parameter '${bad}' must be url encoded. Its value may not contain reserved characters.`
+      return c.json({ message, errors: [{ path: `/query/${bad}`, message }] }, 400)
+    }
     await next()
   })
 
@@ -186,7 +208,10 @@ export function createSeerrStandIn(o: StandInOptions) {
   })
   app.get('/api/v1/search', (c) => {
     const a = need(c)
-    return a.refused ?? c.json({ page: 1, totalPages: 1, totalResults: 0, results: [], query: c.req.query('query') })
+    if (a.refused) return a.refused
+    // one invented film titled with the query as Seerr decoded it, so a page shows a row and a test can read the words
+    const film = { id: STAND_IN_FOUND_FILM, mediaType: 'movie', title: c.req.query('query') ?? '', releaseDate: '2020-01-01', overview: '', posterPath: null, backdropPath: null }
+    return c.json({ page: 1, totalPages: 1, totalResults: 1, results: [film] })
   })
   app.get('/api/v1/service/radarr', (c) => {
     const a = need(c)

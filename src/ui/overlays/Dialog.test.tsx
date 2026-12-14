@@ -1,4 +1,5 @@
 // Tests for the Dialog's phone bottom sheet: the marker the stylesheet keys on, the opt-out, and the keyboard inset.
+// @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Dialog } from './Dialog'

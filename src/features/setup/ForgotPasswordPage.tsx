@@ -1,35 +1,27 @@
 // /reset?name=…: "Forgot your password?" The phone first (Quick Connect, when the server has it on), then a request to whoever runs the server (when resets are open), else "ask them".
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
-import { getAppConfig } from '../../api/config'
-import { BUSY_SERVER_TIMEOUT_MS, getQuickConnectEnabled } from '../../api/session'
-import { sameName, signupAvailable } from '../../api/signup'
+import { useQuickConnectEnabled } from '../../api/hooks/useQuickConnectEnabled'
+import { signupAvailable } from '../../api/signup'
+import { sameName } from '../../lib/names'
 import { LoadingScreen } from '../../app/LoadingScreen'
 import { nav } from '../../app/nav'
+import { isolate } from '../../lib/bidi'
 import { CircularProgress } from '../../ui'
-import { CalButton } from '../calendar/CalButton'
-import f from './formFields.module.css'
+import { WebButton } from '../../ui/web/WebButton'
+import f from '../../ui/inputs/formFields.module.css'
 import { OtherRequestNotice } from './OtherRequestNotice'
 import { PhoneFirst } from './PhoneFirst'
 import { ResetAskForm } from './ResetAskForm'
 import { SetupCard } from './SetupCard'
 import styles from './SignUpPage.module.css'
+import { serverLabel } from './setupHelpers'
 import { readStoredRequest } from './signupStore'
 import { SIGNUP_INFO_KEY, useSignupInfo } from './useSignupQueries'
 import { useSetupServer } from './useSetupServer'
 import { Wordmark } from './Wordmark'
-
-const isolate = (s: string) => `⁨${s}⁩`
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
 
 export default function ForgotPasswordPage() {
   const { t } = useTranslation()
@@ -46,13 +38,7 @@ export default function ForgotPasswordPage() {
   // the stored request is read on every render: the notice below clears it, then this re-renders the page
   const [, setCleared] = useState(0)
   const onCleared = useCallback(() => setCleared((n) => n + 1), [])
-  const qc = useQuery({
-    queryKey: ['setup', server?.id ?? null, 'quickConnectEnabled'],
-    // a busy server answers late: wait as long as for the people list
-    queryFn: () => getQuickConnectEnabled(server!, BUSY_SERVER_TIMEOUT_MS),
-    enabled: !!server,
-    staleTime: 30_000,
-  })
+  const qc = useQuickConnectEnabled(server, 30_000)
 
   // A reset already sent from this browser for this same name: its own page shows how it stands. Any other request it
   // still waits on holds the new one back, and the page says so with Cancel right there (owner), not in silence.
@@ -61,19 +47,19 @@ export default function ForgotPasswordPage() {
   const other = waiting && signupAvailable() ? waiting : null
   if (presetPending) return <LoadingScreen />
   if (!server) return <Navigate to={nav.servers(nav.reset(name, personId))} replace />
-  const serverName = server.name ?? getAppConfig().serverName ?? hostOf(server.url)
+  const serverName = serverLabel(server)
   const resetOpen = signupAvailable() && info.data?.resetOpen === true
   const back = (
-    <CalButton variant="link" className={f.center} onClick={() => void navigate(nav.users())}>
+    <WebButton kind="text" className={f.center} onClick={() => void navigate(nav.users())}>
       {t('web_reset_back')}
-    </CalButton>
+    </WebButton>
   )
   const askOrClosed = other && resetOpen ? (
     <OtherRequestNotice stored={other} onCleared={onCleared} />
   ) : resetOpen ? (
-    <CalButton size={48} fullWidth onClick={() => setAsking(true)} data-reset-ask>
+    <WebButton kind="outline" size={48} fullWidth onClick={() => setAsking(true)} data-reset-ask>
       {t('web_reset_ask')}
-    </CalButton>
+    </WebButton>
   ) : (
     <p className={f.note} data-reset-closed>
       {t('web_reset_closed', { server: isolate(serverName) })}

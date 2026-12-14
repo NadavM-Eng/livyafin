@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import {
@@ -8,28 +8,23 @@ import {
   createImageUrl,
   fromCredit,
   fromMovie,
-  seerrApi,
-  useDiscoverRating,
-  useMovieDetails,
-  useRelated,
-  useSeerrImageContext,
-  useSeerrSession,
+  requestToCancel,
+  useTitleDetails,
   availabilityFrom,
 } from '../../api/seerr'
-import { formatDuration } from '../../lib/format'
+import { formatDuration, plainT } from '../../lib/format'
 import { ErrorMessage, LoadingPage } from '../../ui'
 import { directorNames, localeCountry, movieCertification, trailersOf } from './detailHelpers'
 import { DiscoverButtons } from './DiscoverButtons'
 import styles from './DiscoverDetails.module.css'
 import { DiscoverDetailsHeader } from './DiscoverDetailsHeader'
-import { DiscoverPeopleRow } from './DiscoverPeopleRow'
-import { DiscoverRow } from './DiscoverRow'
-import { submitDiscoverBackdrop } from './backdropStore'
-import { discoveredItemHref, goToJellyfinHref, jellyfinHref } from './links'
-import { RequestMovieDialog, type MovieRequestChoice } from './RequestMovieDialog'
-import { useRequestActions } from './useRequestActions'
-import { jellyfinIdOf, requestServerId } from '../../api/seerr'
-import { plainT } from './seerrText'
+import { DiscoverDetailsRows } from './DiscoverDetailsRows'
+import { goToJellyfinHref, jellyfinHref } from '../common/requests/links'
+import { RequestNotice } from '../common/requests/RequestNotice'
+import type { RequestChoice } from '../common/requests/useRequestFlow'
+import { RequestOptionsDialog } from './RequestOptionsDialog'
+import { useDiscoverBackdrop, useDiscoverDetails } from './useDiscoverDetails'
+import { jellyfinIdOf } from '../../api/seerr'
 
 /**
  * Seerr movie page (`DiscoverMovieDetails`): header, buttons, people (cast then crew), "More like this",
@@ -38,37 +33,21 @@ import { plainT } from './seerrText'
 export function DiscoverMovieDetails({ id }: { id: number }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const seerr = useSeerrSession()
-  const ctx = useSeerrImageContext()
-  const movieQ = useMovieDetails(id)
-  const rating = useDiscoverRating('movie', id).data
-  const similar = useRelated('movie', 'similar', id)
-  const recommended = useRelated('movie', 'recommendations', id)
-  const actions = useRequestActions('movie')
+  const { seerr, ctx, rating, similar, recommended, options, flow } = useDiscoverDetails('movie', id)
+  const movieQ = useTitleDetails('movie', id, { fresh: true })
   const movie = movieQ.data
+  const movieTitle = movie?.title ?? ''
 
   const item = useMemo(() => (movie ? fromMovie(ctx, movie) : null), [movie, ctx])
-  useEffect(() => {
-    if (item) submitDiscoverBackdrop(`discover_movie_${item.id}`, item.backdropUrl)
-  }, [item])
+  useDiscoverBackdrop('movie', item)
 
-  const submit = useCallback(
-    (c: MovieRequestChoice) => {
-      actions.closeDialog()
-      const data = actions.data
-      void actions.run(() =>
-        seerrApi.createRequest({
-          mediaType: 'movie',
-          mediaId: id,
-          is4k: c.is4k,
-          serverId: data ? requestServerId(c.profileId, c.rootFolder, c.is4k, data.serverId, data.server4kId) : null,
-          profileId: c.profileId,
-          rootFolder: c.rootFolder,
-          tags: [],
-        }),
-      )
+  const { close } = options
+  const choose = useCallback(
+    (c: RequestChoice | null) => {
+      close()
+      if (c) void flow.requestFilm({ type: 'movie', id, title: movieTitle }, c)
     },
-    [actions, id],
+    [close, flow, id, movieTitle],
   )
 
   if (movieQ.isPending) return <LoadingPage delayMs={300} label={t('loading')} />
@@ -101,27 +80,30 @@ export function DiscoverMovieDetails({ id }: { id: number }) {
           openRequest={hasOpenRequest(movie.mediaInfo?.requests)}
           canCancel={canUserCancelRequest(seerr.user, movie.mediaInfo?.requests)}
           trailers={trailersOf(movie.relatedVideos)}
-          onRequest={actions.openDialog}
+          onRequest={options.start}
           goToHref={jfId ? jellyfinHref('movie', jfId) : null}
           onGoToMissing={() => {
             const href = goToJellyfinHref(movie.mediaInfo, 'movie', plainT(t))
             if (href) void navigate(href)
           }}
-          onCancel={() => actions.cancel(movie.mediaInfo?.requests)}
+          onCancel={() => {
+            const r = requestToCancel(seerr.user, movie.mediaInfo?.requests)
+            if (r) void flow.cancel({ type: 'movie', id, title: movieTitle }, r.id)
+          }}
         />
       </section>
-      <DiscoverPeopleRow people={people} />
-      <DiscoverRow title={t('more_like_this')} query={similar} hrefOf={(i) => discoveredItemHref(i)} hideWhenEmpty />
-      <DiscoverRow title={t('recommended')} query={recommended} hrefOf={(i) => discoveredItemHref(i)} hideWhenEmpty />
-      <RequestMovieDialog
-        open={actions.dialogOpen}
-        data={actions.data}
+      <DiscoverDetailsRows people={people} similar={similar} recommended={recommended} />
+      <RequestOptionsDialog
+        open={options.open}
+        kind="movie"
+        data={options.data}
         title={title}
         requestEnabled={seerr.flags.requestMovieEnabled}
         request4kEnabled={seerr.flags.request4kMovieEnabled}
-        onSubmit={submit}
-        onClose={actions.closeDialog}
+        onChoose={choose}
+        onClose={options.close}
       />
+      <RequestNotice flow={flow} />
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { toast } from '../../../app/toast'
 import { setPref, usePrefs } from '../../../stores/preferences'
 import { Dialog } from '../../../ui'
 import { useTranslate } from '../../common/useTranslate'
-import { SwitchPreference } from '../../settings/SwitchPreference'
+import { SwitchPreference } from '../../../ui/prefs/SwitchPreference'
 import { enableVisualizer } from '../service/musicService'
 import styles from './MusicViewOptionsDialog.module.css'
 

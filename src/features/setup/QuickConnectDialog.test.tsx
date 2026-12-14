@@ -1,4 +1,5 @@
 // The sign-in page's Quick Connect dialog: the code in boxes beside the QR, how this screen shows, name and password and Close, a code that ran out, and "Signed in as …" before Home.
+// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'

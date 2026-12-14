@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 
 /**
  * True when keyboard focus inside `scope` is on the first row of its content: the first `[data-row]` (the
- * Discover tab's rows) or row 0 of a CardGrid (`[data-grid-index]` cells inside a `[data-index]` row).
- * Anything else (sort / filter buttons, the search field) counts as the first row.
+ * Discover tab's rows) or row 0 of a CardGrid (`[data-grid-index]` cells inside a `[data-index]` row) or of a
+ * library list (rows that are both). Anything else (sort / filter buttons, the search field) counts as the first row.
  */
 export function isFirstRowFocus(target: Element, scope: Element): boolean {
   const row = target.closest('[data-row]')
   if (row && scope.contains(row)) return row === scope.querySelector('[data-row]')
   const cell = target.closest('[data-grid-index]')
-  if (cell && scope.contains(cell)) return cell.parentElement?.getAttribute('data-index') === '0'
+  if (cell && scope.contains(cell)) return cell.closest('[data-index]')?.getAttribute('data-index') === '0'
   return true
 }
 

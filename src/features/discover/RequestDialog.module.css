@@ -28,33 +28,3 @@
   min-width: 240px;
   min-height: 160px;
 }
-
-.divider {
-  border: none;
-  border-top: 1px solid rgb(from var(--c-on-surface) r g b / 0.2);
-  margin: 8px 0;
-  width: 100%;
-}
-
-.sectionTitle {
-  composes: t-titleLarge from global;
-  margin: 0;
-  color: var(--c-on-surface);
-}
-
-.seasonList {
-  display: flex;
-  flex-direction: column;
-}
-
-.centered {
-  display: flex;
-  justify-content: center;
-  padding-block: 8px;
-}
-
-.badgeSlot {
-  display: inline-flex;
-  width: 16px;
-  height: 16px;
-}

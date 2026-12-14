@@ -1,7 +1,7 @@
 /* Source chips (board ST-Person): 26 high, radius 13, a 14px icon; built-in grey outline, your default lilac, set by you
    gold, their choice green, a waiting change dashed gold. */
 .chip {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -27,7 +27,7 @@
 }
 
 .builtin {
-  border-color: var(--admin-grid);
+  border-color: var(--web-grid);
   color: var(--c-on-surface-variant);
 }
 

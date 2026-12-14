@@ -1,11 +1,11 @@
 // The Agenda view: day blocks with the weekday over the day number (today in the primary square), then one row per release with its time, title, episode code and name or type, and Play.
-import { AgendaRow } from './AgendaRow'
+import { CalendarRow } from './CalendarRow'
 import styles from './AgendaView.module.css'
-import { dayKey } from './calendarDates'
 import { formatDayNumber, formatWeekdayShort } from './calendarFormat'
 import { useCalendarUi } from './calendarUiContext'
 import type { CalendarDay } from './types'
 import clsx from 'clsx'
+import { dayKey } from '../../lib/localDay'
 
 export function AgendaView({ days }: { days: readonly CalendarDay[] }) {
   const ui = useCalendarUi()
@@ -20,7 +20,7 @@ export function AgendaView({ days }: { days: readonly CalendarDay[] }) {
           </button>
           <div className={styles.rows}>
             {d.entries.map((e) => (
-              <AgendaRow key={e.key} entry={e} />
+              <CalendarRow key={e.key} entry={e} look="agenda" />
             ))}
           </div>
         </section>

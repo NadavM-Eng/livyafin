@@ -1,18 +1,18 @@
-// Approving another device's Quick Connect code: a plain explanation, the 6-digit code field (focused), the answer in words; shared by the Quick Connect page and the Settings dialog.
-import { getAuthenticationApi } from '@jellyfin/sdk/lib/utils/api/authentication-api'
+// The Quick Connect page from the menu or Settings: a plain explanation, the 6-digit code field (focused), the answer in words.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getSession } from '../../api/session'
-import { TextField } from '../../ui'
-import { CalButton } from '../calendar/CalButton'
+import { TextInput } from '../../ui/web/TextInput'
+import { WebButton } from '../../ui/web/WebButton'
+import { approveQuickConnect } from './approveQuickConnect'
 import styles from './QuickConnectApprove.module.css'
 
 /** QuickConnectDialog.kt: only a trimmed 6-digit code is accepted ("Code must be 6 digits"). */
 const isValidQuickConnectCode = (v: string) => /^\d{6}$/.test(v.trim())
 
 export type QuickConnectApproveProps = {
-  /** After a code was approved: the Settings dialog closes; the page stays, ready for another code. */
-  onApproved?: () => void
+  /** After a code was approved: the page says "Done" and leaves. */
+  onApproved: () => void
 }
 
 /**
@@ -25,12 +25,10 @@ export function QuickConnectApprove({ onApproved }: QuickConnectApproveProps) {
   const { t } = useTranslation()
   const [code, setCode] = useState('')
   const [problem, setProblem] = useState<null | 'format' | 'failed'>(null)
-  const [approved, setApproved] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
     if (busy) return
-    setApproved(false)
     if (!isValidQuickConnectCode(code)) {
       setProblem('format')
       return
@@ -39,19 +37,11 @@ export function QuickConnectApprove({ onApproved }: QuickConnectApproveProps) {
     if (!session) return
     setProblem(null)
     setBusy(true)
-    try {
-      const res = await getAuthenticationApi(session.api).authorizeQuickConnect({ code: code.trim(), userId: session.user.id })
-      if (res.data === true) {
-        setApproved(true)
-        setCode('')
-        onApproved?.()
-      } else setProblem('failed')
-    } catch {
-      // an unknown or expired code (Jellyfin answers 404), or no answer: the same plain line
-      setProblem('failed')
-    } finally {
-      setBusy(false)
-    }
+    const answer = await approveQuickConnect(session.api, session.user.id, code.trim())
+    setBusy(false)
+    // approved: the page replaces this form at once, so the code goes with it; a caller that keeps the form on screen must clear it (security)
+    if (answer === 'ok') onApproved()
+    else setProblem('failed') // an unknown or expired code, or no answer: the same plain line
   }
 
   return (
@@ -64,12 +54,12 @@ export function QuickConnectApprove({ onApproved }: QuickConnectApproveProps) {
       data-quick-connect-approve
     >
       <p className={styles.intro}>{t('web_quick_connect_approve_intro')}</p>
-      <TextField
+      <TextInput
+        width="full"
         value={code}
         onChange={(v) => {
           setCode(v)
           setProblem(null)
-          setApproved(false)
         }}
         onSubmit={() => void submit()}
         label={t('quick_connect_code')}
@@ -87,14 +77,9 @@ export function QuickConnectApprove({ onApproved }: QuickConnectApproveProps) {
           {problem === 'format' ? t('quick_connect_code_error') : t('web_quick_connect_failed')}
         </p>
       )}
-      {approved && (
-        <p className={styles.approved} role="status" data-quick-connect-approved>
-          {t('quick_connect_success')}
-        </p>
-      )}
-      <CalButton variant="filled" size={48} fullWidth disabled={busy} onClick={() => void submit()} data-quick-connect-submit>
+      <WebButton kind="primary" size={48} fullWidth disabled={busy} onClick={() => void submit()} data-quick-connect-submit>
         {t('web_quick_connect_approve')}
-      </CalButton>
+      </WebButton>
       <p className={styles.trust} data-quick-connect-warning>
         {t('web_qc_popup_warning')}
       </p>

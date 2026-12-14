@@ -7,7 +7,7 @@ import { useApi, useSession } from '../../../api/session'
 import type { Translate } from '../../../lib/format'
 import { Dialog, ItemRow, PosterCard, SearchField } from '../../../ui'
 import { posterCardProps, useCardContext } from '../../common/cardAdapters'
-import { SLIM_ITEM_FIELDS } from '../../common/itemFields'
+import { SLIM_ITEM_FIELDS } from '../../../api/itemFields'
 import styles from './HomeSettings.module.css'
 
 export type SearchForKind = 'BoxSet' | 'Playlist'
@@ -74,8 +74,6 @@ export function SearchForDialog({ kind, t, onPick, onClose }: Props) {
         count={items.length}
         itemWidth={(i) => cardWidth(items[i])}
         restoreKey={`searchFor:${key}`}
-        previousLabel={t('web_previous')}
-        nextLabel={t('web_next')}
         getItemKey={(i) => items[i].Id ?? i}
         renderItem={(i) => {
           const { href: _href, ...card } = posterCardProps(items[i], ctx, { height: CARD_HEIGHT, showOverlay: false })

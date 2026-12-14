@@ -1,6 +1,7 @@
 // Data of the series pages (W/ui/detail/series/SeriesViewModel.kt): seasons, the paged episode list of a season,
 // the people of the focused episode and the episode the series Play button starts. Every read is a TanStack
 // query, so the shared item actions (useItemActions) patch watched / favorite marks in place.
+import { itemQuery } from '../../../api/itemQuery'
 import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto, BaseItemDtoQueryResult, ItemFields, BaseItemPerson } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
@@ -8,9 +9,8 @@ import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
 import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import { qk } from '../../../api/queryKeys'
-import { useApi, useSession } from '../../../api/session'
-import { itemQueryMeta } from '../../common/itemCache'
-import { detailKeys } from '../common/detailQueries'
+import { useApi, useUserId } from '../../../api/session'
+import { itemQueryMeta } from '../../../api/itemCache'
 import type { BlockingList } from './episodeIndex'
 
 /** `ApiRequestPager` page sizes: the episodes pager uses the default 100, the seasons pager 20 (SeriesViewModel.kt:346). */
@@ -35,7 +35,7 @@ export const seriesKeys = {
  */
 export function useSeasons(seriesId: string) {
   const api = useApi()
-  const userId = useSession()?.user.id
+  const userId = useUserId()
   return useQuery({
     queryKey: seriesKeys.seasons(seriesId),
     enabled: !!seriesId,
@@ -105,7 +105,7 @@ export type EpisodeList = {
  */
 export function useEpisodeList(seriesId: string, seasonId: string | null): EpisodeList | null {
   const api = useApi()
-  const userId = useSession()?.user.id
+  const userId = useUserId()
   const [pages, setPages] = useState<{ season: string | null; list: number[] }>({ season: seasonId, list: [0] })
   if (pages.season !== seasonId) setPages({ season: seasonId, list: [0] })
   const list = pages.season === seasonId ? pages.list : [0]
@@ -183,13 +183,12 @@ export function episodeAccess(qc: QueryClient, api: Api, userId: string | undefi
  */
 export function usePeopleInEpisode(episodeId: string | null) {
   const api = useApi()
-  const userId = useSession()?.user.id
+  const userId = useUserId()
   const q = useQuery({
-    queryKey: detailKeys.item(episodeId ?? ''),
+    ...itemQuery(api, userId, episodeId ?? ''),
     enabled: !!episodeId,
     staleTime: 5 * 60_000,
     meta: itemQueryMeta('played', 'favorite'),
-    queryFn: async ({ signal }) => (await getLibraryApi(api).getItem({ itemId: episodeId ?? '', userId }, { signal })).data,
   })
   const [shownFor, setShownFor] = useState<string | null>(null)
   useEffect(() => {
@@ -206,22 +205,7 @@ export function usePeopleInEpisode(episodeId: string | null) {
 const PEOPLE_DELAY_MS = 250
 const EMPTY: never[] = []
 
-/**
- * `playNextUp` (SeriesViewModel.kt:509-531): the first `GET /Shows/NextUp?seriesId=` result, else the series'
- * first episode (`GET /Shows/{id}/Episodes?limit=1`), else null.
- */
-export async function findEpisodeToPlay(api: Api, userId: string | undefined, seriesId: string): Promise<BaseItemDto | null> {
-  const next = await getShowApi(api).getNextUp({ userId, seriesId })
-  const first = next.data.Items?.[0]
-  if (first) return first
-  const eps = await getShowApi(api).getEpisodes({ seriesId, userId, limit: 1 })
-  return eps.data.Items?.[0] ?? null
-}
-
 /** The detail item of an episode from the URL (its season and episode numbers drive the start position). */
 export function fetchEpisodeHint(qc: QueryClient, api: Api, userId: string | undefined, episodeId: string): Promise<BaseItemDto> {
-  return qc.ensureQueryData({
-    queryKey: detailKeys.item(episodeId),
-    queryFn: async () => (await getLibraryApi(api).getItem({ itemId: episodeId, userId })).data,
-  })
+  return qc.ensureQueryData(itemQuery(api, userId, episodeId))
 }

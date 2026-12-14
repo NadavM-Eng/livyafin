@@ -1,4 +1,5 @@
 // A slow-loading language chosen first (startup, signed out) must not land after the person's own language and undo it.
+// @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
 import { i18next, initI18n, setLanguage } from '.'
 

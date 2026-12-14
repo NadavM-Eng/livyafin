@@ -7,7 +7,7 @@ const iface = (address: string, netmask: string, family: 'IPv4' | 'IPv6', intern
   ({ address, netmask, family, internal, mac: '00:00:00:00:00:00', cidr: null }) as unknown as NetworkInterfaceInfo
 /** A home PC: a /24 LAN, a global IPv6 /64 and a ULA /64, loopback, Tailscale, a link-local IPv6. */
 const HOME = {
-  Ethernet: [iface('192.168.10.10', '255.255.255.0', 'IPv4'), iface('2001:db8:1234:5678::10', 'ffff:ffff:ffff:ffff::', 'IPv6'), iface('fd12:3456:789a:1::10', 'ffff:ffff:ffff:ffff::', 'IPv6'), iface('fe80::1', 'ffff:ffff:ffff:ffff::', 'IPv6')],
+  Ethernet: [iface('192.168.7.10', '255.255.255.0', 'IPv4'), iface('2001:db8:1234:5678::10', 'ffff:ffff:ffff:ffff::', 'IPv6'), iface('fd12:3456:789a:1::10', 'ffff:ffff:ffff:ffff::', 'IPv6'), iface('fe80::1', 'ffff:ffff:ffff:ffff::', 'IPv6')],
   'Loopback Pseudo-Interface 1': [iface('127.0.0.1', '255.0.0.0', 'IPv4', true), iface('::1', 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', 'IPv6', true)],
   Tailscale: [iface('100.101.102.103', '255.192.0.0', 'IPv4')],
 }
@@ -33,7 +33,7 @@ function make(opts: { enabled?: boolean; homeName?: string | null; answer?: stri
 describe('one-tap home test', () => {
   it("counts this server's own networks: the LAN by its netmask, IPv6 global and ULA by the /64", async () => {
     const { home } = make({ homeName: null })
-    for (const a of ['192.168.10.33', '::ffff:192.168.10.200', '2001:db8:1234:5678:abcd::1', '[fd12:3456:789a:1::99]']) expect(await home.isHome(a)).toBe(true)
+    for (const a of ['192.168.7.33', '::ffff:192.168.7.200', '2001:db8:1234:5678:abcd::1', '[fd12:3456:789a:1::99]']) expect(await home.isHome(a)).toBe(true)
   })
 
   it('never counts loopback, carrier NAT or Tailscale, link-local, another /64, another LAN, or nothing', async () => {
@@ -52,7 +52,7 @@ describe('one-tap home test', () => {
   })
 
   it('treats a failed lookup, several addresses, or a non-public answer as not home', async () => {
-    for (const answer of [new Error('ENOTFOUND'), [SITE, '203.0.113.21'], [], ['192.168.10.1'], ['100.64.1.1'], ['127.0.0.1']]) {
+    for (const answer of [new Error('ENOTFOUND'), [SITE, '203.0.113.21'], [], ['192.168.7.1'], ['100.64.1.1'], ['127.0.0.1']]) {
       const { home } = make({ answer })
       expect(await home.isHome(SITE)).toBe(false)
     }
@@ -89,7 +89,7 @@ describe('one-tap home test', () => {
 
   it('leaves out virtual machine, WSL and VPN adapters by name, unless QC_HOME_INTERFACES lists exactly what counts', async () => {
     const list = {
-      'Ethernet 2': [iface('192.168.10.10', '255.255.255.0', 'IPv4')],
+      'Ethernet 2': [iface('192.168.7.10', '255.255.255.0', 'IPv4')],
       'vEthernet (WSL (Hyper-V firewall))': [iface('172.20.112.1', '255.255.240.0', 'IPv4')],
       'VMware Network Adapter VMnet8': [iface('192.168.80.1', '255.255.255.0', 'IPv4')],
       Tailscale: [iface('fd7a:115c:a1e0::1', 'ffff:ffff:ffff:ffff::', 'IPv6')],
@@ -98,21 +98,21 @@ describe('one-tap home test', () => {
     expect(homeInterfaceNames(null, list)).toEqual(['Ethernet 2'])
     const byDefault = createHomeTest({ enabled: true, homeName: null, interfaces: () => list, resolve4: async () => [] })
     for (const a of ['172.20.112.5', '192.168.80.5', 'fd7a:115c:a1e0::99', '172.17.0.5']) expect(await byDefault.isHome(a)).toBe(false)
-    expect(await byDefault.isHome('192.168.10.77')).toBe(true)
+    expect(await byDefault.isHome('192.168.7.77')).toBe(true)
     const listed = createHomeTest({ enabled: true, homeName: null, interfaceNames: ['VMware Network Adapter VMnet8'], interfaces: () => list, resolve4: async () => [] })
     expect(await listed.isHome('192.168.80.5')).toBe(true)
-    expect(await listed.isHome('192.168.10.77')).toBe(false)
+    expect(await listed.isHome('192.168.7.77')).toBe(false)
   })
 
   it('counts nobody while switched off', async () => {
     const { home } = make({ enabled: false })
-    for (const a of ['192.168.10.33', SITE, '2001:db8:1234:5678::1']) expect(await home.isHome(a)).toBe(false)
+    for (const a of ['192.168.7.33', SITE, '2001:db8:1234:5678::1']) expect(await home.isHome(a)).toBe(false)
   })
 
   it('knows loopback and public IPv4 when it sees them', () => {
     expect(isLoopback('127.8.9.10')).toBe(true)
     expect(isLoopback('0:0:0:0:0:0:0:1')).toBe(true)
-    expect(isLoopback('192.168.10.1')).toBe(false)
+    expect(isLoopback('192.168.7.1')).toBe(false)
     for (const a of ['8.8.8.8', SITE]) expect(isPublicIPv4(a)).toBe(true)
     for (const a of ['10.1.1.1', '172.20.0.1', '192.168.0.1', '100.64.0.1', '169.254.1.1', '0.1.2.3', '224.0.0.1', '255.255.255.255', 'example']) expect(isPublicIPv4(a)).toBe(false)
   })

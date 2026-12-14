@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../lib/media'
 import clsx from 'clsx'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { dp } from '../../theme/scale'
@@ -14,8 +15,6 @@ export type MarqueeTextProps = {
   style?: CSSProperties
 }
 
-const reducedMotion = () =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * Single-line text that scrolls like Compose `basicMarquee` (40dp/s, 250ms initial delay, 1200ms pause
@@ -28,7 +27,7 @@ export function MarqueeText({ text, active, ellipsis, className, style }: Marque
   const [plan, setPlan] = useState<(MarqueePlan & { rtl: boolean }) | null>(null)
 
   useLayoutEffect(() => {
-    if (!active || reducedMotion()) {
+    if (!active || prefersReducedMotion()) {
       setPlan(null)
       return
     }

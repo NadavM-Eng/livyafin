@@ -1,0 +1,11 @@
+/* The anchored panel: the menus' surface (a 1px line, 4px corners, the pop shadow); what it holds brings its own padding. */
+.popover {
+  composes: w-pop from global;
+  position: fixed;
+  z-index: 900;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  outline: none;
+}

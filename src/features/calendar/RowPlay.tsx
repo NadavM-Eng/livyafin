@@ -1,9 +1,9 @@
 // "▶ Play" at the end of an Agenda or Day row when the file is there; the keyboard reaches Play through Enter (details) or the menu.
 import { useTranslation } from 'react-i18next'
-import { CalIcon } from './CalIcon'
 import { useCalendarUi } from './calendarUiContext'
 import styles from './RowPlay.module.css'
 import type { CalendarEntry } from './types'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export function RowPlay({ entry }: { entry: CalendarEntry }) {
   const ui = useCalendarUi()
@@ -20,7 +20,7 @@ export function RowPlay({ entry }: { entry: CalendarEntry }) {
         void ui.actions.play(entry)
       }}
     >
-      <CalIcon name="play" size={12} />
+      <LineIcon name="playFilled" size={12} />
       {t('web_calendar_play')}
     </button>
   )

@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'react-router'
 import { decodeFilter, REQUEST_TYPE_TITLE, requestTypeFromSlug } from '../../api/seerr'
 import { ErrorMessage } from '../../ui'
 import { DiscoverBackdrop } from './DiscoverBackdrop'
-import { clearDiscoverBackdrop } from './backdropStore'
+import { clearBackdrop } from '../../app/backdrop'
 import { DiscoverGrid } from './DiscoverGrid'
 import styles from './DiscoverPage.module.css'
 import { SeerrGate } from './SeerrGate'
@@ -23,7 +23,7 @@ export default function DiscoverMorePage() {
   const filter = useMemo(() => decodeFilter(f), [f])
   const start = Math.max(0, Number(params.get('start')) || 0)
   const title = params.get('title') || (type ? t(REQUEST_TYPE_TITLE[type]) : '')
-  useEffect(() => clearDiscoverBackdrop(), [])
+  useEffect(() => clearBackdrop(), [])
 
   return (
     <div className={styles.page}>

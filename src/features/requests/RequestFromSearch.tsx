@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useSeerrConfigured } from '../../api/seerr'
 import { nav } from '../../app/nav'
-import { CalIcon } from '../calendar/CalIcon'
-import cal from '../calendar/calendar.module.css'
+import { isolate } from '../../lib/bidi'
+import cal from '../../ui/webLook/webLook.module.css'
 import styles from './RequestFromSearch.module.css'
-import { isolate } from './requestText'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export function RequestFromSearch({ query, className }: { query: string; className?: string }) {
   const { t } = useTranslation()
@@ -17,11 +17,11 @@ export function RequestFromSearch({ query, className }: { query: string; classNa
   return (
     <Link to={nav.requests({ q })} className={clsx(cal.cal, cal.interactive, styles.row, className)} data-focusable data-request-from-search>
       <span className={styles.icon} aria-hidden>
-        <CalIcon name="request" size={20} />
+        <LineIcon name="request" size={20} />
       </span>
       <span className={styles.text}>{t('web_request_not_in_library', { q: isolate(q) })}</span>
       <span className={clsx(cal.mirror, styles.chevron)} aria-hidden>
-        <CalIcon name="chevronEnd" size={18} />
+        <LineIcon name="chevronEnd" size={18} />
       </span>
     </Link>
   )

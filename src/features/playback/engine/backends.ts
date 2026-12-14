@@ -2,7 +2,8 @@
 // how a URL is fed to it. native = progressive file (direct play); native-hls = Safari/iOS HLS; hlsjs = hls.js
 // over MediaSource (Chromium, Firefox); eac3 = a direct-played file read by the eac3-web-player library, picture
 // copied and sound decoded in the browser (browserDecode.ts decides when).
-import Hls, { type ErrorData } from 'hls.js'
+import type Hls from 'hls.js'
+import type { ErrorData } from 'hls.js'
 import type { BrowserDecodePlan } from './browserDecode'
 import type { PlayerTrack } from './trackSelection'
 
@@ -131,13 +132,16 @@ class NativeBackend implements PlayerBackend {
   }
 }
 
+type HlsClass = typeof Hls
+
 class HlsJsBackend implements PlayerBackend {
   readonly kind = 'hlsjs' as const
   private hls: Hls
+  private video: HTMLVideoElement
   private mediaRecoveries = 0
   private fragmentLoaded = false
   private startErrorSent = false
-  constructor(video: HTMLVideoElement, events: BackendEvents) {
+  constructor(Hls: HlsClass, video: HTMLVideoElement, events: BackendEvents) {
     this.hls = new Hls({
       // Jellyfin's transcode playlists are VOD playlists produced on demand; segments can take a while
       fragLoadingTimeOut: 60_000,
@@ -169,9 +173,11 @@ class HlsJsBackend implements PlayerBackend {
         detail: `${data.type}/${data.details}${data.response?.code ? ` HTTP ${data.response.code}` : ''}`,
       })
     })
-    this.hls.attachMedia(video)
+    this.video = video
   }
   load(url: string, startSec: number) {
+    // attached here, not on construction: a backend built for a start that was replaced meanwhile never touches the element
+    this.hls.attachMedia(this.video)
     this.hls.config.startPosition = startSec > 0 ? startSec : -1
     this.hls.loadSource(url)
   }
@@ -273,11 +279,6 @@ class Eac3Backend implements PlayerBackend {
   }
 }
 
-/** True when hls.js can run here (MSE present). */
-export function hlsJsSupported(): boolean {
-  return Hls.isSupported()
-}
-
 /**
  * Apple's WebKit: its native HLS player handles HDR/Dolby Vision, AirPlay and fullscreen on iOS better than MSE,
  * so it is preferred there even when hls.js could run (the one place the engine looks at the browser vendor).
@@ -288,13 +289,15 @@ function prefersNativeHls(): boolean {
 
 /**
  * Backend for a stream: progressive -> the library when the file needs it (a browser-decode plan), else native;
- * HLS -> native on Apple WebKit, else hls.js, else native HLS.
+ * HLS -> native on Apple WebKit, else hls.js, else native HLS. hls.js is loaded only here, so a file played
+ * directly never downloads it.
  */
-export function createBackend(video: HTMLVideoElement, hls: boolean, nativeHls: boolean, events: BackendEvents, decode: BrowserDecodePlan | null = null): PlayerBackend {
+export async function createBackend(video: HTMLVideoElement, hls: boolean, nativeHls: boolean, events: BackendEvents, decode: BrowserDecodePlan | null = null): Promise<PlayerBackend> {
   if (!hls && decode) return new Eac3Backend(video, decode, events)
   if (!hls) return new NativeBackend(video, 'native')
   if (nativeHls && prefersNativeHls()) return new NativeBackend(video, 'native-hls')
-  if (hlsJsSupported()) return new HlsJsBackend(video, events)
+  const { default: Hls } = await import('hls.js')
+  if (Hls.isSupported()) return new HlsJsBackend(Hls, video, events)
   if (nativeHls) return new NativeBackend(video, 'native-hls')
   throw new Error('HLS playback is not supported in this browser')
 }

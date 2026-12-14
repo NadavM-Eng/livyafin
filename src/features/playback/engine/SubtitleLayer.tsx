@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { useTranslation } from 'react-i18next'
 import { usePrefs } from '../../../stores/preferences'
 import { observeResize } from '../../../ui'
-import { getPlaybackEngine, usePlaybackStore } from './engine'
+import { getPlaybackEngine } from './engine'
+import { usePlaybackStore } from './store'
 import styles from './SubtitleLayer.module.css'
 import { activeCues, type SubtitleCue } from './subtitles/cues'
 import { cueLineDirections, cueLineText, trackLayout } from './subtitles/direction'
@@ -30,28 +31,27 @@ export interface SubtitleLayerProps {
  */
 export function SubtitleLayer({ raised = false, lifted = false, hidden = false }: SubtitleLayerProps) {
   const subtitle = usePlaybackStore((s) => s.subtitle)
-  const delayMs = usePlaybackStore((s) => s.subtitleDelayMs)
   // the subtitle style sheet is open: text subtitles show a sample line while no cue is on screen, also when
   // subtitles are off (the sheet would otherwise change nothing one can see)
   const sample = usePlaybackStore((s) => s.subtitleSample)
   // (no track chosen: a chosen track that is still loading gets no sample in the meantime)
   const noTrack = usePlaybackStore((s) => s.subtitleIndex == null)
-  if (!subtitle) return sample && noTrack && !hidden ? <TextSubtitles key="sample" cues={NO_CUES} delayMs={0} raised={raised} sample /> : null
+  if (!subtitle) return sample && noTrack && !hidden ? <TextSubtitles key="sample" cues={NO_CUES} raised={raised} sample /> : null
   if (subtitle.kind === 'pgs')
     // stays mounted while hidden: a new renderer would start a worker and parse the whole stream again
     return (
       <Suspense fallback={null}>
-        <PgsSubtitles key={subtitle.streamIndex} data={subtitle.data} delayMs={delayMs} raised={raised} hidden={hidden} />
+        <PgsSubtitles key={subtitle.streamIndex} data={subtitle.data} raised={raised} hidden={hidden} />
       </Suspense>
     )
   if (subtitle.kind === 'ass')
     // stays mounted while hidden, like the PGS renderer
     return (
       <Suspense fallback={null}>
-        <AssSubtitles key={subtitle.streamIndex} content={subtitle.content} fonts={subtitle.fonts} delayMs={delayMs} lifted={lifted} hidden={hidden} />
+        <AssSubtitles key={subtitle.streamIndex} content={subtitle.content} fonts={subtitle.fonts} lifted={lifted} hidden={hidden} />
       </Suspense>
     )
-  if (subtitle.kind === 'text') return <TextSubtitles key={subtitle.streamIndex} cues={subtitle.cues} delayMs={delayMs} raised={raised} hidden={hidden} sample={sample} />
+  if (subtitle.kind === 'text') return <TextSubtitles key={subtitle.streamIndex} cues={subtitle.cues} raised={raised} hidden={hidden} sample={sample} />
   return null
 }
 
@@ -75,7 +75,7 @@ function useVideoRect(ref: React.RefObject<HTMLElement | null>) {
 
 const NO_CUES: SubtitleCue[] = []
 
-function TextSubtitles({ cues, delayMs, raised, hidden = false, sample = false }: { cues: SubtitleCue[]; delayMs: number; raised: boolean; hidden?: boolean; sample?: boolean }) {
+function TextSubtitles({ cues, raised, hidden = false, sample = false }: { cues: SubtitleCue[]; raised: boolean; hidden?: boolean; sample?: boolean }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
   const rect = useVideoRect(ref)
@@ -98,7 +98,7 @@ function TextSubtitles({ cues, delayMs, raised, hidden = false, sample = false }
     // null forces the first comparison to publish, including an empty cue set
     let last: string | null = null
     const tick = () => {
-      const now = activeCues(cues, video.currentTime * 1000, delayMs)
+      const now = activeCues(cues, video.currentTime * 1000)
       const key = now.map((c) => `${c.startMs}:${c.endMs}`).join('|')
       if (key !== last) {
         last = key
@@ -108,7 +108,7 @@ function TextSubtitles({ cues, delayMs, raised, hidden = false, sample = false }
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [cues, delayMs])
+  }, [cues])
 
   // with the controls up the text keeps its size and steps up by the height of the control strip (style.ts RAISED_BY)
   const area: CSSProperties = { left: rect.x, top: rect.y, width: rect.width, height: rect.height }

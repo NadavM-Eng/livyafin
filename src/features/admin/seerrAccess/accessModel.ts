@@ -4,17 +4,10 @@ import type { AccessGrant, AccessReason, AccessRow, SeerrConnection, SeerrConnec
 
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) || 0 : 0)
 
-/** Waiting asks, the longest waiting first; decided ones, the latest decision first. */
-export function groupAsks(rows: readonly AccessRow[]): { waiting: AccessRow[]; decided: AccessRow[] } {
-  const waiting = rows.filter((r) => r.state === 'waiting').sort((a, b) => time(a.createdAt) - time(b.createdAt))
-  const decided = rows
-    .filter((r) => r.state !== 'waiting')
-    .sort((a, b) => time(b.decidedAt ?? b.createdAt) - time(a.decidedAt ?? a.createdAt))
-  return { waiting, decided }
+/** Waiting asks, the longest waiting first. */
+export function waitingAsks(rows: readonly AccessRow[]): AccessRow[] {
+  return rows.filter((r) => r.state === 'waiting').sort((a, b) => time(a.createdAt) - time(b.createdAt))
 }
-
-/** The badge: asks still waiting for a decision. */
-export const waitingCount = (rows: readonly AccessRow[]): number => rows.filter((r) => r.state === 'waiting').length
 
 /** The headline of a connection state. */
 export const STATE_KEY: Record<SeerrConnectionState, string> = {
@@ -83,7 +76,12 @@ export const REASON_KEY: Record<AccessReason, string> = {
   no_account: 'web_admin_access_reason_no_account',
   no_permission: 'web_admin_access_reason_no_permission',
   granted: 'web_admin_access_reason_granted',
+  revoked: 'web_admin_access_reason_revoked',
 }
+
+/** A row's reason; a "Requests" tick not given yet (the person has not finished setting up) waits like an ask. */
+export const reasonKey = (r: Pick<AccessRow, 'reason' | 'state'>): string =>
+  r.reason === 'granted' && r.state === 'waiting' ? 'web_admin_access_reason_granted_waiting' : REASON_KEY[r.reason]
 
 /** The short line on a decided row when Seerr approves the person's requests by itself. */
 export function autoApproveShortKey(g: AccessGrant | null | undefined): string | null {

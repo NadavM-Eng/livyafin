@@ -8,12 +8,9 @@ import { useCompactLayout } from '../../app/shell/useShellLayout'
 import { useMusicQueue } from '../../stores/musicQueue'
 import { DrawableIcon, FaIcon } from '../../ui'
 import { useLinkClick } from '../common/links'
-import { PlaybackButton } from '../playback/ui/PlaybackButton'
+import { PlaybackButton } from '../../ui/buttons/PlaybackButton'
 import styles from './MiniPlayer.module.css'
 import { hasNext, next, togglePlay } from './service/musicService'
-
-/** Height reserved at the bottom of the page while the bar shows (dp). */
-export const MINI_PLAYER_HEIGHT = 64
 
 /**
  * Web-only mini player. Upstream has only the drawer entry and the Now Playing screen; in a browser the user

@@ -1,16 +1,17 @@
-import { useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { qk } from '../../../api/queryKeys'
 import { libraryDrawerId } from '../../../app/shell/drawerItems'
 import { getNavPins } from '../../../app/shell/navPins'
 import { useApi, useSession } from '../../../api/session'
 import { createLimiter } from '../../common/concurrency'
-import { itemQueryMeta, type ItemDep } from '../../common/itemCache'
+import { itemQueryMeta, type ItemDep } from '../../../api/itemCache'
 import { librariesQuery, type Library } from '../../common/libraries'
 import { usePrefs } from '../../../stores/preferences'
-import { rowDataKey, SUPPORTED_HOME_PAGE_SETTINGS_VERSION, type HomeRowConfig } from '../model/homeRowConfig'
-import { resolveHomeSettings, saveLocal, setSource, type ResolvedHomeSettings, type HomeSettingsSource } from '../model/homeSettings'
+import { rowDataKey, type HomeRowConfig } from '../model/homeRowConfig'
+import { resolveHomeSettings, type ResolvedHomeSettings } from '../model/homeSettings'
 import { configTitle, fetchHomeRow, type HomeRowData } from './rowFetchers'
+import { httpStatus } from '../../../lib/errors'
 
 /**
  * Rows load at most 12 at a time. Upstream HomeViewModel uses `Semaphore(4)`; on the web each row is a round trip plus
@@ -45,13 +46,6 @@ export function useHomeSettings(): UseQueryResult<ResolvedHomeSettings> {
   })
 }
 
-/** Saves the row list on this device and makes LOCAL the user's source (upstream "Save only to this device"). */
-export function saveHomeSettingsLocally(qc: QueryClient, serverId: string, userId: string, rows: HomeRowConfig[]): void {
-  saveLocal(serverId, userId, { rows, version: SUPPORTED_HOME_PAGE_SETTINGS_VERSION })
-  setSource(serverId, userId, 'LOCAL')
-  qc.setQueryData<ResolvedHomeSettings>(homeSettingsKey(), { source: 'LOCAL' satisfies HomeSettingsSource, rows })
-}
-
 /** What a row's content depends on (for narrow invalidation after a mutation). */
 export function rowDeps(c: HomeRowConfig): ItemDep[] {
   switch (c.type) {
@@ -69,11 +63,6 @@ export function rowDeps(c: HomeRowConfig): ItemDep[] {
     default:
       return ['deleted']
   }
-}
-
-function status(err: unknown): number | null {
-  const s = (err as { response?: { status?: unknown } } | null)?.response?.status
-  return typeof s === 'number' ? s : null
 }
 
 export type HomeRowState = {
@@ -127,7 +116,7 @@ export function useHomeRows(
             try {
               return await fetchHomeRow(config, ctx)
             } catch (err) {
-              if (status(err) === 404) return { title: configTitle(config, libraries), items: [], showViewMore: false }
+              if (httpStatus(err) === 404) return { title: configTitle(config, libraries), items: [], showViewMore: false }
               throw err
             }
           }),

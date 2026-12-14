@@ -1,5 +1,6 @@
 // DOM-level focus plumbing shared by the drawer and the shell: input modality, drawer entry/exit,
 // moving focus into the page after a drawer navigation.
+import { noHover } from '../../lib/media'
 import { bringIntoView } from '../../ui/lib/bringIntoView'
 import { installInputModality, lastInput, lastPointerType } from '../../ui/lib/inputModality'
 import { focusFirst } from '../spatialNav'
@@ -295,4 +296,16 @@ export function mayTakeInitialFocus(): boolean {
   // <main> itself (parked there by focusPageWhenReady, or a click on empty page space) is no focus to keep
   if (!a || a === document.body || a === els.page || (a === arrivalFocus && a.isConnected)) return true
   return arrival !== null && !!els.drawer?.contains(a)
+}
+
+/**
+ * "Focus the page's first element on arrival": never on a touch-only device, one frame later, and only if
+ * `mayTakeInitialFocus()` still holds then; `getTarget` is asked at that moment. Returns the cancel function.
+ */
+export function focusOnArrival(getTarget: () => HTMLElement | null | undefined): () => void {
+  if (noHover()) return () => {}
+  const id = requestAnimationFrame(() => {
+    if (mayTakeInitialFocus()) getTarget()?.focus({ preventScroll: true })
+  })
+  return () => cancelAnimationFrame(id)
 }

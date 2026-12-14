@@ -2,16 +2,19 @@
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import styles from './EmptyState.module.css'
+import { GLYPHS } from '../../../ui/web/glyphs'
 
 const ICONS = {
   /** Nothing here: an empty tray (a neutral state, not a sad face: audit F19). */
   empty: <path d="M3 13h5l1.5 2.5h5L16 13h5M5.5 5h13L21 13v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z" />,
-  play: <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM10 8.5v7l5.5-3.5z" />,
   search: <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20" />,
   error: <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM9 9l6 6M15 9l-6 6" />,
   clock: <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7v5l3 2" />,
   blocked: <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM5.6 5.6l12.8 12.8" />,
   info: <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 11v5M12 8v.5" />,
+  /** No tuner yet, no guide yet (Live TV). */
+  tv: GLYPHS.tv,
+  calendar: GLYPHS.calendar,
 } as const
 
 export type EmptyStateIcon = keyof typeof ICONS

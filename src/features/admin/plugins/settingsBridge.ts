@@ -1,4 +1,5 @@
-// What a plugin's settings page may ask the admin panel to do on its behalf (the explicit allowance of the sandboxed host): read and save its own settings, read its own pages, list people by name, and, for the plugins listed here, their own named settings and API paths. Every message is type-checked, every path is made canonical before it is checked, and only the canonical path is sent; anything else is refused.
+import { normalizeId } from '../../../lib/ids'
+// What a plugin's settings page may ask the admin panel to do on its behalf (the explicit allowance of the sandboxed host): read and save its own settings, read its own pages, list people by name and libraries by name and kind, and, for the plugins listed here, their own named settings and API paths. Every message is type-checked, every path is made canonical before it is checked, and only the canonical path is sent; anything else is refused.
 
 export type BridgeCall =
   | { op: 'getPluginConfiguration'; pluginId: string }
@@ -7,6 +8,8 @@ export type BridgeCall =
   | { op: 'updateNamedConfiguration'; key: string; config: unknown }
   | { op: 'getPage'; name: string }
   | { op: 'getUsers' }
+  /** Libraries as name, id and kind only (Jellyfin 12's TMDb page lists the TV libraries); never their folders or options. */
+  | { op: 'getVirtualFolders' }
   | { op: 'request'; method: string; path: string; body?: unknown }
 
 export interface ApiRule {
@@ -25,25 +28,25 @@ export interface PluginAllowance {
   named: readonly string[]
   /** The plugin's own API paths. */
   api: readonly ApiRule[]
+  /** May list the libraries (name, id, kind): only pages that need it. */
+  libraries?: boolean
 }
 
 /**
  * Per-plugin extras, kept explicit: each entry was read from the plugin's own settings page (2026-12-05). A plugin not
  * listed gets only its own settings, its pages and the list of people. A Map, so an id like "__proto__" finds nothing.
  */
-const EXTRAS = new Map<string, Pick<PluginAllowance, 'named' | 'api'>>([
+const EXTRAS = new Map<string, Pick<PluginAllowance, 'named' | 'api' | 'libraries'>>([
   // Playback Reporting: its settings live in a named configuration; the page reads its own reports
   ['5c53438191a343cb907a35aa02eb9d2c', { named: ['playback_reporting'], api: [{ method: 'GET', path: 'user_usage_stats', match: 'below' }] }],
-  // TMDb (built-in): the page reads the image sizes TMDb offers
-  ['b8715ed16c4745289ad3f72deb539cd4', { named: [], api: [{ method: 'GET', path: 'tmdb/ClientConfiguration', match: 'exact' }] }],
+  // TMDb (built-in): the page reads the image sizes TMDb offers, and on Jellyfin 12 lists the TV libraries
+  ['b8715ed16c4745289ad3f72deb539cd4', { named: [], api: [{ method: 'GET', path: 'tmdb/ClientConfiguration', match: 'exact' }], libraries: true }],
 ])
 
-const norm = (id: string) => id.replace(/-/g, '').toLowerCase()
-
 export function allowanceFor(pluginId: string, pages: readonly { Name?: string | null; PluginId?: string | null }[]): PluginAllowance {
-  const id = norm(pluginId)
+  const id = normalizeId(pluginId)
   const extra = EXTRAS.get(id) ?? { named: [], api: [] }
-  return { pluginId: id, pages: new Set(pages.filter((p) => p.PluginId && norm(p.PluginId) === id && p.Name).map((p) => p.Name as string)), ...extra }
+  return { pluginId: id, pages: new Set(pages.filter((p) => p.PluginId && normalizeId(p.PluginId) === id && p.Name).map((p) => p.Name as string)), ...extra }
 }
 
 /** Characters a path and its query may hold: no control characters, spaces, backslashes or quotes. */
@@ -79,7 +82,7 @@ export function refusal(call: BridgeCall, a: PluginAllowance): string | null {
   switch (call.op) {
     case 'getPluginConfiguration':
     case 'updatePluginConfiguration':
-      return norm(call.pluginId) === a.pluginId ? null : 'another plugin’s settings'
+      return normalizeId(call.pluginId) === a.pluginId ? null : 'another plugin’s settings'
     case 'getNamedConfiguration':
     case 'updateNamedConfiguration':
       return a.named.includes(call.key) ? null : `server settings "${call.key}"`
@@ -87,6 +90,8 @@ export function refusal(call: BridgeCall, a: PluginAllowance): string | null {
       return a.pages.has(call.name) ? null : `page "${call.name}" of another plugin`
     case 'getUsers':
       return null
+    case 'getVirtualFolders':
+      return a.libraries ? null : 'the list of libraries'
     case 'request': {
       const c = canonicalPath(call.path)
       if (c == null) return 'a path outside the plugin’s own API'
@@ -117,6 +122,8 @@ export function parseCall(x: unknown): BridgeCall | null {
       return str(c.name, 200) ? { op: c.op, name: c.name } : null
     case 'getUsers':
       return { op: 'getUsers' }
+    case 'getVirtualFolders':
+      return { op: 'getVirtualFolders' }
     case 'request':
       return str(c.method, 8) && /^(GET|POST)$/i.test(c.method) && str(c.path, MAX_PATH) ? { op: 'request', method: c.method, path: c.path, body: c.body } : null
     default:

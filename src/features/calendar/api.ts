@@ -3,6 +3,7 @@ import type { Api } from '@jellyfin/sdk'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { qk } from '../../api/queryKeys'
+import { rawRequest } from '../../api/raw'
 import { useSeerrKey, useSeerrSession } from '../../api/seerr'
 import { seerrFetch } from '../../api/seerr/client'
 import type { RequestPage } from '../../api/seerr/types'
@@ -10,34 +11,19 @@ import { useApi, useSession } from '../../api/session'
 import type { DayRange } from './calendarDates'
 import type { LookupFn, ProviderLookup } from './playTarget'
 import type { CalendarEvent, CalendarResponse, CalendarSourceError, EnhancedPublicConfig } from './types'
+import { httpStatus } from '../../lib/errors'
 
 const BASE = '/JellyfinEnhanced'
-
-function httpStatus(err: unknown): number | undefined {
-  const r = (err as { response?: { status?: unknown } } | null)?.response
-  return typeof r?.status === 'number' ? r.status : undefined
-}
 
 /** `GET /JellyfinEnhanced/public-config`. Null when the plugin is not installed (404). */
 export async function fetchEnhancedConfig(api: Api, signal?: AbortSignal): Promise<EnhancedPublicConfig | null> {
   try {
-    const res = await api.axiosInstance.request<EnhancedPublicConfig>({
-      ...plainGet(api, `${BASE}/public-config`),
-      signal,
-    })
+    const res = await rawRequest<EnhancedPublicConfig>(api, { method: 'GET', url: `${BASE}/public-config`, signal })
     return res.data && typeof res.data === 'object' ? res.data : null
   } catch (err) {
     if (httpStatus(err) === 404) return null
     throw err
   }
-}
-
-/**
- * One GET on the session's own axios instance, base path and token (the pattern of src/features/admin/api/raw.ts):
- * plugin endpoints are not in the SDK. The token goes in the Authorization header, never in the URL.
- */
-function plainGet(api: Api, url: string, params?: Record<string, string>) {
-  return { baseURL: api.basePath, method: 'GET' as const, url, params, headers: { Authorization: api.authorizationHeader } }
 }
 
 function asEvents(v: unknown): CalendarEvent[] {
@@ -50,10 +36,7 @@ function asEvents(v: unknown): CalendarEvent[] {
 
 /** `GET /JellyfinEnhanced/arr/calendar?start&end`: local midnight of the first day and the last millisecond of the last, as UTC. */
 export async function fetchCalendar(api: Api, range: DayRange, signal?: AbortSignal): Promise<CalendarResponse> {
-  const res = await api.axiosInstance.request<Partial<CalendarResponse>>({
-    ...plainGet(api, `${BASE}/arr/calendar`, { start: range.start.toISOString(), end: range.end.toISOString() }),
-    signal,
-  })
+  const res = await rawRequest<Partial<CalendarResponse>>(api, { method: 'GET', url: `${BASE}/arr/calendar`, params: { start: range.start.toISOString(), end: range.end.toISOString() }, signal })
   const data = res.data ?? {}
   return {
     events: asEvents(data.events),
@@ -69,7 +52,7 @@ export async function lookupByProviders(api: Api, q: ProviderLookup): Promise<st
   const params: Record<string, string> = { types: q.types }
   for (const [k, v] of Object.entries(q.providers)) if (v) params[`providers[${k}]`] = v
   try {
-    const res = await api.axiosInstance.request<unknown>(plainGet(api, `${BASE}/items/by-providers`, params))
+    const res = await rawRequest(api, { method: 'GET', url: `${BASE}/items/by-providers`, params })
     return typeof res.data === 'string' && /^[0-9a-f-]{32,36}$/i.test(res.data) ? res.data : null
   } catch (err) {
     const s = httpStatus(err)

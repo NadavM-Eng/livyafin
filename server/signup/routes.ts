@@ -1,15 +1,15 @@
 // The /wh-api/signup routes: public form, reset and ticket routes and the administrator routes, over the shared engine and the data-folder store, with the bot check, limits and errors as { code, message }.
 import { randomBytes } from 'node:crypto'
 import { Hono, type Context } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
 import { createSignupEngine, defaultSignupSettings, validSettings, type EngineDeps, type SignupData, type SignupEngine, type SignupRecord } from '../../src/api/signup/engine.ts'
 import { SignupError } from '../../src/api/signup/errors.ts'
 import { SIGNUP_ERROR_STATUS, SIGNUP_STATES, type RequestKind, type SignupErrorCode, type SignupState } from '../../src/api/signup/types.ts'
 import type { AdminCheck } from '../adminCheck.ts'
+import { adminGate, jsonApi } from '../apiKit.ts'
 import type { ServerConfig, SignupConfig } from '../config.ts'
 import type { JsonStore } from '../dataStore.ts'
+import { readJsonObject } from '../jsonBody.ts'
 import { clientAddress } from '../requestInfo.ts'
-import { sameOriginJson } from '../sameOriginJson.ts'
 import type { BotCheck } from './botCheck.ts'
 import type { Mailer } from './mail.ts'
 import { createSignupEvents, type SignupEventsOptions } from './events.ts'
@@ -34,6 +34,11 @@ export interface SignupRouteDeps {
   limits?: Partial<Record<'form' | 'formDay' | 'formAll' | 'challenge' | 'ticket' | 'admin', number>>
   /** The live status channel's clocks and pools; tests make them small. */
   events?: Pick<SignupEventsOptions, 'timings' | 'pools'>
+  /**
+   * After a sign-up whose approval ticked "Requests" is done: gives request access then, with the person's own sign-in
+   * (security review 17, S1). Runs in the background; the person's finish never waits on Seerr.
+   */
+  afterDone?: (tick: { jellyfinUserId: string; name: string; by: string }, authorization: string | undefined) => Promise<unknown>
 }
 
 /** Turns what a data file holds into valid sign-up data: settings fall back to the defaults, broken entries are dropped. */
@@ -108,41 +113,30 @@ export function createSignupRoutes(deps: SignupRouteDeps): Hono<Env> {
 
   const app = new Hono<Env>()
 
-  app.onError((err, c) => {
-    if (err instanceof SignupError && err.code !== 'network' && err.code !== 'unknown') {
-      return c.json(errorBody(err.code, err.message), SIGNUP_ERROR_STATUS[err.code] as 400)
-    }
-    console.error('signup: request failed:', err instanceof Error ? err.message : err)
-    return c.json({ code: 'internal', message: 'Something went wrong' }, 500)
-  })
-
-  const refuse = (c: Context, r: { ok: true } | { ok: false; retryAfterS: number }) => {
-    if (r.ok) return null
-    c.header('retry-after', String(r.retryAfterS))
-    return c.json(errorBody('rate_limited', 'Too many requests: try again later'), 429)
-  }
-  /** Counts the request. */
-  const limited = (c: Context, l: RateLimiter, key: string) => refuse(c, l.hit(key))
-  /** Only looks: the caller counts it once the request was accepted. */
-  const ceiling = (c: Context, l: RateLimiter, key: string) => refuse(c, l.blocked(key))
-
-  app.use(async (c, next) => {
-    c.header('cache-control', 'no-store')
-    await next()
-  })
   // cross-site writes: our own origin only, and JSON only (shared with the pop-up routes)
-  app.use(sameOriginJson(deps.cfg))
-  app.use(bodyLimit({ maxSize: BODY_MAX, onError: (c) => c.json(errorBody('too_large', 'Request too large'), 413) }))
+  const { refuse } = jsonApi(app, {
+    cfg: deps.cfg,
+    bodyMax: BODY_MAX,
+    tooLarge: { code: 'too_large', message: 'Request too large' },
+    cache: 'no-store',
+    errors: {
+      log: 'signup',
+      known: (err, c) =>
+        err instanceof SignupError && err.code !== 'network' && err.code !== 'unknown' ? c.json(errorBody(err.code, err.message), SIGNUP_ERROR_STATUS[err.code] as 400) : undefined,
+    },
+  })
+
+  const TOO_MANY = 'Too many requests: try again later'
+  const over = (c: Context, r: { ok: true } | { ok: false; retryAfterS: number }) => (r.ok ? null : refuse(c, 429, 'rate_limited', TOO_MANY, r.retryAfterS))
+  /** Counts the request. */
+  const limited = (c: Context, l: RateLimiter, key: string) => over(c, l.hit(key))
+  /** Only looks: the caller counts it once the request was accepted. */
+  const ceiling = (c: Context, l: RateLimiter, key: string) => over(c, l.blocked(key))
 
   async function body(c: Context): Promise<Record<string, unknown>> {
-    let v: unknown
-    try {
-      v = await c.req.json()
-    } catch {
-      throw new SignupError('invalid', 'Not valid JSON')
-    }
-    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new SignupError('invalid', 'Send a JSON object')
-    return v as Record<string, unknown>
+    const v = await readJsonObject(c)
+    if (!v) throw new SignupError('invalid', 'Send a JSON object')
+    return v
   }
 
   // ---- public ----
@@ -215,23 +209,39 @@ export function createSignupRoutes(deps: SignupRouteDeps): Hono<Env> {
     return events.ticketStream(c, typeof b.ticket === 'string' ? b.ticket : '', address)
   })
   app.post('/claim', ticketRoute((e, t) => e.claim(t)))
-  app.post('/done', ticketRoute((e, t) => e.done(t), 'a person finished setting up'))
+  app.post('/done', async (c) => {
+    const stop = limited(c, ticketLimit, limitKey(clientAddress(c, deps.cfg)))
+    if (stop) return stop
+    const b = await body(c)
+    const ticket = typeof b.ticket === 'string' ? b.ticket : ''
+    // the tick is read and the request closed in one step, so two dones never give it twice
+    const tick = await run((e) => {
+      const pending = deps.afterDone ? e.requestsOnDone(ticket) : null
+      e.done(ticket)
+      return pending
+    })
+    log('signup: a person finished setting up')
+    if (tick && deps.afterDone) {
+      void deps.afterDone(tick, c.req.header('authorization')).catch((err: unknown) => log(`signup: the Requests tick could not be given (${err instanceof Error ? err.message : 'error'})`))
+    }
+    return c.body(null, 204)
+  })
   app.post('/withdraw', ticketRoute((e, t) => e.withdraw(t), 'a request was withdrawn'))
   app.post('/new-link', ticketRoute((e, t) => e.askNewLink(t), 'a person asked for a new set-up link'))
 
   // ---- administrators ----
 
-  app.use('/admin/*', async (c, next) => {
-    const who = await deps.checkAdmin(c.req.header('authorization'))
-    if (!who.ok) {
-      const code: SignupErrorCode = who.reason
-      return c.json(errorBody(code, code === 'unavailable' ? 'Jellyfin could not be asked' : 'An administrator must be signed in'), SIGNUP_ERROR_STATUS[code] as 401)
-    }
-    const stop = limited(c, adminLimit, who.userId)
-    if (stop) return stop
-    c.set('admin', who.userId)
-    await next()
-  })
+  app.use(
+    '/admin/*',
+    adminGate<Env>({
+      checkAdmin: deps.checkAdmin,
+      refuse,
+      unavailable: { code: 'unavailable', message: 'Jellyfin could not be asked' },
+      denied: 'An administrator must be signed in',
+      limit: { limiter: adminLimit, message: TOO_MANY },
+      onAdmin: (c, id) => c.set('admin', id),
+    }),
+  )
 
   app.get('/admin/count', async (c) => c.json(await run((e) => e.admin.count())))
 

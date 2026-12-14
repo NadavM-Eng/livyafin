@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { FaIcon } from '../../../ui'
 import { useItemActions } from '../../common/useItemActions'
 import styles from './FavoriteToggle.module.css'
-import { PlaybackButton } from './PlaybackButton'
-import { plainT } from './text'
+import { PlaybackButton } from '../../../ui/buttons/PlaybackButton'
+import { plainT } from '../../../lib/format'
 
 export interface FavoriteToggleProps {
   /** the item the button marks; its `UserData.IsFavorite` is the state shown */

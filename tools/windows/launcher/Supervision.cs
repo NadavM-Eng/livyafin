@@ -7,6 +7,8 @@
 //     honours a hold that appears meanwhile and leaves quietly when another one got the lock first);
 //   - a supervisor started elsewhere (start.ps1 -Release <other>) is watched, not replaced;
 //   - Stop writes the hold file and a stop request, exactly like stop.ps1; Start removes the hold, like start.ps1.
+// The download's build (Build.Portable) checks its configuration before every start (Settings.ConfigProblem) and does
+// not start a supervisor while the check finds a problem; it retries with the same back-off, so a fixed file counts.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -207,6 +209,8 @@ namespace WholphinWeb
 
         void StartSupervisor(DateTime now)
         {
+            string problem = Build.Portable ? s.ConfigProblem() : "";
+            if (problem != "") { RetryLater(now, problem); return; }
             try
             {
                 Directory.CreateDirectory(s.RunDir);
@@ -215,17 +219,24 @@ namespace WholphinWeb
                 child = Process.Start(psi);
                 childStartedAt = now;
                 restartRequested = false;
+                // a refusal fixed in the settings file must not stay in the status and the balloon
+                if (Build.Portable) failure = "";
                 log.Write("supervisor started: pid " + child.Id);
             }
             catch (Exception e)
             {
                 child = null;
-                failures++;
-                int delay = Math.Min(60, 1 << Math.Min(failures, 6));
-                nextStartAt = now.AddSeconds(delay);
-                failure = "could not start node.exe: " + e.Message;
-                log.Write(failure + "; trying again in " + delay + " s");
+                RetryLater(now, "could not start node.exe: " + e.Message);
             }
+        }
+
+        void RetryLater(DateTime now, string why)
+        {
+            failures++;
+            int delay = Math.Min(60, 1 << Math.Min(failures, 6));
+            nextStartAt = now.AddSeconds(delay);
+            failure = why;
+            log.Write(failure + "; trying again in " + delay + " s");
         }
 
         Dictionary<string, object> ReadState()
@@ -399,7 +410,7 @@ namespace WholphinWeb
         {
             var n = Current;
             var sb = new StringBuilder();
-            sb.AppendLine("Wholphin Web");
+            sb.AppendLine(Build.AppName);
             sb.AppendLine("State: " + n.State + (n.Failure != "" ? " (" + n.Failure + ")" : "") + (n.RetryInSeconds > 0 && !n.Held ? ", next try in " + n.RetryInSeconds + " s" : ""));
             sb.AppendLine("Address: " + s.BaseUrl);
             sb.AppendLine("Port: " + s.Port);
@@ -412,7 +423,9 @@ namespace WholphinWeb
                 if (n.LastExit != "") sb.AppendLine("Last server exit: " + n.LastExit);
                 sb.AppendLine("Health: " + (Healthy() ? "ok" : "NOT OK"));
             }
-            if (n.Held) sb.AppendLine("Held: stopped on purpose; Start server (or start.ps1) starts it again.");
+            if (n.Held) sb.AppendLine("Held: stopped on purpose; Start server" + (Build.Portable ? "" : " (or start.ps1)") + " starts it again.");
+            string warning = Build.Portable ? s.FolderWarning() : "";
+            if (warning != "") sb.AppendLine("Warning: " + warning);
             sb.AppendLine("Log folder: " + s.LogDir);
             sb.AppendLine("Configuration: " + s.Config);
             sb.AppendLine("Node: " + s.Node);

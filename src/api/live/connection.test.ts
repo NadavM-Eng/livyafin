@@ -1,4 +1,5 @@
 // Tests for the app's live connection: one socket per browser, opened for the signed-in user, shared with the other tabs, let go on sign-out, hidden tab and pagehide.
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionStore } from '../../stores/session'
 import { acquireLiveTopics, HIDDEN_RELEASE_MS, installLiveConnection, isLiveUp, subscribeLive, type LiveEnv, type LiveMessage } from './connection'

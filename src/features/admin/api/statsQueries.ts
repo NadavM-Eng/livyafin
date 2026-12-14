@@ -1,22 +1,26 @@
 // Query hooks behind the Overview's charts: which source feeds them, the events of the chosen period, the libraries, the people, and which library each played item is in.
+import type { Api } from '@jellyfin/sdk'
 import type { UserDto, VirtualFolderInfo } from '@jellyfin/sdk/lib/generated-client/models'
-import { getLibraryStructureApi } from '@jellyfin/sdk/lib/utils/api/library-structure-api'
-import { getUserApi } from '@jellyfin/sdk/lib/utils/api/user-api'
-import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { useApi, useSession } from '../../../api/session'
-import { addDays, normaliseId, periodStart, type LibraryRef, type PlayEvent, type SignInEvent, type StatsSource } from '../overview/statsModel'
+import { useApi, useUserId } from '../../../api/session'
 import { adminKey } from './keys'
+import { virtualFoldersQuery } from './libraries'
+import { usersListQuery } from './users'
 import {
   activityToEvents,
+  libraryLookup,
   mapItemsToLibraries,
   playbackReportingActive,
-  readActivitySince,
   readPluginPlays,
   readRetentionDays,
   readWindowStart,
 } from './playStats'
 import { usePlugins } from './queries'
+import { readActivityLog } from './activityLog'
+import { normaliseId } from './ids'
+import type { LibraryRef, PlayEvent, SignInEvent, StatsSource } from './statsTypes'
+import { addDays, periodStart } from '../ui/calendar'
 
 /** Chart data is heavy to read on a busy server: read again every five minutes, and on new activity (useOverviewStats). */
 const STATS_STALE_MS = 5 * 60_000
@@ -42,16 +46,25 @@ export interface StatsEvents {
   pluginFailed: boolean
 }
 
-/** Plays and sign-ins of the last `days` local days and, where the source keeps them, the `days` before (for the trend). */
-/** The period's events; `endDay` is the last day of a custom range (null: the period ends today). */
+/** How many days the activity log (or, with `plugin`, Playback Reporting) keeps (null: it did not say); read once in five minutes. */
+const retentionQuery = (api: Api, plugin: boolean) => ({
+  queryKey: adminKey('stats', 'retention', plugin ? 'plugin' : 'log'),
+  queryFn: () => readRetentionDays(api, plugin),
+  staleTime: STATS_STALE_MS,
+})
+
 /** How many days the server keeps its activity log (null: it did not say). */
 export function useLogRetention(): UseQueryResult<number | null> {
-  const api = useApi()
-  return useQuery({ queryKey: adminKey('stats', 'retention'), queryFn: () => readRetentionDays(api, false), staleTime: STATS_STALE_MS })
+  return useQuery(retentionQuery(useApi(), false))
 }
 
+/**
+ * Plays and sign-ins of the last `days` local days and, where the source keeps them, the `days` before (for the trend).
+ * `endDay` is the last day of a custom range (null: the period ends today).
+ */
 export function useStatsEvents(days: number, endDay: number | null = null): UseQueryResult<StatsEvents> {
   const api = useApi()
+  const qc = useQueryClient()
   const source = useStatsSource()
   return useQuery({
     queryKey: adminKey('stats', 'events', source ?? 'pending', days, endDay ?? 'today'),
@@ -66,12 +79,12 @@ export function useStatsEvents(days: number, endDay: number | null = null): UseQ
       const start = periodStart(endDay ?? now, days)
       const plugin = source === 'plugin'
       const [logRetention, pluginRetention] = await Promise.all([
-        readRetentionDays(api, false),
-        plugin ? readRetentionDays(api, true) : Promise.resolve(null),
+        qc.fetchQuery(retentionQuery(api, false)),
+        plugin ? qc.fetchQuery(retentionQuery(api, true)) : Promise.resolve(null),
       ])
       const prev = addDays(start, -days)
       const logFrom = readWindowStart(start, prev, logRetention, now)
-      const log = await readActivitySince(api, logFrom)
+      const log = await readActivityLog(api, logFrom)
       const fromLog = activityToEvents(log.entries)
       if (plugin) {
         const from = readWindowStart(start, prev, pluginRetention, now)
@@ -88,36 +101,28 @@ export function useStatsEvents(days: number, endDay: number | null = null): UseQ
   })
 }
 
-/** Media libraries (not collections), by name. */
+const mediaLibraries = (folders: VirtualFolderInfo[]): LibraryRef[] =>
+  folders
+    .filter((f) => f.ItemId && !['boxsets', 'playlists'].includes(String(f.CollectionType ?? '')))
+    .map((f) => ({ id: normaliseId(f.ItemId) ?? '', name: f.Name ?? '' }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+/** Media libraries (not collections), by name: the Libraries pages' own read. */
 export function useStatsLibraries(): UseQueryResult<LibraryRef[]> {
   const api = useApi()
-  return useQuery({
-    queryKey: adminKey('stats', 'libraries'),
-    staleTime: STATS_STALE_MS,
-    queryFn: async () => {
-      const folders: VirtualFolderInfo[] = (await getLibraryStructureApi(api).getVirtualFolders()).data
-      return folders
-        .filter((f) => f.ItemId && !['boxsets', 'playlists'].includes(String(f.CollectionType ?? '')))
-        .map((f) => ({ id: normaliseId(f.ItemId) ?? '', name: f.Name ?? '' }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    },
-  })
+  return useQuery({ ...virtualFoldersQuery(api), staleTime: STATS_STALE_MS, select: mediaLibraries })
 }
 
-/** People of the server, by name. */
+const people = (users: UserDto[]): LibraryRef[] =>
+  users
+    .filter((u) => u.Id)
+    .map((u) => ({ id: normaliseId(u.Id) ?? '', name: u.Name ?? '' }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+/** People of the server, by name: the Users page's own read. */
 export function useStatsUsers(): UseQueryResult<LibraryRef[]> {
   const api = useApi()
-  return useQuery({
-    queryKey: adminKey('stats', 'users'),
-    staleTime: STATS_STALE_MS,
-    queryFn: async () => {
-      const users: UserDto[] = (await getUserApi(api).getUsers()).data
-      return users
-        .filter((u) => u.Id)
-        .map((u) => ({ id: normaliseId(u.Id) ?? '', name: u.Name ?? '' }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    },
-  })
+  return useQuery({ ...usersListQuery(api), staleTime: STATS_STALE_MS, select: people })
 }
 
 /** Answers kept across periods and filters, per server, so each played item is looked up once a page visit. */
@@ -126,7 +131,7 @@ const libraryCache = new Map<string, Map<string, string | null>>()
 /** The library of every played item, looked up only when a chart needs it (plays by library, a library filter). */
 export function useItemLibraries(plays: readonly PlayEvent[] | undefined, libraries: readonly LibraryRef[] | undefined, enabled: boolean) {
   const api = useApi()
-  const userId = useSession()?.user.id ?? ''
+  const userId = useUserId()
   const ids = useMemo(() => {
     const set = new Set<string>()
     for (const p of plays ?? []) if (p.itemId) set.add(p.itemId)
@@ -145,7 +150,7 @@ export function useItemLibraries(plays: readonly PlayEvent[] | undefined, librar
         known = new Map()
         libraryCache.set(api.basePath, known)
       }
-      await mapItemsToLibraries(api, userId, libIds, ids, known)
+      await mapItemsToLibraries(libraryLookup(api, userId), libIds, ids, known)
       return new Map(ids.map((id) => [id, known.get(id) ?? null]))
     },
   })

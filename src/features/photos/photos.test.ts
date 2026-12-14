@@ -1,20 +1,11 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  applyFilter,
-  countFilters,
-  expandYears,
-  gridRequest,
-  nextSort,
-  parseFilter,
-  parseSlideshowParams,
-  queueFilterJson,
-  serializeFilter,
-  slideshowRequest,
-  sortParams,
-  toggleFilterValue,
-  withViewerPosition,
-} from './photoQuery'
-import { normalizeViewOptions, VIEW_OPTIONS_WIDE, withImageType, withLayout } from './photoStorage'
+import { slideshowPath } from '../../api/library/librarySource'
+import { loadDisplayInfo } from '../../lib/library/displayInfo'
+import { mergeFilter } from '../../lib/library/filter'
+import { VIEW_OPTIONS_WIDE } from '../../lib/library/viewOptions'
+import { parseSlideshowParams, slideshowRequest, withViewerPosition } from './photoQuery'
+import { migrateDisplayInfo } from './photoStorage'
 import { screensaverRequest } from './screensaverItems'
 import {
   applyPan,
@@ -34,41 +25,7 @@ import { SlideshowTimer } from './slideshowTimer'
 
 const screen = { width: 1000, height: 500 }
 
-describe('sort and filter', () => {
-  it('picking the current sort flips the direction, another keeps it', () => {
-    expect(nextSort({ sort: 'SortName', direction: 'Ascending' }, 'SortName')).toEqual({ sort: 'SortName', direction: 'Descending' })
-    expect(nextSort({ sort: 'SortName', direction: 'Descending' }, 'DateCreated')).toEqual({ sort: 'DateCreated', direction: 'Descending' })
-  })
-
-  it('adds the SortName tie-breaker except for SortName and Default', () => {
-    expect(sortParams({ sort: 'SortName', direction: 'Descending' })).toEqual({ sortBy: ['SortName'], sortOrder: ['Descending'] })
-    expect(sortParams({ sort: 'PremiereDate', direction: 'Descending' })).toEqual({
-      sortBy: ['PremiereDate', 'SortName'],
-      sortOrder: ['Descending', 'Ascending'],
-    })
-    expect(sortParams({ sort: 'Default', direction: 'Ascending' })).toEqual({})
-  })
-
-  it('applies the filter like GetItemsFilter.applyTo (decades expand, video types map)', () => {
-    const req = applyFilter({ parentId: 'p' }, { played: false, decades: [1990], years: [2001], videoTypes: ['SD', 'Blu-Ray', '3D'] })
-    expect(req.isPlayed).toBe(false)
-    expect(req.years).toHaveLength(11)
-    expect(req.years).toContain(1999)
-    expect(req.years).toContain(2001)
-    expect(req.isHd).toBe(false)
-    expect(req.is3D).toBe(true)
-    expect(req.is4K).toBeUndefined()
-    expect(req.videoTypes).toEqual(['BluRay'])
-    expect(expandYears({})).toEqual([])
-  })
-
-  it('the grid request has no type restriction and excludes the folder itself', () => {
-    const req = gridRequest({ userId: 'u', folderId: 'f', recursive: false, sort: { sort: 'SortName', direction: 'Ascending' }, filter: {} })
-    expect(req.includeItemTypes).toBeUndefined()
-    expect(req.excludeItemIds).toEqual(['f'])
-    expect(req.enableImageTypes).toEqual(['Primary', 'Thumb', 'Backdrop', 'Logo'])
-  })
-
+describe('viewer address and request', () => {
   it('the slideshow request lists photos (and videos when enabled) with one sort key', () => {
     const base = { userId: 'u', parentId: 'p', recursive: true, sort: { sort: 'DateCreated', direction: 'Descending' } as const, filter: { favorite: true } }
     const photos = slideshowRequest({ ...base, playVideos: false })
@@ -79,32 +36,22 @@ describe('sort and filter', () => {
     expect(slideshowRequest({ ...base, playVideos: true }).includeItemTypes).toEqual(['Photo', 'Video'])
   })
 
-  it('toggles multi-value filters and counts active ones', () => {
-    let f = toggleFilterValue({}, 'genres', 'g1')
-    f = toggleFilterValue(f, 'genres', 'g2')
-    f = toggleFilterValue(f, 'genres', 'g1')
-    expect(f.genres).toEqual(['g2'])
-    f = toggleFilterValue(f, 'genres', 'g2')
-    expect(f.genres).toBeUndefined()
-    f = toggleFilterValue(f, 'communityRating', 7)
-    f = toggleFilterValue(f, 'played', true)
-    expect(countFilters(f)).toBe(2)
-  })
-
-  it('round-trips the filter through the URL and maps it for PlaybackList', () => {
-    const f = { favorite: true, genres: ['a'], decades: [2010] }
-    expect(parseFilter(serializeFilter(f))).toEqual(f)
-    expect(serializeFilter({})).toBeUndefined()
-    expect(parseFilter('{"junk":1,"years":["x",2020]}')).toEqual({ years: [2020] })
-    expect(parseFilter('not json')).toEqual({})
-    expect(JSON.parse(queueFilterJson(f)!)).toEqual({ genreIds: ['a'], years: Array.from({ length: 10 }, (_, i) => 2010 + i), isFavorite: true })
-  })
-
   it('parses the slideshow route', () => {
     const p = parseSlideshowParams('album', new URLSearchParams('index=7&id=abc&start=1&recursive=1&sort=DateCreated&order=desc'))
     expect(p).toMatchObject({ parentId: 'album', index: 7, itemId: 'abc', start: true, recursive: true, sort: { sort: 'DateCreated', direction: 'Descending' } })
-    const d = parseSlideshowParams('a', new URLSearchParams('index=-3&sort=Bogus'))
-    expect(d).toMatchObject({ index: 0, itemId: null, start: false, recursive: false, sort: { sort: 'SortName', direction: 'Ascending' } })
+    const d = parseSlideshowParams('a', new URLSearchParams('index=-3&sort=Bogus&filter=not json'))
+    expect(d).toMatchObject({ index: 0, itemId: null, start: false, recursive: false, sort: { sort: 'SortName', direction: 'Ascending' }, filter: {} })
+  })
+
+  it('a photo card opens the viewer with the grid order: its sort and the filters that are on', () => {
+    const state = { sort: { sort: 'DateCreated', direction: 'Descending' } as const, filter: mergeFilter({}, { favorite: true }), viewOptions: VIEW_OPTIONS_WIDE }
+    const href = slideshowPath('lib', state, { index: 2, id: 'abc', recursive: false })
+    expect(href).toBe('/slideshow/lib?index=2&id=abc&sort=DateCreated&order=desc&filter=%7B%22favorite%22%3Atrue%7D')
+    const q = new URL(href, 'http://x').searchParams
+    expect(parseSlideshowParams('lib', q)).toMatchObject({ index: 2, itemId: 'abc', recursive: false, sort: state.sort, filter: { favorite: true } })
+    expect(slideshowPath('lib', { ...state, sort: { sort: 'SortName', direction: 'Ascending' }, filter: {} }, { index: 0, recursive: true, start: true })).toBe(
+      '/slideshow/lib?index=0&start=1&recursive=1&sort=SortName',
+    )
   })
 
   it('puts the photo on screen into the viewer address and keeps the rest', () => {
@@ -117,15 +64,33 @@ describe('sort and filter', () => {
   })
 })
 
-describe('view options', () => {
-  it('reads saved JSON with fallbacks and applies the setter side effects', () => {
-    expect(normalizeViewOptions(null)).toEqual(VIEW_OPTIONS_WIDE)
-    expect(normalizeViewOptions({ columns: 40, type: 'LIST', contentScale: 'nope' })).toMatchObject({ columns: 12, type: 'LIST', contentScale: 'CROP' })
-    expect(withImageType(VIEW_OPTIONS_WIDE, 'PRIMARY').aspectRatio).toBe('TALL')
-    expect(withImageType(VIEW_OPTIONS_WIDE, 'THUMB').aspectRatio).toBe('WIDE')
-    expect(withLayout(VIEW_OPTIONS_WIDE, 'LIST').spacing).toBe(4)
-    expect(withLayout(VIEW_OPTIONS_WIDE, 'DENSE_LIST').spacing).toBe(2)
-    expect(withLayout(VIEW_OPTIONS_WIDE, 'GRID').spacing).toBe(16)
+describe('links and settings from before the photo pages used the library grid', () => {
+  afterEach(() => localStorage.clear())
+
+  it('an old viewer link keeps its filter, in the library grid spelling', () => {
+    const old = new URLSearchParams({ index: '2', id: 'abc', sort: 'DateCreated', order: 'desc', filter: '{"favorite":true,"videoTypes":["4K","Blu-Ray","3D","HD"],"years":["x",2020]}' })
+    const p = parseSlideshowParams('lib', old)
+    expect(p.filter).toEqual({ favorite: true, videoTypes: ['FOUR_K', 'BLU_RAY', 'THREE_D', 'HD'], years: [2020] })
+    expect(slideshowRequest({ userId: 'u', parentId: 'lib', recursive: false, sort: p.sort, filter: p.filter, playVideos: false })).toMatchObject({ isFavorite: true, is4K: true, is3D: true, isHd: true, videoTypes: ['BluRay'], years: [2020] })
+    // a new link (the library grid's own spelling) reads the same
+    expect(parseSlideshowParams('lib', new URLSearchParams({ filter: '{"videoTypes":["FOUR_K"],"override":"NONE","genres":null}' })).filter).toEqual({ videoTypes: ['FOUR_K'] })
+  })
+
+  it('old saved sort, filter and view options move to the library grid once', () => {
+    const oldKey = 'wholphin.photos.display.v1.srv:usr'
+    const viewOptions = { columns: 5, spacing: 8, contentScale: 'FIT', aspectRatio: 'SQUARE', showDetails: false, showBackdrop: true, imageType: 'PRIMARY', showTitles: false, type: 'GRID', artistSource: null }
+    localStorage.setItem(oldKey, JSON.stringify({ lib1: { sort: 'DateCreated', direction: 'Descending', filter: { favorite: true, videoTypes: ['4K'] }, viewOptions }, lib2: { sort: 'Random', direction: 'Ascending' } }))
+    migrateDisplayInfo('srv', 'usr', 'lib1')
+    expect(loadDisplayInfo('srv', 'usr', 'lib1')).toEqual({ sort: { sort: 'DateCreated', direction: 'Descending' }, filter: { favorite: true, videoTypes: ['FOUR_K'] }, viewOptions })
+    expect(Object.keys(JSON.parse(localStorage.getItem(oldKey)!))).toEqual(['lib2'])
+    // the library grid's own entry wins from then on, and the last old entry takes the old key with it
+    migrateDisplayInfo('srv', 'usr', 'lib1')
+    expect(loadDisplayInfo('srv', 'usr', 'lib1')?.sort.sort).toBe('DateCreated')
+    migrateDisplayInfo('srv', 'usr', 'lib2')
+    expect(loadDisplayInfo('srv', 'usr', 'lib2')).toMatchObject({ sort: { sort: 'Random', direction: 'Ascending' }, filter: {}, viewOptions: null })
+    expect(localStorage.getItem(oldKey)).toBeNull()
+    migrateDisplayInfo('srv', 'usr', 'lib3')
+    expect(loadDisplayInfo('srv', 'usr', 'lib3')).toBeNull()
   })
 })
 

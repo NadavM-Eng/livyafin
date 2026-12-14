@@ -6,35 +6,41 @@ import { getDeviceApi } from '@jellyfin/sdk/lib/utils/api/device-api'
 import { getImageApi } from '@jellyfin/sdk/lib/utils/api/image-api'
 import { getLocalizationApi } from '@jellyfin/sdk/lib/utils/api/localization-api'
 import { getUserApi } from '@jellyfin/sdk/lib/utils/api/user-api'
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import type { Api } from '@jellyfin/sdk'
+import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useApi } from '../../../api/session'
 import { updateConfig, type PathChange } from './configQueue'
 import { adminKey } from './keys'
-import { uploadUserImage } from './raw'
+import { renewUserImage, uploadUserImage } from '../../../api/userImage'
 import { userPolicyResource } from './resources'
 import { useAdminMutation } from './useAdminMutation'
 import { createUserSafely, type NewUserCalls } from '../users/createUser'
-import { normaliseId } from '../overview/statsModel'
+import { makeJellyfinAccounts } from './accounts'
+import { removePassword } from '../users/removePassword'
+import { sameId } from '../../../lib/ids'
 
 export const usersKeys = {
   all: () => adminKey('users'),
   list: () => adminKey('users', 'list'),
   one: (userId: string) => adminKey('users', 'one', userId),
-  devices: (userId: string) => adminKey('users', 'devices', userId),
   ratings: () => adminKey('users', 'ratings'),
   providers: () => adminKey('users', 'providers'),
   channels: () => adminKey('users', 'channels'),
 }
 
+/** `GET /Users`, every account (hidden and disabled ones included): one read for the Users page, the statistics and the device pages. */
+export const usersListQuery = (api: Api) =>
+  queryOptions({ queryKey: usersKeys.list(), queryFn: async () => (await getUserApi(api).getUsers()).data })
+
+export const devicesKey = () => adminKey('devices', 'list')
+
+/** `GET /Devices` in the server's order: one read for the device pages and a person's devices. */
+export const deviceListQuery = (api: Api) => queryOptions({ queryKey: devicesKey(), queryFn: async () => (await getDeviceApi(api).getDevices()).data.Items ?? [] })
+
 /** Every account, hidden and disabled ones included. */
 export function useUsersList(): UseQueryResult<UserDto[]> {
   const api = useApi()
-  return useQuery({
-    queryKey: usersKeys.list(),
-    staleTime: 15_000,
-    retry: false,
-    queryFn: async () => (await getUserApi(api).getUsers()).data,
-  })
+  return useQuery({ ...usersListQuery(api), staleTime: 15_000, retry: false })
 }
 
 export function useUser(userId: string): UseQueryResult<UserDto> {
@@ -49,8 +55,7 @@ export function useUser(userId: string): UseQueryResult<UserDto> {
 
 /** The device-list rows whose last sign-in is `userId` (ids compared without dashes, any case). */
 export function devicesUsedBy(devices: readonly DeviceInfoDto[], userId: string): DeviceInfoDto[] {
-  const id = userId.replace(/-/g, '').toLowerCase()
-  return devices.filter((d) => (d.LastUserId ?? '').replace(/-/g, '').toLowerCase() === id)
+  return devices.filter((d) => sameId(d.LastUserId, userId))
 }
 
 /**
@@ -60,11 +65,7 @@ export function devicesUsedBy(devices: readonly DeviceInfoDto[], userId: string)
  */
 export function useUserDevices(userId: string): UseQueryResult<DeviceInfoDto[]> {
   const api = useApi()
-  return useQuery({
-    queryKey: usersKeys.devices(userId),
-    staleTime: 60_000,
-    queryFn: async () => devicesUsedBy((await getDeviceApi(api).getDevices()).data.Items ?? [], userId),
-  })
+  return useQuery({ ...deviceListQuery(api), staleTime: 60_000, select: (items) => devicesUsedBy(items, userId) })
 }
 
 /** The server's parental ratings, one entry per distinct value (several names can share one), lowest first. */
@@ -114,26 +115,19 @@ export function useCreateUser() {
   return useAdminMutation<{ name: string; password: string; allFolders: boolean; folders: string[]; lockoutAfter?: number }, UserDto>({
     // the safe order of createUser.ts: libraries saved and checked before the real password, deleted again on failure
     mutationFn: async (vars) => {
-      const users = getUserApi(api)
+      const jf = makeJellyfinAccounts(api)
       const calls: NewUserCalls = {
-        create: async (name, password) => {
-          const id = normaliseId((await users.createUserByName({ createUserByName: { Name: name, Password: password } })).data.Id)
-          if (!id) throw new Error('Jellyfin returned no user id')
-          return id
-        },
-        getPolicy: async (userId) => (await users.getUserById({ userId })).data.Policy ?? null,
-        setPolicy: async (userId, userPolicy) => {
-          await users.updateUserPolicy({ userId, userPolicy })
-        },
-        setPassword: async (userId, password) => {
-          await users.updateUserPassword({ userId, updateUserPassword: password ? { NewPw: password } : { ResetPassword: true } })
-        },
+        create: jf.create,
+        getPolicy: jf.getPolicy,
+        setPolicy: jf.setPolicy,
+        // no password: the named removal, never an empty one
+        setPassword: (userId, password) => (password ? jf.setPassword(userId, password) : jf.removePassword(userId)),
         remove: async (userId) => {
-          await users.deleteUser({ userId })
+          await jf.remove(userId)
         },
       }
       const id = await createUserSafely(calls, vars)
-      return (await users.getUserById({ userId: id })).data
+      return (await getUserApi(api).getUserById({ userId: id })).data
     },
     invalidate: [usersKeys.list()],
     silent: true,
@@ -157,7 +151,33 @@ export async function saveUser(api: ReturnType<typeof useApi>, userId: string, p
   if (name != null) {
     const fresh = (await getUserApi(api).getUserById({ userId })).data
     await getUserApi(api).updateUser({ userId, userDto: { ...fresh, Name: name } })
+    // the picture's file is named after the old name (Jellyfin does not move it): write it again under the new one
+    if (fresh.PrimaryImageTag) await renewUserImage(api, userId).catch(() => {})
   }
+}
+
+/**
+ * Removes the password; with `shared` (ticked by default), then switches off "Can change their own name and password"
+ * and reads it back (users/removePassword.ts, security review 15 J8). Silent: the page words a SharedMarkError itself.
+ */
+export function useRemovePassword(userId: string) {
+  const api = useApi()
+  return useAdminMutation<{ shared: boolean }>({
+    mutationFn: async ({ shared }) => {
+      const users = getUserApi(api)
+      await removePassword(
+        {
+          resetPassword: async (id) => void (await users.updateUserPassword({ userId: id, updateUserPassword: { ResetPassword: true } })),
+          markShared: async (id) => void (await updateConfig<UserPolicy>(userPolicyResource(api, id), [{ path: ['EnableUserPreferenceAccess'], value: false }])),
+          getPolicy: async (id) => (await users.getUserById({ userId: id })).data.Policy ?? null,
+        },
+        userId,
+        shared,
+      )
+    },
+    invalidate: [usersKeys.one(userId), usersKeys.list()],
+    silent: true,
+  })
 }
 
 /** Set a new password (`password` non-empty) or remove it (`password` empty: a reset leaves the account without one). */

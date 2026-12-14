@@ -67,9 +67,3 @@ export function createLimiter(inFlight = 8, perSecond = 20, now: () => number = 
   }
 }
 
-/** A random token for one frame's session. */
-export function newToken(): string {
-  const a = new Uint8Array(16)
-  crypto.getRandomValues(a)
-  return [...a].map((b) => b.toString(16).padStart(2, '0')).join('')
-}

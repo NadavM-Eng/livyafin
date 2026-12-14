@@ -8,7 +8,7 @@
 // window height at which the grid just fits and samples the cards frame by frame around it, 1px at a time.
 import type { Page, Route } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
-import type { JellyfinApi } from '../fixtures/api'
+import { collectWindowErrors, mockLibrary, moviesLibrary } from '../fixtures/helpers'
 
 // launchOptions is replaced as a whole: keep the suite's --mute-audio
 test.use({ launchOptions: { args: ['--mute-audio'], ignoreDefaultArgs: ['--hide-scrollbars'] } })
@@ -84,16 +84,6 @@ function sampleGrid(page: Page, frames: number): Promise<Sample> {
   )
 }
 
-/** `error` events on window: the "ResizeObserver loop" report is one (no Error object, so no `pageerror`). */
-async function collectWindowErrors(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __errors: string[] }
-    w.__errors = []
-    window.addEventListener('error', (e) => w.__errors.push(e.message || String(e.error)), true)
-  })
-  return () => page.evaluate(() => (window as unknown as { __errors: string[] }).__errors)
-}
-
 /** This browser's scrollbars take room (otherwise the sweep below proves nothing). */
 async function expectRealScrollbars(page: Page) {
   const gutter = await page.evaluate(() => {
@@ -145,28 +135,8 @@ async function expectStillAroundFit(page: Page, widths: readonly number[]) {
   expect.soft(moved, 'window sizes at which the grid moved without input').toEqual([])
 }
 
-async function moviesLibrary(api: JellyfinApi) {
-  const lib = (await api.userViews()).find((v) => v.Name === 'Movies' && v.CollectionType === 'movies')
-  if (!lib) throw new Error('e2e: the test server has no "Movies" library')
-  return lib
-}
-
-/** Serves the Movies library grid as `total()` synthetic movies without images (row heights depend on nothing else). */
-async function mockLibrary(page: Page, libraryId: string, total: () => number) {
-  await page.route(
-    (u) => u.pathname.endsWith('/Items') && u.searchParams.get('parentId') === libraryId && u.searchParams.get('includeItemTypes') === 'Movie',
-    async (route: Route) => {
-      const u = new URL(route.request().url())
-      const start = Number(u.searchParams.get('startIndex') ?? 0)
-      const limit = Number(u.searchParams.get('limit') ?? 100)
-      const items = Array.from({ length: Math.max(0, Math.min(limit, total() - start)) }, (_, i) => {
-        const n = start + i
-        return { Id: `e2e0000000000000000000000001${String(n).padStart(4, '0')}`, Name: `Still ${String(n).padStart(3, '0')}`, Type: 'Movie', ImageTags: {}, UserData: {} }
-      })
-      await route.fulfill({ json: { Items: items, TotalRecordCount: u.searchParams.get('enableTotalRecordCount') === 'true' ? total() : 0, StartIndex: start } })
-    },
-  )
-}
+/** Ids and names of the synthetic movies of `mockLibrary` here. */
+const STILL = { idBase: 'e2e0000000000000000000000001', prefix: 'Still' }
 
 const firstCell = (page: Page) => page.locator('[data-page-root] [data-grid-index="0"]')
 
@@ -188,7 +158,7 @@ for (const screen of SCREENS) {
       test.setTimeout(180_000)
       const errors = await collectWindowErrors(page)
       const lib = await moviesLibrary(api)
-      await mockLibrary(page, lib.Id, () => screen.total)
+      await mockLibrary(page, lib.Id, () => screen.total, STILL)
       await app.goto(`/library/${lib.Id}?tab=library`)
       await expect(page.getByText(`1 / ${screen.total}`, { exact: true })).toBeVisible()
       await expectRealScrollbars(page)
@@ -204,7 +174,7 @@ test('a library grid stands still at other item counts, interface scales, in Heb
   const lib = await moviesLibrary(api)
   const path = `/library/${lib.Id}?tab=library`
   let total = 33
-  await mockLibrary(page, lib.Id, () => total)
+  await mockLibrary(page, lib.Id, () => total, STILL)
   const open = async () => {
     await app.goto(path)
     await expect(firstCell(page)).toBeVisible()
@@ -243,7 +213,7 @@ test('a library grid stands still at other item counts, interface scales, in Heb
     await page.getByRole('button', { name: 'View options' }).click()
     const dialog = page.getByRole('dialog', { name: 'View options' })
     await dialog.getByRole('button', { name: /^Layout/ }).click()
-    await page.getByRole('menuitem', { name: 'List' }).or(page.getByRole('option', { name: 'List' })).first().click()
+    await page.getByRole('menuitemradio', { name: 'List' }).or(page.getByRole('option', { name: 'List' })).first().click()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(page.locator('[data-page-root] [data-grid-index] [data-card-surface]')).toHaveCount(0)
@@ -252,7 +222,7 @@ test('a library grid stands still at other item counts, interface scales, in Heb
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByRole('button', { name: 'View options' }).click()
     await dialog.getByRole('button', { name: /^Layout/ }).click()
-    await page.getByRole('menuitem', { name: 'Grid' }).or(page.getByRole('option', { name: 'Grid' })).first().click()
+    await page.getByRole('menuitemradio', { name: 'Grid' }).or(page.getByRole('option', { name: 'Grid' })).first().click()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(page.locator('[data-page-root] [data-grid-index] [data-card-surface]').first()).toBeVisible()

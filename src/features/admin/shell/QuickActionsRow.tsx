@@ -2,15 +2,14 @@
 import { useIsMutating } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { notice } from '../ui/notices'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { Confirm } from '../../../ui/web/Confirm'
 import { RestartDialog, ShutdownDialog } from './PowerDialogs'
 import { POWER_MUTATION_KEY } from '../api/serverActions'
-import { AdminButton, type AdminButtonKind } from '../ui/AdminButton'
+import { WebButton, type WebButtonKind } from '../../../ui/web/WebButton'
 import { dpCss } from '../../../theme/scale'
 import { QuickActionsDialog } from './QuickActionsDialog'
 import { QuickIcon } from './QuickIcon'
-import { quickActionById, isActionAvailable, resolveQuickActions, type QuickAction } from './quickActions'
+import { quickActionById, resolveQuickActions, type QuickAction } from './quickActions'
 import styles from './QuickActionsRow.module.css'
 import { useSavedQuickActions } from './quickActionsStore'
 import { useQuickActionRunners } from './useQuickActionRunners'
@@ -29,7 +28,7 @@ export function QuickActionsRow() {
     .filter((a): a is QuickAction => a !== undefined)
 
   // every action is a quiet text button (mockup A2: the restart line's Restart is the only filled one); a dangerous one in the error colour
-  const quiet = (a: QuickAction): AdminButtonKind => (a.kind === 'danger' ? 'textDanger' : 'text')
+  const quiet = (a: QuickAction): WebButtonKind => (a.kind === 'danger' ? 'textDanger' : 'text')
 
   const run = (a: QuickAction) => {
     if (a.run) runners[a.run]()
@@ -43,7 +42,6 @@ export function QuickActionsRow() {
   return (
     <div className={styles.row} role="toolbar" aria-label={t('web_admin_shell_qa_toolbar')} data-admin-quick-actions>
       {actions.map((a) => {
-        const available = isActionAvailable(a)
         const label = t(a.labelKey)
         const content = (
           <>
@@ -51,22 +49,21 @@ export function QuickActionsRow() {
             {label}
           </>
         )
-        // An action with a route opens it once its subject is built; until then it says so.
         const button =
-          a.route && available ? (
-            <AdminButton kind={quiet(a)} to={a.route()} className={styles.action} data-admin-action={a.id}>
+          a.route ? (
+            <WebButton kind={quiet(a)} to={a.route()} className={styles.action} data-admin-action={a.id}>
               {content}
-            </AdminButton>
+            </WebButton>
           ) : (
-            <AdminButton
+            <WebButton
               kind={quiet(a)}
               className={styles.action}
               data-admin-action={a.id}
               disabled={powerBusy && (a.run === 'restart' || a.run === 'shutdown')}
-              onClick={() => (available ? press(a) : notice(t('web_admin_shell_qa_unavailable'), { kind: 'info' }))}
+              onClick={() => press(a)}
             >
               {content}
-            </AdminButton>
+            </WebButton>
           )
         // no rules between the actions: no other bar has them (audit F07)
         return (
@@ -75,10 +72,10 @@ export function QuickActionsRow() {
           </span>
         )
       })}
-      <AdminButton kind="textMuted" className={styles.action} onClick={() => setCustomising(true)} data-admin-action="customise">
+      <WebButton kind="textMuted" className={styles.action} onClick={() => setCustomising(true)} data-admin-action="customise">
         <CustomiseIcon />
         {t('web_admin_shell_qa_customise')}
-      </AdminButton>
+      </WebButton>
       <RestartDialog
         open={pending?.run === 'restart'}
         onCancel={() => setPending(null)}
@@ -95,12 +92,11 @@ export function QuickActionsRow() {
           setPending(null)
         }}
       />
-      <AdminConfirm
+      <Confirm
         open={pending != null && pending.run !== 'restart' && pending.run !== 'shutdown'}
         tone={pending?.kind === 'danger' ? 'danger' : 'default'}
         title={pending?.confirm ? t(pending.confirm.titleKey) : ''}
         body={pending?.confirm ? t(pending.confirm.bodyKey) : null}
-        cancelLabel={t('web_admin_api_cancel')}
         confirmLabel={pending?.confirm ? t(pending.confirm.confirmKey) : ''}
         typedConfirm={
           pending?.confirm?.typed

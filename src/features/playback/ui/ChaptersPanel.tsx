@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { getChapterImageUrl, imagePx } from '../../../api/images'
-import { formatClock } from '../../../lib/format'
+import { formatClock, plainT } from '../../../lib/format'
 import { useSessionStore } from '../../../stores/session'
 import { ListItem } from '../../../ui'
 import { getPlaybackEngine, usePlaybackStore } from '../engine'
 import { PlayerPanel } from './PlayerPanel'
 import styles from './PlayerPanel.module.css'
-import { currentChapterIndex, plainT } from './text'
+import { currentChapterIndex } from './text'
 
 const THUMB_HEIGHT = 36
 

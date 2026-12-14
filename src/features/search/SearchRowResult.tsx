@@ -39,8 +39,6 @@ export function SearchRowResult({ rowKey, title, result, kind, t, ctx, menu, res
         count={items.length}
         itemWidth={width}
         restoreKey={restoreKey}
-        previousLabel={t('web_previous')}
-        nextLabel={t('web_next')}
         getItemKey={key}
         renderItem={(i) => {
           const item = items[i]

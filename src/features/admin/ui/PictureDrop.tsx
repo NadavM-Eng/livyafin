@@ -1,10 +1,11 @@
 // The picture field (components sheet K-Controls "Pictures"): a dashed drop zone with "Choose a file" in place of the browser's file button, lit while a file is dragged over it, the picture once one is chosen, and the reason when the file is not a picture we take.
 import clsx from 'clsx'
-import { useRef, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AdminButton } from './AdminButton'
-import { LineIcon } from './LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import styles from './PictureDrop.module.css'
+import { useFilePicker } from '../../../ui/lib/useFilePicker'
 
 export const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
@@ -28,7 +29,6 @@ export interface PictureDropProps {
 
 export function PictureDrop({ preview, onFile, hint, shape = 'wide', className, style, marker }: PictureDropProps) {
   const { t } = useTranslation()
-  const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   const [problem, setProblem] = useState<{ key: string; p1: string } | null>(null)
   const take = (file: File | undefined) => {
@@ -37,6 +37,7 @@ export function PictureDrop({ preview, onFile, hint, shape = 'wide', className, 
     setProblem(p)
     if (!p) onFile(file)
   }
+  const picker = useFilePicker(PICTURE_TYPES.join(','), take)
   return (
     <div className={clsx(styles.field, className)} style={style}>
       <div
@@ -60,28 +61,18 @@ export function PictureDrop({ preview, onFile, hint, shape = 'wide', className, 
           <>
             <LineIcon name="picture" size={22} />
             <span className={styles.prompt}>{t(over ? 'web_admin_kit_picture_drop_now' : 'web_admin_kit_picture_drop')}</span>
-            <AdminButton kind="outline" onClick={() => input.current?.click()} data-admin-picture-choose>
+            <WebButton kind="outline" onClick={picker.open} data-admin-picture-choose>
               {t('web_admin_kit_picture_choose')}
-            </AdminButton>
+            </WebButton>
           </>
         )}
         {/* the file chooser itself: hidden, opened by our button */}
-        <input
-          ref={input}
-          type="file"
-          accept={PICTURE_TYPES.join(',')}
-          hidden
-          onChange={(e) => {
-            take(e.target.files?.[0])
-            e.target.value = ''
-          }}
-          data-admin-picture-input
-        />
+        <input {...picker.props} data-admin-picture-input />
       </div>
       {preview && (
-        <AdminButton kind="text" onClick={() => input.current?.click()} data-admin-picture-choose>
+        <WebButton kind="text" onClick={picker.open} data-admin-picture-choose>
           {t('web_admin_kit_picture_another')}
-        </AdminButton>
+        </WebButton>
       )}
       {problem ? (
         <span className={styles.error} role="alert">

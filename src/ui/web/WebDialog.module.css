@@ -1,0 +1,112 @@
+/* The app's dialog frame (K-Dialogs). */
+.panel {
+  border: 1px solid var(--web-pop-line);
+  border-radius: 8px;
+  box-shadow: var(--web-pop-shadow);
+  max-inline-size: calc(100vw - 32px);
+  max-block-size: calc(100dvh - 32px);
+  overflow: auto;
+}
+
+.frame {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  inline-size: 480px;
+  max-inline-size: 100%;
+  padding: 20px 24px 24px;
+  color: var(--c-on-surface);
+}
+
+.frame[data-size='form'] {
+  inline-size: 560px;
+}
+
+.frame[data-size='wide'] {
+  inline-size: 640px;
+}
+
+.title {
+  composes: w-heading from global;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding-inline-end: 32px;
+}
+
+.titleText {
+  min-width: 0;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.title[data-icon='danger'] .icon,
+.title[data-icon='error'] .icon {
+  color: var(--c-error);
+}
+
+.title[data-icon='warn'] .icon {
+  color: var(--fx-admin-warn);
+}
+
+.title[data-icon='info'] .icon,
+.title[data-icon='attention'] .icon {
+  color: var(--c-on-surface-variant);
+}
+
+.buttons {
+  composes: w-wrap-row from global;
+  justify-content: flex-end;
+  margin-block-start: 6px;
+}
+
+.close {
+  composes: w-bare-button from global;
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-end: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--c-on-surface-variant);
+}
+
+.close:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-on-surface) 8%, transparent);
+  color: var(--c-on-surface);
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--c-border);
+  outline-offset: 2px;
+}
+
+.close:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* a phone: the dialog fills the width (16px margins) and the buttons stack, the main action on top */
+@media (max-width: 600px) {
+  .frame,
+  .frame[data-size] {
+    inline-size: calc(100vw - 34px);
+    padding-inline: 16px;
+  }
+
+  .buttons,
+  .frame :global([data-web-dialog-buttons]) {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}

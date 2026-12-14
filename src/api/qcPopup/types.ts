@@ -44,8 +44,8 @@ export interface QcPendingAnswer {
   settled: QcSettled[]
   /** After two Not me answers in a day the person's pop-ups pause for a day (Q10): until when. */
   pausedUntil: number | null
-  /** Administrators never get pop-ups (Q2): the page stops asking. */
-  off?: 'admin'
+  /** Administrators (Q2) and shared accounts (security review 15, J7) never get pop-ups: the page stops asking. */
+  off?: 'admin' | 'shared'
 }
 
 /** Why an announcement for a person went nowhere (the owner sees these; the asking device never learns). */

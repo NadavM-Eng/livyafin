@@ -38,11 +38,13 @@ describe('applyLiveMessage', () => {
   })
 
   it('treats ActivityLogEntry as "refetch" of the log and of every page about people, and never reads its data', () => {
-    const { sink, cache, invalidated, k } = fakeSink()
-    applyLiveMessage(msg({ MessageType: 'ActivityLogEntry', Data: [] }), sink)
+    const { sink, cache, invalidated, flags, k } = fakeSink()
+    applyLiveMessage(msg({ MessageType: 'ActivityLogEntry', Data: [] }), sink, 1234)
     expect(invalidated).toEqual([adminKeys.activityArea(), ...liveTargets.people()].map(k))
     expect(invalidated).toContain(k([null, null, 'admin', 'users', 'list']))
     expect(cache.size).toBe(0)
+    // the "something happened" signal the charts and the Activity list read again on
+    expect(flags).toEqual({ activityAt: 1234 })
   })
 
   it('reads the device lists again only when a session list brings or drops a device', () => {

@@ -1,4 +1,5 @@
 // The Quick Connect page: one tap only when our server says the scanned QR and this phone are at home (with our server's label for the device), the typed code otherwise, never for administrators; nothing else is read from the address (option E; security reviews 7 and 8).
+// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
@@ -6,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { QcQrCheck } from '../../api/qcPopup/types'
 import { initI18n } from '../../i18n'
 import QuickConnectPage from './QuickConnectPage'
-import { captureQuickConnectTap, forgetQuickConnectTap } from './quickConnectLink'
+import { captureQuickConnectTap, forgetQuickConnectTap } from '../../api/qcPopup/quickConnectLink'
 
 const authorize = vi.fn()
 const check = vi.fn<(auth: string, nonce: string) => Promise<QcQrCheck>>()
@@ -83,12 +84,12 @@ describe('the Quick Connect page', () => {
     open()
     await screen.findByText(/Sign in/)
     expect(check).toHaveBeenCalledWith('MediaBrowser Token="t"', 'abcdefghij_klmnop-qrst')
-    expect(document.querySelector('[data-quick-connect-tap-device]')?.textContent).toBe('“Samsung Internet on Android”')
+    expect(document.querySelector('[data-quick-connect-scan-device]')?.textContent).toBe('“Samsung Internet on Android”')
     expect(screen.getByText('On your home network')).toBeTruthy()
-    expect(screen.getByTestId('quick-connect-tap-code').textContent).toBe('482913')
+    expect(screen.getByTestId('quick-connect-scan-code').textContent).toBe('482913')
     expect(screen.getByText(/Nobody will ever ask you for it/)).toBeTruthy()
     expect(authorize).not.toHaveBeenCalled()
-    await waitFor(() => expect((document.activeElement as HTMLElement | null)?.hasAttribute('data-quick-connect-tap-approve')).toBe(true))
+    await waitFor(() => expect((document.activeElement as HTMLElement | null)?.hasAttribute('data-quick-connect-scan-approve')).toBe(true))
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
     })
@@ -136,7 +137,9 @@ describe('the Quick Connect page', () => {
     authorize.mockRejectedValueOnce(Object.assign(new Error('404'), { response: { status: 404 } })).mockResolvedValueOnce({ data: true })
     scanned('fbcdefghij_klmnop-qrst')
     open()
-    await screen.findByText('Type the code shown on that screen')
+    await screen.findByText("This phone isn't on the same home network as the screen, so type the code shown there.")
+    // one screen of the page, whether the code is filled in or typed (owner, d02)
+    expect(screen.getByRole('heading').textContent).toBe('Quick Connect')
     const field = screen.getByRole('textbox') as HTMLInputElement
     expect(document.querySelectorAll('[data-qc-code-slot]')).toHaveLength(6)
     fireEvent.change(field, { target: { value: '111222' } })

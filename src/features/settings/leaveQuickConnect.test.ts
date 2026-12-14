@@ -1,4 +1,5 @@
 // After an approval the phone leaves: a tab the app opened closes itself; any other tab (the camera app's) becomes Home at once.
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { isolateIn, leaveAfterApproval } from './leaveQuickConnect'
 

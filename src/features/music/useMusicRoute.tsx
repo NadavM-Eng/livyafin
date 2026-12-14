@@ -1,16 +1,17 @@
 // Entry points of the music pages from the generic routes (DestinationContent.kt): the item route dispatches
-// MUSIC_ALBUM / MUSIC_ARTIST / AUDIO items (a playlist, audio or not, is the detail feature's PlaylistDetails), the library route dispatches music libraries, the
-// filtered-collection route dispatches a music library's genre. `musicPageFor` is the pure dispatch the real
-// item/library pages can call once they have the item.
+// MUSIC_ALBUM / MUSIC_ARTIST / AUDIO items (a playlist, audio or not, is the detail feature's PlaylistDetails) and the
+// library route dispatches music libraries. `musicPageFor` is the pure dispatch the item/library pages call once they
+// have the item; a music genre is a branch of browse's FilteredCollectionPage.
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
-import type { ReactElement } from 'react'
-import { LoadingPage } from '../../ui'
-import { AlbumPage } from './AlbumPage'
-import { ArtistPage } from './ArtistPage'
-import { useMusicItem } from './data/musicQueries'
-import { MusicGenrePage } from './MusicGenrePage'
-import { MusicLibraryPage } from './MusicLibraryPage'
-import { SongPage } from './SongPage'
+import { lazy, type ReactElement } from 'react'
+
+// Loaded when a music item opens, so movie and library pages do not download them. There is no Suspense boundary on
+// purpose: React keeps the caller's loading page on screen until the code arrives, where a boundary's fallback would
+// hold the page back for React's 300 ms fallback throttle.
+const AlbumPage = lazy(() => import('./AlbumPage').then((m) => ({ default: m.AlbumPage })))
+const ArtistPage = lazy(() => import('./ArtistPage').then((m) => ({ default: m.ArtistPage })))
+const MusicLibraryPage = lazy(() => import('./MusicLibraryPage').then((m) => ({ default: m.MusicLibraryPage })))
+const SongPage = lazy(() => import('./SongPage').then((m) => ({ default: m.SongPage })))
 
 /** The music page for `item`, or null when the item is not a music kind. */
 export function musicPageFor(item: BaseItemDto, opts: { songId?: string | null } = {}): ReactElement | null {
@@ -30,26 +31,4 @@ export function musicPageFor(item: BaseItemDto, opts: { songId?: string | null }
     default:
       return null
   }
-}
-
-/**
- * Stub-page hook: the music page for the route's item, a loading page while the item loads, or null.
- * `filtered` = the FilteredCollection route of a music genre (`?type=Genre&filter=<id>&collectionType=music`).
- */
-export function useMusicRoute(
-  itemId: string | undefined,
-  where: 'item' | 'library' | 'filtered',
-  params?: URLSearchParams,
-): ReactElement | null {
-  const isGenre = where === 'filtered' && params?.get('collectionType') === 'music' && params.get('type') === 'Genre'
-  const q = useMusicItem(where === 'filtered' ? null : itemId)
-  if (where === 'filtered') {
-    const genreId = params?.get('filter')
-    return isGenre && itemId && genreId ? <MusicGenrePage key={genreId} libraryId={itemId} genreId={genreId} /> : null
-  }
-  if (q.isPending) return <LoadingPage delayMs={300} />
-  if (!q.data) return null
-  const page = musicPageFor(q.data, { songId: params?.get('song') })
-  if (where === 'library' && q.data.Type !== 'CollectionFolder' && q.data.Type !== 'UserView') return null
-  return page
 }

@@ -1,4 +1,5 @@
 // What a viewer may ask of Seerr through our server: the allowlist of method and path, each route's typed and bounded query, request bodies rebuilt from known fields, and other people's user records cut to a name and a picture.
+import { hasControlChars } from '../text.ts'
 
 /**
  * Design: docs/spec/auth/seerr-no-sign-in-plan.md 2; security review 9, M3, M5 and S1. Everything not listed here is
@@ -14,6 +15,9 @@ export const PERM = {
   AUTO_APPROVE: 128,
   AUTO_APPROVE_MOVIE: 256,
   AUTO_APPROVE_TV: 512,
+  REQUEST_4K: 1024,
+  REQUEST_4K_MOVIE: 2048,
+  REQUEST_4K_TV: 4096,
   REQUEST_ADVANCED: 8192,
   REQUEST_MOVIE: 262144,
   REQUEST_TV: 524288,
@@ -41,15 +45,6 @@ export function autoApproveOf(perms: number): 'all' | 'movies' | 'tv' | 'none' {
   const t = (perms & PERM.AUTO_APPROVE_TV) !== 0
   if (m && t) return 'all'
   return m ? 'movies' : t ? 'tv' : 'none'
-}
-
-/** Control characters (C0 and DEL): never part of a query or a folder name. */
-export function hasControlChars(v: string): boolean {
-  for (const ch of v) {
-    const c = ch.codePointAt(0)!
-    if (c < 0x20 || c === 0x7f) return true
-  }
-  return false
 }
 
 type Check = (v: string) => boolean
@@ -108,10 +103,10 @@ const REQUEST_LIST: QuerySpec = {
 }
 
 /** What our server does besides forwarding (M5 and the rest of section 2). */
-export type RuleKind = 'plain' | 'request_create' | 'request_edit' | 'request_delete' | 'own_quota' | 'service'
+export type RuleKind = 'plain' | 'request_create' | 'request_delete' | 'own_quota' | 'service'
 
 export interface ViewerRule {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method: 'GET' | 'POST' | 'DELETE'
   pattern: RegExp
   query: QuerySpec
   /** Query keys that must be there. */
@@ -152,7 +147,6 @@ export const VIEWER_RULES: readonly ViewerRule[] = [
   r('GET', `/person/${ID}/combined_credits`, LANG),
   r('GET', '/request', REQUEST_LIST),
   r('POST', '/request', {}, 'request_create'),
-  r('PUT', `/request/${ID}`, {}, 'request_edit'),
   r('DELETE', `/request/${ID}`, {}, 'request_delete'),
   r('GET', `/user/${ID}/quota`, {}, 'own_quota'),
   r('GET', '/service/radarr', {}, 'service'),
@@ -228,26 +222,6 @@ export function buildCreateBody(raw: unknown, advanced: boolean): Record<string,
   if (b.mediaType !== 'movie' && b.mediaType !== 'tv') return null
   if (!isInt(b.mediaId) || b.mediaId < 1) return null
   const out: Record<string, unknown> = { mediaType: b.mediaType, mediaId: b.mediaId }
-  const s = seasons(b.seasons)
-  if (s === false) return null
-  if (s !== undefined) out.seasons = s
-  if (b.is4k !== undefined) {
-    if (typeof b.is4k !== 'boolean') return null
-    out.is4k = b.is4k
-  }
-  if (advanced) {
-    const a = advancedFields(b)
-    if (a === false) return null
-    Object.assign(out, a)
-  }
-  return out
-}
-
-/** An edit's body, rebuilt; `mediaType` comes from the stored request, never from the browser (M5). */
-export function buildEditBody(raw: unknown, storedMediaType: 'movie' | 'tv', advanced: boolean): Record<string, unknown> | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const b = raw as Record<string, unknown>
-  const out: Record<string, unknown> = { mediaType: storedMediaType }
   const s = seasons(b.seasons)
   if (s === false) return null
   if (s !== undefined) out.seasons = s

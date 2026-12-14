@@ -2,20 +2,23 @@ import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 import { ticksToMs } from '../../../lib/format'
-import { ConfirmDialog, ExpandableButton, FaIcon, MaterialIcon, PlayButtons } from '../../../ui'
+import { ExpandableButton, FaIcon, MaterialIcon, PlayButtons } from '../../../ui'
+import { DeleteConfirm } from '../../common/DeleteConfirm'
 import { useItemActions } from '../../common/useItemActions'
 import { useTranslate } from '../../common/useTranslate'
+import { DeleteButton, FavoriteButton } from './DetailButtons'
 import styles from './DetailPlayButtons.module.css'
-import { StreamChooserDialog } from './StreamChooserDialog'
-import { TrailerButton } from './TrailerButton'
-import type { Trailer } from './trailers'
-import { mayTakeInitialFocus } from '../../../app/shell'
+import { StreamChooserDialog } from '../../common/StreamChooserDialog'
+import { TrailerButton } from '../../common/TrailerButton'
+import type { Trailer } from '../../common/trailers'
+import { focusOnArrival } from '../../../app/shell'
 
 export type DetailPlayButtonsProps = {
   item: BaseItemDto
   /** Play / Resume / Restart / a chapter: start position in ms. */
   onPlay: (positionMs: number) => void
-  onMore: () => void
+  /** The More button: the menu drops from it on a PC. */
+  onMore: (button: HTMLElement) => void
   /** null = no trailer button (episodes); [] = "No trailers" (disabled). */
   trailers?: Trailer[] | null
   canDelete: boolean
@@ -29,8 +32,6 @@ export type DetailPlayButtonsProps = {
   className?: string
 }
 
-const RED = 'var(--fx-favorite-active)'
-
 /**
  * Upstream `ExpandablePlayButtons` (W/ui/components/PlayButtons.kt): Play/Resume, Restart (only with a resume
  * point), Version (only with several sources), watched, favorite, trailers (three states), Delete (only when
@@ -42,7 +43,6 @@ export function DetailPlayButtons({ item, onPlay, onMore, trailers, canDelete, o
   const [dialog, setDialog] = useState<'version' | 'delete' | null>(null)
   const resume = ticksToMs(item.UserData?.PlaybackPositionTicks ?? 0)
   const watched = item.UserData?.Played ?? false
-  const favorite = item.UserData?.IsFavorite ?? false
   const sources = item.MediaSources ?? []
   const playRef = useRef<HTMLElement>(null)
   const restartRef = useRef<HTMLElement>(null)
@@ -53,11 +53,7 @@ export function DetailPlayButtons({ item, onPlay, onMore, trailers, canDelete, o
     playRef.current?.setAttribute('data-focus-default', '')
     // Like the library grid: never on touch screens and never stealing focus; on Back the shell's focus
     // restore puts the remembered element back over it.
-    if (!initialFocus || matchMedia('(hover: none)').matches) return
-    const id = requestAnimationFrame(() => {
-      if (mayTakeInitialFocus()) playRef.current?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(id)
+    if (initialFocus) return focusOnArrival(() => playRef.current)
     // on mount only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -95,29 +91,16 @@ export function DetailPlayButtons({ item, onPlay, onMore, trailers, canDelete, o
             onWatchedToggled?.()
           }}
         />
-        <ExpandableButton
-          icon={<FaIcon name="heart" />}
-          iconKind="fa"
-          iconColor={favorite ? RED : undefined}
-          label={favorite ? t('remove_favorite') : t('add_favorite')}
-          onClick={() => void actions.setFavorite(item, !favorite)}
-        />
+        <FavoriteButton item={item} />
         {trailers != null && <TrailerButton trailers={trailers} navigate={navigate} />}
-        {canDelete && (
-          <ExpandableButton icon={<MaterialIcon name="delete" size={24} />} label={t('delete')} destructive onClick={() => setDialog('delete')} />
-        )}
-        <ExpandableButton icon={<MaterialIcon name="more_vert" size={28} />} label={t('more')} onClick={onMore} />
+        {canDelete && <DeleteButton onClick={() => setDialog('delete')} />}
+        <ExpandableButton icon={<MaterialIcon name="more_vert" size={28} />} label={t('more')} onClick={(e) => onMore(e.currentTarget)} />
       </PlayButtons>
       </div>
       {dialog === 'version' && <StreamChooserDialog item={item} choice="version" elevation={1} onClose={() => setDialog(null)} />}
       {dialog === 'delete' && (
-        <ConfirmDialog
-          open
-          variant="delete"
-          title={t('delete_item')}
+        <DeleteConfirm
           body={item.Type === 'Episode' ? (item.SeriesName ?? item.Name) : item.Name}
-          cancelLabel={t('cancel')}
-          confirmLabel={t('confirm')}
           onCancel={() => setDialog(null)}
           onConfirm={() => {
             setDialog(null)

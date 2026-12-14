@@ -87,6 +87,9 @@ describe('builtinItems', () => {
     // saved in the pins dialog with Favorites first and Request content second: stays second
     const saved = { [FAVORITES_ID]: { type: 'PINNED' as const, order: 0 }, [REQUESTS_ID]: { type: 'PINNED' as const, order: 1 } }
     expect(buildDrawerState(all, saved).items.map((i) => i.id).slice(0, 2)).toEqual([FAVORITES_ID, REQUESTS_ID])
+    // an order saved before Request content existed (no entry for it): first anyway, the rest keeps its order
+    const older = { [FAVORITES_ID]: { type: 'PINNED' as const, order: 0 }, [all[2]!.id]: { type: 'PINNED' as const, order: 1 } }
+    expect(buildDrawerState(all, older).items.map((i) => i.id).slice(0, 3)).toEqual([REQUESTS_ID, FAVORITES_ID, all[2]!.id])
     // unpinned by the person: under "More", not at the top
     const unpinned = { [REQUESTS_ID]: { type: 'UNPINNED' as const, order: 0 } }
     const s = buildDrawerState(all, unpinned)

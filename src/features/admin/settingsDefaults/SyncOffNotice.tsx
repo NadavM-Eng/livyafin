@@ -1,6 +1,6 @@
 // The notice on the admin settings pages while settings do not follow the person on this server (SETTINGS_SYNC_ENABLED off).
 import { useTranslation } from 'react-i18next'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import styles from './SettingsDefaults.module.css'
 
 export function SyncOffNotice() {

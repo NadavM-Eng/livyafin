@@ -1,0 +1,6 @@
+/* The "Seerr is not available" dialog's sentence. */
+.body {
+  composes: w-secondary from global;
+  margin: 0;
+  color: var(--c-on-surface);
+}

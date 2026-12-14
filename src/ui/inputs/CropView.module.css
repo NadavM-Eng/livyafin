@@ -1,0 +1,39 @@
+/* The round crop view of a user picture: the picture moved and zoomed in a square, a ring where the round picture will be and the part outside dimmed. A dialog sets --crop-corner, --crop-focus, --crop-ring-inset and --crop-dim for its own look. */
+.view {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--crop-corner, 0);
+  background: var(--c-surface);
+  cursor: grab;
+  touch-action: none;
+}
+
+.view:active {
+  cursor: grabbing;
+}
+
+.view:focus-visible {
+  outline: 2px solid var(--crop-focus, var(--c-border));
+  outline-offset: 2px;
+}
+
+.img {
+  position: absolute;
+  inset-block-start: 0;
+  /* physical on purpose: the crop's x counts from the left edge in either writing direction */
+  left: 0;
+  max-inline-size: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* a ring with everything outside it dimmed */
+.circle {
+  position: absolute;
+  inset: var(--crop-ring-inset, 8px);
+  border: 2px solid var(--c-primary);
+  border-radius: 50%;
+  box-shadow: 0 0 0 400px color-mix(in srgb, var(--fx-black) var(--crop-dim, 50%), transparent);
+  pointer-events: none;
+}

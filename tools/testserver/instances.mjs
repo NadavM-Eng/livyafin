@@ -34,6 +34,17 @@ export const INSTANCES = {
     mediaReadOnly: true,
     liveTvDir: '/config/livetv',
   },
+  jf12: {
+    name: 'jf12',
+    port: 8099,
+    container: 'wholphin-web-test-jellyfin-12',
+    compose: path.join(REPO, 'dev/testserver/docker-compose.jf12.yml'),
+    data: path.join(SHARED, 'jf12'),
+    envUrl: 'TESTSRV12_URL',
+    envApiKey: 'TESTSRV12_API_KEY',
+    mediaReadOnly: true,
+    liveTvDir: '/config/livetv',
+  },
 };
 
 for (const i of Object.values(INSTANCES)) {

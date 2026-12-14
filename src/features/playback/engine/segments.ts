@@ -2,11 +2,12 @@
 // evaluateSegments every 500 ms with the playback position; this file holds the per-tick decision only.
 import type { MediaSegmentDto, MediaSegmentType } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Preferences } from '../../../stores/preferences'
+import { msToTicks, ticksToMs } from '../../../lib/format'
+import { sameId } from '../../../lib/ids'
 
 export const SEGMENT_POLL_MS = 500
 /** The floating Skip button dismisses itself after this long (PlaybackPage.kt:606-628). */
 export const SKIP_BUTTON_TIMEOUT_MS = 10_000
-export const TICKS_PER_MS = 10_000
 
 export type SkipBehavior = Preferences['skipIntros']
 
@@ -65,15 +66,13 @@ export interface SegmentTickResult {
   showNextUp?: boolean
 }
 
-const sameId = (a: string | null | undefined, b: string | null | undefined) =>
-  a != null && b != null && a.replace(/-/g, '').toLowerCase() === b.replace(/-/g, '').toLowerCase()
 
 export function segmentEndMs(s: MediaSegmentDto): number {
-  return Math.floor((s.EndTicks ?? 0) / TICKS_PER_MS)
+  return ticksToMs(s.EndTicks)
 }
 
 export function evaluateSegments(i: SegmentTickInput): SegmentTickResult {
-  const ticks = i.positionMs * TICKS_PER_MS
+  const ticks = msToTicks(i.positionMs)
   const seg = i.segments.find((s) => s.Type !== 'Unknown' && ticks >= (s.StartTicks ?? 0) && ticks < (s.EndTicks ?? 0))
   if (!seg) return { state: null }
   if (!sameId(seg.ItemId, i.itemId) || !seg.Id) return { state: 'keep' }

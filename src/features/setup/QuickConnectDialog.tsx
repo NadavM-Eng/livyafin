@@ -4,15 +4,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { deviceFromUserAgent } from '../../api/qcPopup/device'
-import { initiateQuickConnect, SessionError, waitForQuickConnect, type SavedServer } from '../../api/session'
+import type { SavedServer } from '../../api/session'
 import { nav } from '../../app/nav'
 import { CircularProgress, Dialog } from '../../ui'
-import { qcDeviceLabel } from '../settings/qcPopupText'
-import { QcCodeBoxes } from '../settings/QcCodeBoxes'
+import { qcDeviceLabel } from '../../api/qcPopup/qcPopupText'
+import { QcCodeBoxes } from '../../ui/text/QcCodeBoxes'
 import styles from './QuickConnectDialog.module.css'
 import { QuickConnectQr } from './QuickConnectQr'
 import { errorDetail } from './setupHelpers'
-import { SignInIcon } from './SignInIcon'
+import { WebButton } from '../../ui/web/WebButton'
+import { useQuickConnectSignIn } from './useQuickConnectSignIn'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type QuickConnectDialogProps = {
   server: SavedServer
@@ -28,70 +30,30 @@ export type QuickConnectDialogProps = {
 /** How long "Signed in as …" stays before Home opens (designer, QC-States 4). */
 const SIGNED_IN_MS = 1200
 
-type State =
-  | { kind: 'starting' }
-  | { kind: 'waiting'; code: string }
-  | { kind: 'expired'; code: string }
-  | { kind: 'error'; message: string; detail: string | null }
-  | { kind: 'signed_in'; name: string }
-
 /**
  * Upstream: SwitchUserContent's Quick Connect dialog (code shown, polling every 5 s until another signed-in device
  * approves it). Web (owner, designer): the QR first, large and centred where a phone camera finds it, and the typed code
- * as a quiet second way under "or type a code"; the buttons are the boards' square text buttons; Jellyfin forgetting a
- * code (404 while polling) is "This code ran out" with New code as the main button and the QR faded; after the sign-in
- * the dialog says as whom before Home opens.
+ * as a quiet second way under "or type a code"; the buttons are the app's standard button, the footer's as quiet text
+ * buttons (owner, card d23); Jellyfin forgetting a code (404 while polling) is "This code ran out" with New code as the
+ * main button and the QR faded; after the sign-in the dialog says as whom before Home opens.
  */
 export function QuickConnectDialog({ server, onClose, onSuccess, onUsePassword, onQuickConnectRejected }: QuickConnectDialogProps) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const [state, setState] = useState<State>({ kind: 'starting' })
-  const [run, setRun] = useState(0)
-  const [failures, setFailures] = useState(0)
+  const { state, failures, newCode } = useQuickConnectSignIn(server, { onRejected: onQuickConnectRejected })
   const passwordRef = useRef<HTMLButtonElement>(null)
   const newCodeRef = useRef<HTMLButtonElement>(null)
-  const latest = useRef({ onSuccess, onQuickConnectRejected, t, server })
+  const done = useRef(onSuccess)
   useEffect(() => {
-    latest.current = { onSuccess, onQuickConnectRejected, t, server }
+    done.current = onSuccess
   })
   // how this screen shows on the phone: the same closed-list words our server uses for it
   const [device] = useState(() => deviceFromUserAgent(typeof navigator === 'undefined' ? '' : navigator.userAgent))
 
-  // A code, then polling until a signed-in device approves it; a new run for New code. Keyed on the server's id and
-  // address, not its object: the sign-in page refreshes the saved server while the dialog is open, and a new object must
-  // not throw away a code a phone is approving (the same as PhoneFirst).
-  useEffect(() => {
-    const abort = new AbortController()
-    const target = latest.current.server
-    void (async () => {
-      let code: string | null = null
-      try {
-        const req = await initiateQuickConnect(target)
-        if (abort.signal.aborted) return
-        code = req.code
-        setState({ kind: 'waiting', code })
-        const session = await waitForQuickConnect(target, req.secret, abort.signal)
-        setState({ kind: 'signed_in', name: session.user.name ?? '' })
-      } catch (err) {
-        if (abort.signal.aborted || (err instanceof SessionError && err.kind === 'cancelled')) return
-        const status = err instanceof SessionError ? err.status : null
-        // Jellyfin forgets a request after its minutes: polling then answers 404 (upstream polls on and shows the raw error)
-        if (status === 404 && code) {
-          setState({ kind: 'expired', code })
-          return
-        }
-        if (status === 401) latest.current.onQuickConnectRejected?.()
-        setFailures((n) => n + 1)
-        setState({ kind: 'error', message: latest.current.t('web_quick_connect_error'), detail: errorDetail(latest.current.t, err) })
-      }
-    })()
-    return () => abort.abort()
-  }, [server.id, server.url, run])
-
   // signed in: say as whom, then Home
   useEffect(() => {
     if (state.kind !== 'signed_in') return
-    const timer = setTimeout(() => latest.current.onSuccess(), SIGNED_IN_MS)
+    const timer = setTimeout(() => done.current(), SIGNED_IN_MS)
     return () => clearTimeout(timer)
   }, [state.kind])
 
@@ -100,16 +62,11 @@ export function QuickConnectDialog({ server, onClose, onSuccess, onUsePassword, 
     if (state.kind === 'expired' || state.kind === 'error') newCodeRef.current?.focus({ preventScroll: true })
   }, [state.kind])
 
-  const newCode = () => {
-    setState({ kind: 'starting' })
-    setRun((n) => n + 1)
-  }
-
   if (state.kind === 'signed_in') {
     return (
       <Dialog open onClose={onClose} variant="basic" label={t('web_qc_title')} className={styles.dialog} phoneSheet={false}>
         <div className={styles.signedIn} role="status" data-quick-connect-signed-in>
-          <SignInIcon name="check" size={36} strokeWidth={2.2} className={styles.check} />
+          <LineIcon name="check" size={36} strokeWidth={2.2} className={styles.check} />
           <p className={styles.signedInTitle}>{t('web_qc_signed_in_as', { name: state.name })}</p>
           <p className={styles.opening}>
             <CircularProgress size={16} />
@@ -123,6 +80,7 @@ export function QuickConnectDialog({ server, onClose, onSuccess, onUsePassword, 
   const code = state.kind === 'waiting' || state.kind === 'expired' ? state.code : null
   const expired = state.kind === 'expired'
   const broken = state.kind === 'error'
+  const detail = broken ? errorDetail(t, state.error) : null
   return (
     <Dialog open onClose={onClose} variant="basic" label={t('web_qc_title')} className={styles.dialog} phoneSheet={false} initialFocus={() => passwordRef.current}>
       <div className={styles.inner} data-quick-connect-dialog>
@@ -179,36 +137,40 @@ export function QuickConnectDialog({ server, onClose, onSuccess, onUsePassword, 
           )}
           {broken && (
             <p className={styles.problem} role="alert" data-testid="login-error">
-              <strong>{state.message}</strong>
-              {state.detail && <span>{state.detail}</span>}
+              <strong>{t('web_quick_connect_error')}</strong>
+              {detail && <span>{detail}</span>}
             </p>
           )}
-          <button
+          <WebButton
             ref={newCodeRef}
-            type="button"
-            className={clsx(styles.newCode, (expired || broken) && styles.main)}
+            kind={expired || broken ? 'primary' : 'outline'}
             onClick={newCode}
             disabled={state.kind === 'starting'}
-            data-focusable
             data-quick-connect-new-code
           >
-            <SignInIcon name="refresh" size={16} strokeWidth={2} />
+            <LineIcon name="refresh" size={16} strokeWidth={2} />
             {t('web_qc_new_code')}
-          </button>
+          </WebButton>
           {broken && failures > 2 && (
-            <button type="button" className={styles.link} onClick={() => void navigate(nav.debug())} data-focusable>
+            <WebButton kind="outline" size={32} className={clsx(styles.text, styles.accent)} onClick={() => void navigate(nav.debug())}>
               {t('show_debug_info')}
-            </button>
+            </WebButton>
           )}
         </section>
         <footer className={styles.footer}>
-          <button ref={passwordRef} type="button" className={styles.password} onClick={onUsePassword} data-focusable data-quick-connect-use-password>
-            <SignInIcon name="key" size={18} strokeWidth={1.8} />
+          <WebButton
+            kind="outline"
+            ref={passwordRef}
+            className={clsx(styles.text, styles.accent, styles.password)}
+            onClick={onUsePassword}
+            data-quick-connect-use-password
+          >
+            <LineIcon name="key" size={18} strokeWidth={1.8} />
             {t('web_qc_use_password')}
-          </button>
-          <button type="button" className={styles.close} onClick={onClose} data-focusable data-quick-connect-close>
+          </WebButton>
+          <WebButton kind="outline" className={clsx(styles.text, styles.close)} onClick={onClose} data-quick-connect-close>
             {t('web_qc_close')}
-          </button>
+          </WebButton>
         </footer>
       </div>
     </Dialog>

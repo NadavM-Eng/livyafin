@@ -1,5 +1,5 @@
 // Asks our server every 5 s, while this tab is visible, whether a new device waits to sign in as this person ("Someone wants to sign in as you"); slower after errors, never for administrators.
-import { useQuery } from '@tanstack/react-query'
+import { skipToken, useQuery } from '@tanstack/react-query'
 import { fetchQcPending, qcPopupAvailable } from '../../api/qcPopup/client'
 import type { QcPendingAnswer } from '../../api/qcPopup/types'
 import { qk } from '../../api/queryKeys'
@@ -15,10 +15,11 @@ let fails = 0
 
 /**
  * Polling, not a stream: an EventSource cannot send the Authorization header, and a token in the address would end up
- * in logs (plan section 2). Hidden tabs do not ask (TanStack pauses the interval) and ask at once on becoming visible.
- * Administrators are never asked about (security review 4, Q2; the server refuses them too).
+ * in logs (plan section 2). Hidden tabs do not ask (TanStack pauses the interval) and ask at once on becoming visible;
+ * neither does a page that would not show the card (`showing` false: the player, a slideshow), which asks at once on
+ * leaving it. Administrators are never asked about (security review 4, Q2; the server refuses them too).
  */
-export function useQcRequests() {
+export function useQcRequests(showing: boolean) {
   const session = useSession()
   const admin = session?.userDto.Policy?.IsAdministrator === true
   return useQuery<QcPendingAnswer>({
@@ -35,7 +36,7 @@ export function useQcRequests() {
         throw e
       }
     },
-    enabled: !!session && !admin && qcPopupAvailable(),
+    enabled: showing && !!session && !admin && qcPopupAvailable(),
     refetchInterval: (q) => (q.state.data?.off ? false : qcPollDelay(fails)),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
@@ -46,7 +47,8 @@ export function useQcRequests() {
 
 /** For the Quick Connect page: until when this person's pop-ups are paused (Q10), from the poller's last answer. */
 export function useQcPausedUntil(): number | null {
-  const q = useQuery<QcPendingAnswer>({ queryKey: qk(QC_PENDING), enabled: false })
+  // reads the poller's answer and never asks itself (skipToken: no fetch, and no "no queryFn" error in development)
+  const q = useQuery<QcPendingAnswer>({ queryKey: qk(QC_PENDING), queryFn: skipToken })
   // the server sends it only while the pause lasts
   return q.data?.pausedUntil ?? null
 }

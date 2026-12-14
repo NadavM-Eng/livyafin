@@ -2,13 +2,11 @@ import clsx from 'clsx'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useTranslate } from '../../common/useTranslate'
 import { formatClock } from '../../../lib/format'
+import { useMusicQueue } from '../../../stores/musicQueue'
 import { keepPressToControl } from '../../../ui/lib/touchIntent'
 import styles from './MusicSeekBar.module.css'
 
 export type MusicSeekBarProps = {
-  positionMs: number
-  durationMs: number
-  bufferedMs: number
   onSeek: (ms: number) => void
   onInteract: () => void
   stepBackMs: number
@@ -20,8 +18,12 @@ export type MusicSeekBarProps = {
  * seeks with a click, a drag or the arrow keys (-10 s / +30 s), since a pointer has no other way to seek.
  * Same look as the video player's bar: 6dp track (12dp focused), buffered @65%, progress in the border colour.
  */
-export function MusicSeekBar({ positionMs, durationMs, bufferedMs, onSeek, onInteract, stepBackMs, stepForwardMs }: MusicSeekBarProps) {
+export function MusicSeekBar({ onSeek, onInteract, stepBackMs, stepForwardMs }: MusicSeekBarProps) {
   const { t } = useTranslate()
+  // read here, not on the page: the position moves 4 times a second and only the bar shows it
+  const positionMs = useMusicQueue((s) => s.positionMs)
+  const durationMs = useMusicQueue((s) => s.durationMs)
+  const bufferedMs = useMusicQueue((s) => s.bufferedMs)
   const root = useRef<HTMLDivElement>(null)
   const [dragMs, setDragMs] = useState<number | null>(null)
   // the press and the drag are the bar's: no text selection, no drag-and-drop of a selection that covers it

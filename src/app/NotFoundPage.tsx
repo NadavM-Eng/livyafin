@@ -1,4 +1,5 @@
 // The page for an address the app does not know: the app's logo, a heading, one line of explanation, and buttons home and back.
+import { noHover } from '../lib/media'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -18,13 +19,13 @@ export function NotFoundPage() {
   const canGoBack = typeof window !== 'undefined' && window.history.length > 1
 
   useEffect(() => {
-    if (!matchMedia('(hover: none)').matches) home.current?.focus({ preventScroll: true })
+    if (!noHover()) home.current?.focus({ preventScroll: true })
   }, [])
 
   return (
     <main className={styles.page}>
       <div className={styles.card}>
-        <AppLogo size={72} />
+        <AppLogo className={styles.logo} />
         <h1 className={styles.title}>{t('web_not_found')}</h1>
         <p className={styles.message}>{t('web_not_found_message')}</p>
         <div className={styles.actions}>

@@ -1,0 +1,17 @@
+/* The confirmation's sentence and the typed-name field (K-Dialogs). */
+.body {
+  composes: w-secondary from global;
+  margin: 0;
+  color: var(--c-on-surface);
+  /* a sentence per line when the caller joins them with line breaks */
+  white-space: pre-line;
+}
+
+.typed {
+  composes: w-stack-6 from global;
+}
+
+.typedLabel {
+  composes: w-label from global;
+  color: var(--c-on-surface);
+}

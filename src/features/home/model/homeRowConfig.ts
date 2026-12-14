@@ -2,54 +2,15 @@
 // upstream's kotlinx serialization: class discriminator "type", Kotlin enum names for Wholphin enums,
 // Jellyfin wire names for SDK enums, default-valued keys omitted on write (encodeDefaults = false).
 import type { BaseItemKind, ItemSortBy, SortOrder } from '@jellyfin/sdk/lib/generated-client/models'
+import type { SortAndDirection } from '../../../lib/library/sort'
 import { dashedId } from '../../common/displayPreferences'
+import { DEFAULT_VIEW_OPTIONS, GENRE_VIEW_OPTIONS, LIVE_TV_VIEW_OPTIONS, type HomeRowViewOptions } from '../../common/rowViewOptions'
 import {
   ASPECT_RATIOS,
-  CARD_HEIGHT,
   CONTENT_SCALES,
   VIEW_IMAGE_TYPES,
-  type AspectRatioName,
-  type ContentScale,
-  type ViewImageType,
-} from '../../common/viewOptions'
+} from '../../../lib/library/viewOptions'
 
-export type HomeRowViewOptions = {
-  heightDp: number
-  spacing: number
-  contentScale: ContentScale
-  aspectRatio: AspectRatioName
-  imageType: ViewImageType
-  showTitles: boolean
-  useSeries: boolean
-  episodeContentScale: ContentScale
-  episodeAspectRatio: AspectRatioName
-  episodeImageType: ViewImageType
-}
-
-/** `HomeRowViewOptions()` (HomeRowConfig.kt:250-261). */
-export const DEFAULT_VIEW_OPTIONS: Readonly<HomeRowViewOptions> = Object.freeze({
-  heightDp: CARD_HEIGHT.poster,
-  spacing: 16,
-  contentScale: 'FILL',
-  aspectRatio: 'TALL',
-  imageType: 'PRIMARY',
-  showTitles: false,
-  useSeries: true,
-  episodeContentScale: 'FILL',
-  episodeAspectRatio: 'TALL',
-  episodeImageType: 'PRIMARY',
-})
-
-export const viewOptions = (o: Partial<HomeRowViewOptions> = {}): HomeRowViewOptions => ({ ...DEFAULT_VIEW_OPTIONS, ...o })
-
-/** `HomeRowViewOptions.genreDefault`. */
-export const GENRE_VIEW_OPTIONS: Readonly<HomeRowViewOptions> = Object.freeze(viewOptions({ heightDp: CARD_HEIGHT.episode, aspectRatio: 'WIDE' }))
-/** `HomeRowViewOptions.liveTvDefault`. */
-export const LIVE_TV_VIEW_OPTIONS: Readonly<HomeRowViewOptions> = Object.freeze(
-  viewOptions({ heightDp: CARD_HEIGHT.liveTv, aspectRatio: 'WIDE', contentScale: 'FIT' }),
-)
-
-export type SortAndDirection = { sort: ItemSortBy; direction: SortOrder }
 export type KeyValueEntry = { key: string; value: string }
 
 /** `HomeGetItemsFilter`; `minPremiereDate`/`maxPremiereDate` are kept but (as upstream) not sent. */

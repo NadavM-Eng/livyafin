@@ -39,7 +39,7 @@
  * | /debug                            | settings/DebugPage                    | Debug (no session needed: reachable from login failures) | fullscreen |
  * | /admin ...                       | admin/* (RequireAdmin > AdminLayout; table in docs/spec/admin/build-plan.md 3.2) | - | shell |
  * | /dev/login [?next&server=test]    | app/dev/DevLoginPage (DEV only)       | -                                       | -          |
- * | /dev/gallery                      | ui/gallery/GalleryPage (DEV only)     | -                                       | -          |
+ * | /dev/gallery                      | app/dev/gallery/GalleryPage (DEV only)| -                                       | -          |
  * | *                                 | app/NotFoundPage                      | -                                       | -          |
  *
  * UpdateApp (Android self-update) has no web route.
@@ -51,30 +51,16 @@ import { FullScreenLayout, RequireSession, RootLayout, SetupLayout } from './lay
 import { nav } from './nav'
 import { NotFoundPage } from './NotFoundPage'
 import { RouteError } from './RouteError'
-import { isShipped, type SubjectId } from '../features/admin/shell/subjects'
 
 function page(load: () => Promise<{ default: ComponentType }>): Pick<RouteObject, 'lazy'> {
   return { lazy: { Component: async () => (await load()).default } }
 }
 
-/**
- * Admin route: the page of its subject once the subject is `shipped` (features/admin/shell/subjects.ts), Overview before.
- * The admin pages load as one lazy group, so none of them is in the main chunk.
- */
-function adminPage(subject: SubjectId, load: () => Promise<{ default: ComponentType }>): Pick<RouteObject, 'lazy'> {
-  return {
-    lazy: {
-      Component: async () =>
-        (await (isShipped(subject) ? load() : import('../features/admin/overview/OverviewPage'))).default,
-    },
-  }
-}
-
 const devRoutes: RouteObject[] = import.meta.env.DEV
   ? [
       { path: 'dev/login', ...page(() => import('./dev/DevLoginPage')) },
-      { path: 'dev/gallery', ...page(() => import('../ui/gallery/GalleryPage')) },
       { path: 'dev/plugin-host', ...page(() => import('../features/admin/plugins/PluginHostDevPage')) },
+      { path: 'dev/gallery', ...page(() => import('./dev/gallery/GalleryPage')) },
     ]
   : []
 
@@ -149,37 +135,37 @@ export const routes: RouteObject[] = [
                     path: 'admin',
                     lazy: { Component: async () => (await import('../features/admin/shell/RequireAdmin')).RequireAdmin },
                     children: [
-                      { index: true, ...adminPage('overview', () => import('../features/admin/overview/OverviewPage')) },
-                      { path: 'server', ...adminPage('server', () => import('../features/admin/server/ServerPage')) },
-                      { path: 'server/requests', ...adminPage('server', () => import('../features/admin/seerrAccess/SeerrConnectionPage')) },
-                      { path: 'users', ...adminPage('users', () => import('../features/admin/users/UsersPage')) },
-                      { path: 'users/signups', ...adminPage('users', () => import('../features/admin/signups/SignupSettingsPage')) },
-                      { path: 'users/settings', ...adminPage('users', () => import('../features/admin/settingsDefaults/DefaultsPage')) },
-                      { path: 'users/:userId/settings', ...adminPage('users', () => import('../features/admin/settingsDefaults/PersonSettingsPage')) },
-                      { path: 'users/:userId', ...adminPage('users', () => import('../features/admin/users/UserPage')) },
-                      { path: 'libraries', ...adminPage('libraries', () => import('../features/admin/libraries/LibrariesPage')) },
-                      { path: 'libraries/defaults', ...adminPage('libraries', () => import('../features/admin/libraries/LibraryDefaultsPage')) },
-                      { path: 'libraries/:itemId', ...adminPage('libraries', () => import('../features/admin/libraries/LibraryPage')) },
-                      { path: 'playback', ...adminPage('playback', () => import('../features/admin/playback/PlaybackPage')) },
-                      { path: 'playback/transcoding', ...adminPage('playback', () => import('../features/admin/playback/TranscodingPage')) },
-                      { path: 'devices', ...adminPage('devices', () => import('../features/admin/devices/DevicesPage')) },
-                      { path: 'devices/:deviceId', ...adminPage('devices', () => import('../features/admin/devices/DevicePage')) },
-                      { path: 'activity', ...adminPage('devices', () => import('../features/admin/devices/ActivityPage')) },
-                      { path: 'statistics', ...adminPage('statistics', () => import('../features/admin/statistics/StatisticsPage')) },
-                      { path: 'plugins', ...adminPage('plugins', () => import('../features/admin/plugins/PluginsPage')) },
-                      { path: 'plugins/catalog', ...adminPage('plugins', () => import('../features/admin/plugins/PluginCatalogPage')) },
-                      { path: 'plugins/catalog/:packageGuid', ...adminPage('plugins', () => import('../features/admin/plugins/PluginInstallPage')) },
-                      { path: 'plugins/repositories', ...adminPage('plugins', () => import('../features/admin/plugins/PluginRepositoriesPage')) },
-                      { path: 'plugins/:pluginId', ...adminPage('plugins', () => import('../features/admin/plugins/PluginPage')) },
-                      { path: 'plugins/:pluginId/settings', ...adminPage('plugins', () => import('../features/admin/plugins/PluginSettingsPage')) },
+                      { index: true, ...page(() => import('../features/admin/overview/OverviewPage')) },
+                      { path: 'server', ...page(() => import('../features/admin/server/ServerPage')) },
+                      { path: 'server/requests', ...page(() => import('../features/admin/seerrAccess/SeerrConnectionPage')) },
+                      { path: 'users', ...page(() => import('../features/admin/users/UsersPage')) },
+                      { path: 'users/signups', ...page(() => import('../features/admin/signups/SignupSettingsPage')) },
+                      { path: 'users/settings', ...page(() => import('../features/admin/settingsDefaults/DefaultsPage')) },
+                      { path: 'users/:userId/settings', ...page(() => import('../features/admin/settingsDefaults/PersonSettingsPage')) },
+                      { path: 'users/:userId', ...page(() => import('../features/admin/users/UserPage')) },
+                      { path: 'libraries', ...page(() => import('../features/admin/libraries/LibrariesPage')) },
+                      { path: 'libraries/defaults', ...page(() => import('../features/admin/libraries/LibraryDefaultsPage')) },
+                      { path: 'libraries/:itemId', ...page(() => import('../features/admin/libraries/LibraryPage')) },
+                      { path: 'playback', ...page(() => import('../features/admin/playback/PlaybackPage')) },
+                      { path: 'playback/transcoding', ...page(() => import('../features/admin/playback/TranscodingPage')) },
+                      { path: 'devices', ...page(() => import('../features/admin/devices/DevicesPage')) },
+                      { path: 'devices/:deviceId', ...page(() => import('../features/admin/devices/DevicePage')) },
+                      { path: 'activity', ...page(() => import('../features/admin/devices/ActivityPage')) },
+                      { path: 'statistics', ...page(() => import('../features/admin/statistics/StatisticsPage')) },
+                      { path: 'plugins', ...page(() => import('../features/admin/plugins/PluginsPage')) },
+                      { path: 'plugins/catalog', ...page(() => import('../features/admin/plugins/PluginCatalogPage')) },
+                      { path: 'plugins/catalog/:packageGuid', ...page(() => import('../features/admin/plugins/PluginInstallPage')) },
+                      { path: 'plugins/repositories', ...page(() => import('../features/admin/plugins/PluginRepositoriesPage')) },
+                      { path: 'plugins/:pluginId', ...page(() => import('../features/admin/plugins/PluginPage')) },
+                      { path: 'plugins/:pluginId/settings', ...page(() => import('../features/admin/plugins/PluginSettingsPage')) },
                       { path: 'maintenance', element: <Navigate to={nav.admin.tasks()} replace /> },
-                      { path: 'maintenance/tasks', ...adminPage('maintenance', () => import('../features/admin/maintenance/TasksPage')) },
-                      { path: 'maintenance/tasks/:taskId', ...adminPage('maintenance', () => import('../features/admin/maintenance/TaskPage')) },
-                      { path: 'maintenance/backups', ...adminPage('maintenance', () => import('../features/admin/maintenance/BackupsPage')) },
-                      { path: 'maintenance/logs', ...adminPage('maintenance', () => import('../features/admin/maintenance/LogsPage')) },
-                      { path: 'maintenance/logs/:name', ...adminPage('maintenance', () => import('../features/admin/maintenance/LogViewerPage')) },
-                      { path: 'network', ...adminPage('network', () => import('../features/admin/network/NetworkPage')) },
-                      { path: 'livetv', ...adminPage('livetv', () => import('../features/admin/livetv/LiveTvAdminPage')) },
+                      { path: 'maintenance/tasks', ...page(() => import('../features/admin/maintenance/TasksPage')) },
+                      { path: 'maintenance/tasks/:taskId', ...page(() => import('../features/admin/maintenance/TaskPage')) },
+                      { path: 'maintenance/backups', ...page(() => import('../features/admin/maintenance/BackupsPage')) },
+                      { path: 'maintenance/logs', ...page(() => import('../features/admin/maintenance/LogsPage')) },
+                      { path: 'maintenance/logs/:name', ...page(() => import('../features/admin/maintenance/LogViewerPage')) },
+                      { path: 'network', ...page(() => import('../features/admin/network/NetworkPage')) },
+                      { path: 'livetv', ...page(() => import('../features/admin/livetv/LiveTvAdminPage')) },
                     ],
                   },
                 ],

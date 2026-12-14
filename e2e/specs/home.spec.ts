@@ -332,6 +332,8 @@ async function homeCardsLeftBehind(page: import('@playwright/test').Page): Promi
 
 test('Home lets go of the cards of the Home it replaced: opening a card and coming Back keeps no old cards in memory', { tag: [TAG.keyboard] }, async ({ page, app }) => {
   await app.goto('/')
+  // the cards must open their item pages, not play (a Continue watching card plays by default)
+  await app.setPreference('homeClickToPlay', false)
   await app.expectHome()
   await expect.poll(() => app.focusedHomePos()).toBe('0:0')
   for (const col of [1, 2, 3]) {
@@ -350,6 +352,8 @@ test('Home lets go of the cards of the Home it replaced: opening a card and comi
 
 test('Home lets go of its old cards also when browsing with the mouse: a card and a library opened and closed again', { tag: [TAG.desktop] }, async ({ page, app }) => {
   await app.goto('/')
+  // the cards must open their item pages, not play (a Continue watching card plays by default)
+  await app.setPreference('homeClickToPlay', false)
   await app.expectHome()
   for (const col of [1, 2]) {
     // a keyboard move first (Home remembers the focused card), then the mouse

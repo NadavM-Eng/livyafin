@@ -9,11 +9,11 @@
       "src/features/admin/shell/subjects.ts"
     ],
     "find": "Inspect: the drawer item with data-drawer-id=\"admin\"; routes under /admin in src/app/routes.tsx",
-    "note": "a subject shows up only when its shipped flag in subjects.ts is true"
+    "note": "the side menu lists every subject in subjects.ts, in its order"
   },
   {
     "area": "Admin",
-    "see": "The admin Overview page (design D, charts): the top bar with period, library and person filters, four solid tiles, chart panels, Now playing, media volumes, running tasks",
+    "see": "The admin Overview page (design D, charts): the top bar with period, library and person filters, three solid tiles, chart panels, Now playing, and Disks and Running tasks only while a disk is nearly full or a task runs",
     "files": [
       "src/features/admin/overview/OverviewPage.tsx",
       "src/features/admin/overview/FilterBar.tsx",
@@ -31,15 +31,15 @@
     "files": [
       "src/features/admin/api/playStats.ts",
       "src/features/admin/api/statsQueries.ts",
-      "src/features/admin/overview/statsModel.ts",
+      "src/features/admin/api/statsModel.ts",
       "src/features/admin/overview/useOverviewStats.ts",
       "src/features/admin/overview/LibraryChart.tsx",
       "src/features/admin/overview/WatchChart.tsx",
       "src/features/admin/overview/PlaysPerDayChart.tsx",
       "src/features/admin/overview/AppsChart.tsx",
-      "src/features/admin/overview/SignInsChart.tsx",
-      "src/features/admin/overview/useChartTip.ts",
-      "src/features/admin/overview/ChartTipBox.tsx"
+      "src/features/admin/ui/SignInsChart.tsx",
+      "src/features/admin/ui/useChartTip.ts",
+      "src/features/admin/ui/ChartTipBox.tsx"
     ],
     "find": "Inspect: data-admin-chart, data-stats-source on the page (plugin or core); a chart's hover value is data-admin-chart-tip",
     "note": "the plugin's SQL endpoint runs anything, so playStats.ts sends only two fixed SELECTs (isReadOnlySelect guards every call); the plugin stores server-local time, converted with the offset the first SELECT reads"
@@ -92,6 +92,19 @@
   },
   {
     "area": "Admin",
+    "see": "What the user page says about a password (Set / None on Jellyfin 10.11; \"Not reported\" on 12, where every account claims one), Remove password with its ticked \"also switch off own name and password\", and the line in Add user that an account without a password is made shared",
+    "files": [
+      "src/features/admin/users/passwordState.ts",
+      "src/features/admin/users/UserPage.tsx",
+      "src/features/admin/users/AddUserDialog.tsx",
+      "src/features/admin/users/createUser.ts",
+      "src/features/admin/users/removePassword.ts"
+    ],
+    "find": "data-admin-field=\"password\"; data-admin-remove-password, data-admin-check=\"mark-shared\"; data-admin-add-user-shared",
+    "note": "Jellyfin 12 made UserDto.HasPassword obsolete (always true); Add user without a password switches off EnableUserPreferenceAccess before the password is removed (security review 14 J2, J3)"
+  },
+  {
+    "area": "Admin",
     "see": "The admin Server page: general settings, branding, about, paths and disks, API keys, restart and shut down",
     "files": [
       "src/features/admin/server/ServerPage.tsx",
@@ -122,7 +135,7 @@
       "src/features/admin/ui/PageBar.tsx",
       "src/features/admin/ui/StatTile.tsx",
       "src/features/admin/ui/Panel.tsx",
-      "src/features/admin/ui/FormRow.tsx",
+      "src/ui/web/FormRow.tsx",
       "src/features/admin/ui/SaveBar.tsx",
       "src/features/admin/ui/DangerStrip.tsx",
       "src/features/admin/ui/FolderBrowser.tsx"
@@ -342,9 +355,10 @@
     "area": "Sidebar and shell",
     "see": "Focus returning to the same card or row when you press Back to a page",
     "files": [
-      "src/app/shell/useFocusRestore.ts"
+      "src/app/shell/useFocusRestore.ts",
+      "src/lib/sessionTable.ts"
     ],
-    "find": "data-focus-key attribute on a focusable element; sessionStorage key wholphin.focus.v1; data-no-focus-restore opts out"
+    "find": "data-focus-key attribute on a focusable element; sessionStorage key wholphin.focus.v1 (kept in memory, written when the tab is hidden or left: sessionTable.ts); data-no-focus-restore opts out"
   },
   {
     "area": "Sidebar and shell",
@@ -489,7 +503,28 @@
       "src/app/dev/DevLoginPage.tsx",
       "src/app/routes.tsx"
     ],
-    "find": "Route /dev/login (only when running the dev server); also /dev/gallery in routes.tsx"
+    "find": "Route /dev/login (only when running the dev server)"
+  },
+  {
+    "area": "Routes and addresses",
+    "see": "Developer-only component gallery: every button, switch, field, menu, dialog, row, table, tip and icon of the TV kit, the web look and the admin kit, in all their states, side by side (/dev/gallery)",
+    "files": [
+      "src/app/dev/gallery/GalleryPage.tsx",
+      "src/app/dev/gallery/Specimen.tsx",
+      "src/app/dev/gallery/forcedStates.ts",
+      "src/app/routes.tsx"
+    ],
+    "find": "Route /dev/gallery (only when running the dev server); one *Section.tsx per kind of component"
+  },
+  {
+    "area": "Routes and addresses",
+    "see": "Developer-only: sign-up, password resets and Request content working in `npm run dev` (our real server routes on the throwaway Jellyfin and a Seerr stand-in)",
+    "files": [
+      "tools/dev-stack/vite.ts",
+      "tools/dev-stack/signup.ts",
+      "e2e/fixtures/devStack.ts"
+    ],
+    "find": "Open /__dev/stack once (sets the wh-dev-stack cookie; ?off=1 removes it); POST /__dev/stack {op} sets the state (reset, add, approve, connection, person, noPassword); this machine only (403 for others); tests: tools/dev-stack/*.test.ts on the real routes, src/api/signup/plainApi.ts for the app's pure tests"
   },
   {
     "area": "Errors and loading",
@@ -556,9 +591,10 @@
     "see": "Scroll position that returns when you press Back (window and inner lists like grids)",
     "files": [
       "src/app/useScrollRestore.ts",
-      "src/app/layouts.tsx"
+      "src/app/layouts.tsx",
+      "src/lib/sessionTable.ts"
     ],
-    "find": "<ScrollRestoration> in layouts.tsx for the window; useScrollRestore('key') hook for inner lists; sessionStorage key wholphin.scroll.v1"
+    "find": "<ScrollRestoration> in layouts.tsx for the window; useScrollRestore('key') hook for inner lists; sessionStorage key wholphin.scroll.v1 (kept in memory, written when the tab is hidden or left: sessionTable.ts)"
   },
   {
     "area": "Start-up",
@@ -601,10 +637,11 @@
       "public/icons/favicon-16.png",
       "public/icons/favicon-32.png",
       "public/icons/favicon-48.png",
-      "tools/gen-icons.mjs"
+      "tools/gen-icons.mjs",
+      "tools/livyafin-icon.svg"
     ],
     "find": "Inspect: <link rel=\"manifest\"> and <meta name=\"theme-color\"> in index.html",
-    "note": "icons are rendered from the app logo by node tools/gen-icons.mjs; installed from a phone's home screen the app runs without the address bar (display: standalone); checked by tools/web-manifest.test.ts"
+    "note": "icons are rendered from tools/livyafin-icon.svg by node tools/gen-icons.mjs; installed from a phone's home screen the app runs without the address bar (display: standalone); checked by tools/web-manifest.test.ts"
   },
   {
     "area": "Themes and size",
@@ -674,11 +711,11 @@
   },
   {
     "area": "Preferences storage",
-    "see": "Reset of all settings or only subtitle settings",
+    "see": "Reset of all settings",
     "files": [
       "src/stores/preferences.ts"
     ],
-    "find": "functions resetPrefs and resetSubtitlePrefs"
+    "find": "function resetPrefs"
   },
   {
     "area": "Sessions and sign-in",
@@ -715,6 +752,17 @@
       "src/api/session.ts"
     ],
     "find": "localStorage key wholphin.deviceId; CLIENT_NAME and deviceNameFromUserAgent in api/session.ts"
+  },
+  {
+    "area": "Shared parts",
+    "see": "The app's name, Livyafin: the sign-in wordmark, the whale mark before it, the About and License headings, the admin Server page's About row (the browser tab and the installed app take it from index.html and public/manifest.webmanifest)",
+    "files": [
+      "src/lib/buildInfo.ts",
+      "src/features/setup/Wordmark.tsx",
+      "index.html",
+      "public/manifest.webmanifest"
+    ],
+    "find": "APP_NAME in lib/buildInfo.ts; upstream strings that say Wholphin are renamed by tools/gen-strings.ts (UPSTREAM_APP_NAME)"
   },
   {
     "area": "Sessions and sign-in",
@@ -802,7 +850,7 @@
     "files": [
       "src/api/seerr/queries.ts"
     ],
-    "find": "hooks useDiscoverRow, useGenreSlider, useDiscoverSearch, useDiscoverPager, useRequests, useMovieDetails, useTvDetails, useRelated, usePersonCredits"
+    "find": "hooks useDiscoverRow, useGenreSlider, useTitleSearch, useDiscoverPager, useRequests, useTitleDetails, useRelated, usePersonCredits"
   },
   {
     "area": "Discover (Seerr)",
@@ -846,11 +894,11 @@
   },
   {
     "area": "Remembered choices",
-    "see": "The audio and subtitle track the app remembers for a movie or a whole series, and subtitle delay",
+    "see": "The audio and subtitle track the app remembers for a movie or a whole series",
     "files": [
       "src/stores/playbackChoices.ts"
     ],
-    "find": "localStorage key wholphin.playbackChoices.v1.<serverId>:<userId>; functions saveTrackSelection, getSeriesTrackChoices, saveSubtitleDelay, saveItemPlayback (chosen version), deleteChosenStreams (\"Clear track choices\")"
+    "find": "localStorage key wholphin.playbackChoices.v1.<serverId>:<userId>; functions saveTrackSelection, getSeriesTrackChoices, saveItemPlayback (chosen version), deleteChosenStreams (\"Clear track choices\")"
   },
   {
     "area": "Remembered choices",
@@ -913,7 +961,7 @@
     "files": [
       "src/lib/format.ts"
     ],
-    "find": "functions formatDuration, formatRuntime, formatTimeLeft, formatEndsAt, formatDate, formatDateTime, formatSeasonEpisode, abbreviateNumber, seriesProductionYears"
+    "find": "functions formatDuration, formatRuntime, formatEndsAt, formatDate, formatSeasonEpisode, abbreviateNumber, seriesProductionYears"
   },
   {
     "area": "Formatting",
@@ -955,17 +1003,6 @@
     ],
     "find": "Search for the component name, e.g. `export { ItemRow`",
     "note": "Every shared component is re-exported here"
-  },
-  {
-    "area": "Shared parts",
-    "see": "The developer-only gallery page showing every shared part in all themes",
-    "files": [
-      "src/ui/gallery/GalleryPage.tsx",
-      "src/ui/gallery/GalleryPage.module.css",
-      "src/ui/gallery/samples.ts"
-    ],
-    "find": "Route /dev/gallery; the theme switcher has data-theme-button=\"BLUE\" etc.",
-    "note": "Dev only, English text on purpose; samples.ts draws the fake posters"
   },
   {
     "area": "Shared parts",
@@ -1159,9 +1196,10 @@
     "files": [
       "src/ui/cards/DiscoverItemCard.tsx",
       "src/ui/cards/DiscoverItemCard.module.css",
+      "src/ui/cards/AvailabilityBadge.tsx",
       "src/ui/cards/CardFrame.tsx"
     ],
-    "find": "Inspect: role=\"img\" badge with the availability label; CSS classes DiscoverItemCard_badge, DiscoverItemCard_chip"
+    "find": "Inspect: role=\"img\" badge with the availability label; CSS classes AvailabilityBadge_badge, DiscoverItemCard_badge (its corner), DiscoverItemCard_chip"
   },
   {
     "area": "Cards",
@@ -1263,7 +1301,7 @@
       "src/ui/rows/letterAt.ts"
     ],
     "find": "Search for letterAtRects; @media (pointer: coarse) in AlphabetPicker.module.css",
-    "note": "the grids keep only the last letter's jump (jumpSeq in LibraryGrid, TileGrid, PhotoFolderView)"
+    "note": "the grids keep only the last letter's jump (jumpSeq in LibraryGrid, TileGrid)"
   },
   {
     "area": "Dialogs and menus",
@@ -1281,11 +1319,25 @@
     "files": [
       "src/ui/overlays/DialogPopup.tsx",
       "src/ui/overlays/DialogPopup.module.css",
+      "src/ui/web/WebDialog.tsx",
+      "src/ui/web/Menu.tsx",
       "src/ui/overlays/Dialog.tsx",
       "src/ui/overlays/ListItem.tsx"
     ],
-    "find": "Inspect: role=\"menu\" with aria-label = the title, rows have role=\"menuitem\"; class DialogPopup_list",
-    "note": "Its background is drawn by Dialog.tsx, not DialogPopup.module.css; also used by the player's menus"
+    "find": "Inspect: role=\"menu\" with aria-label = the title, rows have role=\"menuitem\"; class DialogPopup_list (after a touch) or Menu_list (after a mouse or the keyboard)",
+    "note": "After a mouse or the keyboard it is the web kit's dialog with the menu's rows (MenuList); after a touch the TV's list (ListItem), and always for the slideshow and the Live TV guide (tv)"
+  },
+  {
+    "area": "Dialogs and menus",
+    "see": "The frame of every dialog on a web page (Settings, Calendar, Requests, account, admin): the title at the start, × at the end, a quiet Cancel then the action; a sheet along the bottom on phones",
+    "files": [
+      "src/ui/web/WebDialog.tsx",
+      "src/ui/web/WebDialog.module.css",
+      "src/ui/web/DialogButtons.tsx",
+      "src/ui/overlays/Dialog.tsx"
+    ],
+    "find": "Inspect data-web-dialog, data-web-dialog-buttons, data-web-dialog-close",
+    "note": "It draws on the TV Dialog underneath (focus trap, Escape, Back, the phone sheet); TV-look pages keep the TV frame for their own panels (View options)"
   },
   {
     "area": "Dialogs and menus",
@@ -1321,42 +1373,41 @@
     "see": "The long-press / right-click menu on a card or row (Play, Mark watched, Favourite, Delete…)",
     "files": [
       "src/ui/overlays/ContextMenu.tsx",
-      "src/ui/overlays/ContextMenu.module.css",
       "src/ui/lib/contextMenu.ts",
-      "src/ui/overlays/DropdownMenu.tsx"
+      "src/ui/web/Menu.tsx"
     ],
-    "find": "Right-click a card; role=\"menu\" popup at the pointer, or a centered dialog for keyboard Menu key and touch",
-    "note": "Right-click opens a small menu at the pointer (DropdownMenu); keyboard and touch open the centered list (DialogPopup)"
+    "find": "Right-click a card; role=\"menu\" pop-up at the pointer (dropped from the card after the Menu key or its more button), a centered dialog after a touch",
+    "note": "On a computer it is the web kit's Menu (CLAUDE.md \"PC versus TV\"); after a touch the centered list (DialogPopup)"
   },
   {
     "area": "Dialogs and menus",
-    "see": "A small drop-down menu under a button (Sort, Filter) or at the mouse pointer",
+    "see": "Every small menu: under a button (Sort, Filter, ⋮, More, the calendar's view, Request in 4K) or at the mouse pointer",
     "files": [
-      "src/ui/overlays/DropdownMenu.tsx",
-      "src/ui/overlays/DropdownMenu.module.css",
+      "src/ui/web/Menu.tsx",
+      "src/ui/web/Menu.module.css",
       "src/ui/lib/menuPosition.ts"
     ],
-    "find": "Inspect: role=\"menu\" with data-focus-trap; classes DropdownMenu_menu, DropdownMenu_header",
+    "find": "Inspect: role=\"menu\" with data-focus-trap; classes Menu_menu, Menu_header",
     "note": "Where it opens (below, above, near the edge) is menuPosition.ts"
   },
   {
     "area": "Dialogs and menus",
-    "see": "One row of a drop-down menu (icon and label, inverts when focused)",
+    "see": "One row of a menu (an icon, the label, a key, a reason or a switch at the end; red when it removes something)",
     "files": [
-      "src/ui/overlays/DropdownMenuItem.tsx",
-      "src/ui/overlays/DropdownMenuItem.module.css"
+      "src/ui/web/Menu.tsx",
+      "src/ui/web/Menu.module.css"
     ],
-    "find": "CSS class DropdownMenuItem_item; row has data-focusable"
+    "find": "CSS class Menu_item; row has data-focusable"
   },
   {
     "area": "Dialogs and menus",
-    "see": "A yes/no confirmation pop-up, and the red \"Delete item\" confirmation",
+    "see": "A yes/no confirmation pop-up, and the red danger confirmation (delete, replace; a name to type when data is lost)",
     "files": [
-      "src/ui/overlays/ConfirmDialog.tsx",
-      "src/ui/overlays/ConfirmDialog.module.css",
-      "src/ui/overlays/Dialog.tsx"
+      "src/ui/web/Confirm.tsx",
+      "src/ui/web/Confirm.module.css",
+      "src/ui/web/WebDialog.tsx"
     ],
-    "find": "CSS classes ConfirmDialog_title, ConfirmDialog_deleteHeading, ConfirmDialog_buttons"
+    "find": "Inspect data-admin-confirm, data-admin-confirm-ok, data-admin-confirm-cancel"
   },
   {
     "area": "Dialogs and menus",
@@ -1364,7 +1415,7 @@
     "files": [
       "src/ui/lib/useCloseOnBack.ts",
       "src/ui/overlays/Dialog.tsx",
-      "src/ui/overlays/DropdownMenu.tsx",
+      "src/ui/lib/useAnchoredOverlay.ts",
       "src/app/AppShell.tsx",
       "src/features/playback/ui/PlayerSheet.tsx"
     ],
@@ -1418,17 +1469,16 @@
       "src/ui/inputs/Switch.tsx",
       "src/ui/inputs/Switch.module.css"
     ],
-    "find": "Inspect: role=\"switch\"; CSS classes Switch_track, Switch_thumb, Switch_checked"
+    "find": "Inspect: role=\"switch\"; CSS classes Switch_switch, Switch_thumb, Switch_tick, Switch_on"
   },
   {
     "area": "Inputs",
-    "see": "A full row with a label and an on/off switch",
+    "see": "A full row with a label and an on/off switch (the item editor, the admin forms)",
     "files": [
-      "src/ui/inputs/SwitchWithLabel.tsx",
-      "src/ui/inputs/SwitchWithLabel.module.css",
+      "src/ui/web/FormRow.tsx",
       "src/ui/inputs/Switch.tsx"
     ],
-    "find": "Inspect: role=\"switch\" on the row; CSS class SwitchWithLabel_row"
+    "find": "SwitchRow in src/ui/web/FormRow.tsx: the whole row is a label, so a click anywhere toggles"
   },
   {
     "area": "Text and tabs",
@@ -1492,31 +1542,12 @@
   },
   {
     "area": "Text and tabs",
-    "see": "The five-star \"Your rating\" picker",
-    "files": [
-      "src/ui/text/StarRating.tsx",
-      "src/ui/text/StarRating.module.css",
-      "src/ui/lib/starRating.ts"
-    ],
-    "find": "Inspect: role=\"radiogroup\" with stars role=\"radio\"; CSS class StarRating_pill"
-  },
-  {
-    "area": "Text and tabs",
     "see": "The small chips for video/audio/subtitle streams (codec, language, \"+2\")",
     "files": [
       "src/ui/text/StreamChip.tsx",
       "src/ui/text/StreamChip.module.css"
     ],
     "find": "CSS class StreamChip_chip"
-  },
-  {
-    "area": "Text and tabs",
-    "see": "A small grey label above a value (\"Genres\", \"Director\") on detail pages",
-    "files": [
-      "src/ui/text/TitleValueText.tsx",
-      "src/ui/text/TitleValueText.module.css"
-    ],
-    "find": "Search for `TitleValueText`; CSS class TitleValueText_root"
   },
   {
     "area": "Text and tabs",
@@ -1560,13 +1591,11 @@
     "area": "Feedback",
     "see": "A small pop-up message at the bottom (toast), e.g. after saving or on an error",
     "files": [
-      "src/ui/feedback/Toast.tsx",
-      "src/ui/feedback/Toast.module.css",
-      "src/ui/feedback/ToastViewport.tsx",
-      "src/app/ToastContainer.tsx"
+      "src/app/ToastContainer.tsx",
+      "src/app/ToastContainer.module.css",
+      "src/app/toast.ts"
     ],
-    "find": "Inspect: role=\"status\" with aria-live=\"polite\"; CSS classes Toast_toast, ToastViewport_viewport",
-    "note": "Look and position are here; when toasts appear and queue is in src/app/toast.ts and ToastContainer.tsx. Not what the app shows: only the UI gallery (/dev/gallery) uses this one. The messages you see come from src/app/ToastContainer.tsx"
+    "find": "Inspect: role=\"status\" with aria-live=\"polite\"; CSS class ToastContainer_*"
   },
   {
     "area": "Icons",
@@ -1596,13 +1625,11 @@
   },
   {
     "area": "Icons",
-    "see": "The Wholphin logo (cube icon or the banner with the name)",
+    "see": "The app's whale mark (the sign-in row before the name, the not-found page)",
     "files": [
-      "src/ui/icons/AppLogo.tsx",
-      "src/ui/assets/app_logo_foreground.webp",
-      "src/ui/assets/app_banner_foreground.png"
+      "src/ui/icons/AppLogo.tsx"
     ],
-    "find": "Search for `AppLogo`; variant=\"icon\" or \"banner\""
+    "find": "Search for `<AppLogo`; the caller's class sets its height and colour"
   },
   {
     "area": "Focus and input",
@@ -1681,9 +1708,10 @@
     "files": [
       "src/ui/rows/scrollMemory.ts",
       "src/ui/rows/ItemRow.tsx",
-      "src/ui/rows/CardGrid.tsx"
+      "src/ui/rows/CardGrid.tsx",
+      "src/lib/sessionTable.ts"
     ],
-    "find": "Search for `saveScroll` / `loadScroll`; rows and grids pass a restoreKey"
+    "find": "Search for `saveScroll` / `loadScroll`; rows and grids pass a restoreKey; sessionStorage key wholphin.rowScroll.v1 (kept in memory, written when the tab is hidden or left)"
   },
   {
     "area": "Data helpers",
@@ -1731,13 +1759,13 @@
   },
   {
     "area": "Sign-in (setup)",
-    "see": "The big title, the server-name subtitle and the red message at the bottom of the server and user pickers",
+    "see": "The big title and the red message at the bottom of the server picker",
     "files": [
       "src/features/setup/SetupFrame.tsx",
       "src/features/setup/SetupFrame.module.css"
     ],
     "find": "CSS classes frame, column, header, title, subtitle, message in SetupFrame.module.css; the message has role=\"alert\"",
-    "note": "Shared by Select Server and Select User. The message slides in only on the server picker (animateMessage)."
+    "note": "Only Select Server uses it (the sign-in page draws its own); the message slides when it changes."
   },
   {
     "area": "Sign-in (setup)",
@@ -1777,7 +1805,7 @@
     "files": [
       "src/features/setup/SetupDialog.tsx",
       "src/features/setup/setup.module.css",
-      "src/features/setup/useKeyboardInset.ts",
+      "src/ui/lib/useKeyboardInset.ts",
       "src/ui/overlays/Dialog.tsx"
     ],
     "find": "CSS classes dialog, dialogWide, dialogCompact, dialogColumn in setup.module.css; the background colour is computed in function elevated() in SetupDialog.tsx",
@@ -1793,8 +1821,8 @@
       "src/features/setup/PersonCircle.tsx",
       "src/features/setup/UserListPage.tsx"
     ],
-    "find": "routes /setup/users and /setup/login; data-who-is-watching (the page), data-people-grid, data-testid=\"user-card\" (data-user-id, data-user-name, data-known), data-testid=\"add-user\" ('Another account'), data-change-server, data-quick-connect; string keys web_login_whos_watching, web_login_people_count, web_login_another, web_login_change_server, web_login_wordmark",
-    "note": "/setup/login?username=…&mode=password is the same screen with the password panel open; /setup/login without mode opens the Quick Connect dialog (LoginPage.tsx only re-exports UserListPage.tsx). Circle sizes are in PeopleGrid.module.css"
+    "find": "routes /setup/users and /setup/login; data-who-is-watching (the page), data-people-grid, data-testid=\"user-card\" (data-user-id, data-user-name, data-known), data-testid=\"add-user\" ('Another account'), data-change-server, data-quick-connect; string keys web_login_whos_watching, web_login_people_count, web_login_another, web_login_change_server; the wordmark is APP_NAME (lib/buildInfo.ts)",
+    "note": "/setup/login?username=…&mode=password is the same screen with the password panel open; /setup/login without mode opens the Quick Connect dialog (LoginPage.tsx only re-exports UserListPage.tsx); what the address opens is useSignInRoute.ts, where focus goes useSignInFocus.ts. Circle sizes are in PeopleGrid.module.css"
   },
   {
     "area": "Sign-in (setup)",
@@ -1832,21 +1860,20 @@
     "see": "'Create an account' on the sign-in page: 'Coming soon' while this server has no sign-up, hidden while sign-ups are closed or while a request card shows (requestCardShows), the form when open",
     "files": [
       "src/features/setup/SwitchUserScreen.tsx",
-      "src/features/setup/SignUpSoonNotice.tsx",
       "src/features/setup/CalmNotice.tsx",
       "src/api/signup/index.ts",
       "src/features/setup/useSignupQueries.ts"
     ],
-    "find": "data-create-account (the button), data-signup-soon (the notice); signupAvailable() and signupEntry() in src/api/signup/index.ts (/config.json signup: true, or VITE_SIGNUP_MOCK=1); open or closed comes from useSignupInfo"
+    "find": "data-create-account (the button), data-signup-soon (the notice, a CalmNotice); signupAvailable() in src/api/signup/index.ts (/config.json signup: true; in development the dev stack, tools/dev-stack/vite.ts); open or closed comes from useSignupInfo"
   },
   {
     "area": "Sign-in (setup)",
     "see": "The עברית | English switch (with a globe) in the top row of the sign-in, sign-up and reset pages, before the clock; on phones it takes the clock's place; applies at once, remembered in this browser; a signed-in person's own language setting wins",
     "files": [
-      "src/features/setup/PageLanguageSwitch.tsx",
+      "src/ui/inputs/PageLanguageSwitch.tsx",
       "src/features/setup/Wordmark.tsx",
       "src/i18n/index.ts",
-      "src/features/setup/LanguageSwitch.module.css"
+      "src/ui/inputs/PageLanguageSwitch.module.css"
     ],
     "find": "data-page-language; chooseLanguage / chosenLanguage (localStorage wholphin.language.v1) in src/i18n/index.ts, used by setLanguage(null); string web_page_language"
   },
@@ -1868,7 +1895,6 @@
       "server/signup/routes.ts",
       "src/api/signup/events.ts",
       "src/api/signup/client.ts",
-      "src/api/signup/mock.ts",
       "src/features/setup/useSignupQueries.ts"
     ],
     "find": "POST /wh-api/signup/events (ticket in the body), GET /wh-api/signup/admin/events; createSignupEvents (pools, L1 re-check by ticket, ping re-check of the admin), followEvents / readEventStream, signupApi.events and signupApi.admin.events, followRequest in useSignupQueries; design docs/spec/auth/live-status-channel-plan.md"
@@ -1898,7 +1924,7 @@
   },
   {
     "area": "Sign-in (setup)",
-    "see": "Quick Connect for everyone signed in: the drawer's 'Quick Connect' item in the pinned footer (Admin, Quick Connect, Settings; only when the server has it on) and its approve page, code field focused; the same form in Settings",
+    "see": "Quick Connect for everyone signed in: the drawer's 'Quick Connect' item in the pinned footer (Admin, Quick Connect, Settings; only when the server has it on) and its approve page, code field focused; Settings › Profile › Quick Connect opens the same page",
     "files": [
       "src/app/shell/NavDrawer.tsx",
       "src/app/shell/drawerItems.ts",
@@ -1906,8 +1932,8 @@
       "src/app/shell/NavDrawer.module.css",
       "src/features/settings/QuickConnectPage.tsx",
       "src/features/settings/QuickConnectApprove.tsx",
-      "src/features/settings/QuickConnectPreference.tsx",
-      "src/features/settings/useQuickConnectEnabled.ts"
+      "src/features/settings/PreferenceRow.tsx",
+      "src/api/hooks/useQuickConnectEnabled.ts"
     ],
     "find": "QUICK_CONNECT_ID, nav.quickConnect() (/quick-connect), footerRef and data-over (the hairline) in NavDrawer, .footer (sticky, static under 420 high), data-quick-connect-page, data-quick-connect-approve; strings quick_connect, web_quick_connect_approve*"
   },
@@ -1917,10 +1943,11 @@
     "files": [
       "src/features/setup/QuickConnectDialog.tsx",
       "src/features/setup/PhoneFirst.tsx",
+      "src/features/setup/useQuickConnectSignIn.ts",
       "src/i18n/extra/en.json",
       "src/i18n/extra/he.json"
     ],
-    "find": "web_quick_connect_instructions, web_quick_connect_then, web_reset_phone_*, web_reset_step1-3; Hebrew uses the owner’s term התחברות מהירה (quick_connect overridden in extra/he.json)"
+    "find": "web_qc_* (the dialog), web_reset_phone_*, web_reset_step1-3; Hebrew uses the owner’s term התחברות מהירה (quick_connect overridden in extra/he.json)"
   },
   {
     "area": "Sign-in (setup)",
@@ -1928,15 +1955,14 @@
     "files": [
       "src/features/setup/QuickConnectQr.tsx",
       "src/features/setup/useQrNonce.ts",
-      "src/features/settings/quickConnectLink.ts",
+      "src/api/qcPopup/quickConnectLink.ts",
       "src/features/settings/QuickConnectPage.tsx",
-      "src/features/settings/QuickConnectTap.tsx",
-      "src/features/settings/QuickConnectApprove.tsx",
+      "src/features/settings/QuickConnectAfterScan.tsx",
       "server/qcPopup/qrRoutes.ts",
       "server/qcPopup/home.ts",
       "src/app/startup.ts"
     ],
-    "find": "data-quick-connect-qr (the link), data-quick-connect-qr-device, data-quick-connect-tap, data-quick-connect-fallback; /wh-api/qc/qr and /qr/check; QC_ONE_TAP, QC_HOME_NAME; config.json qcQr; captureQuickConnectTap at start-up; strings web_qc_scan*, web_qc_tap_*, web_qc_signed_in_as; library uqr",
+    "find": "data-quick-connect-qr (the link), data-quick-connect-qr-device, data-quick-connect-scan (home, or why the code is typed), data-quick-connect-scan-device; /wh-api/qc/qr and /qr/check; QC_ONE_TAP, QC_HOME_NAME; config.json qcQr; captureQuickConnectTap at start-up; strings web_qc_scan*, web_qc_tap_*, web_qc_signed_in_as; library uqr",
     "note": "one tap only when our server says both devices are at home (its own networks, or exactly the site's public IPv4; never loopback) and the person is no administrator; off unless QC_ONE_TAP; the number lives 60 s, works once, and our server never sees the code (option E of docs/spec/auth/qr-sign-in-research.md; security review 8)"
   },
   {
@@ -1948,24 +1974,26 @@
       "src/features/settings/QcCodeField.tsx",
       "src/features/settings/QcNote.tsx",
       "src/features/settings/useQcRequests.ts",
-      "src/features/settings/qcPopupText.ts",
+      "src/api/qcPopup/qcPopupText.ts",
       "src/features/setup/PhoneFirst.tsx",
       "src/api/qcPopup/client.ts",
       "server/qcPopup/routes.ts"
     ],
     "find": "data-qc-host, data-qc-request, data-qc-code (six boxes over one input), data-qc-note, data-qc-paused; /wh-api/qc (announce, pending, activity); QC_POPUP_ENABLED; strings web_qc_popup_*, web_qc_device*, web_qc_browser_*, web_qc_system_*",
-    "note": "off unless the server sets QC_POPUP_ENABLED (config.json qcPopup); administrators never get it; the asking device is named only from a closed list (server/qcPopup/match.ts); design: docs/spec/auth/quick-connect-popup-plan.md and security review 4"
+    "note": "off unless the server sets QC_POPUP_ENABLED (config.json qcPopup); administrators and shared accounts (isSharedAccount in server/qcPopup/userCheck.ts, security review 15 J7) never get it; the asking device is named only from a closed list (server/qcPopup/match.ts); design: docs/spec/auth/quick-connect-popup-plan.md and security review 4"
   },
   {
     "area": "Sign-in (setup)",
     "see": "The sign-up and reset forms' bot check: solved from the moment the form opens; Send waits with 'Sending…' for the puzzle and the minimum fill time",
     "files": [
       "src/features/setup/botCheck.ts",
+      "src/features/setup/useRequestSend.ts",
+      "src/features/setup/RequestForm.tsx",
       "src/features/setup/SignUpForm.tsx",
       "src/features/setup/ResetAskForm.tsx",
       "src/api/signup/solveBotCheck.ts"
     ],
-    "find": "useBotCheck, createBotCheckRunner; MIN_FILL_MS in src/api/signup/types.ts; string web_signup_sending"
+    "find": "useBotCheck, createBotCheckRunner; MIN_FILL_MS in src/api/signup/types.ts; string web_signup_sending; the field only bots fill: input name=\"website\" in RequestForm.tsx (filled: no proof, useRequestSend)"
   },
   {
     "area": "Sign-in (setup)",
@@ -1973,7 +2001,10 @@
     "files": [
       "src/features/setup/SignUpPage.tsx",
       "src/features/setup/SignUpForm.tsx",
-      "src/features/setup/formFields.module.css",
+      "src/features/setup/RequestForm.tsx",
+      "src/ui/web/Field.tsx",
+      "src/ui/inputs/FormBanner.tsx",
+      "src/ui/inputs/formFields.module.css",
       "src/api/signup/solveBotCheck.ts"
     ],
     "find": "route /signup (and /signup/finish#t=… for set-up links); data-signup-page, data-signup-view=\"form\" / \"closed\", data-signup-send, data-signup-banner; string keys web_signup_*",
@@ -1996,7 +2027,7 @@
     "see": "'You are in!': choosing your own password after approval (twice, any length), the 'Continue without a password?' warning, and the name the owner gave",
     "files": [
       "src/features/setup/ChoosePassword.tsx",
-      "src/features/setup/PasswordField.tsx",
+      "src/ui/inputs/PasswordField.tsx",
       "src/features/setup/EmptyPasswordDialog.tsx",
       "src/api/signup/finish.ts"
     ],
@@ -2017,7 +2048,8 @@
     "files": [
       "src/features/setup/ForgotPasswordPage.tsx",
       "src/features/setup/PhoneFirst.tsx",
-      "src/features/setup/ResetAskForm.tsx"
+      "src/features/setup/ResetAskForm.tsx",
+      "src/features/setup/RequestForm.tsx"
     ],
     "find": "route /reset?name=…; data-reset-page, data-reset-phone, data-reset-new-code, data-reset-ask, data-reset-send, data-reset-closed; after sending, the request page at /signup shows the reset wording",
     "note": "The phone part needs Quick Connect on in Jellyfin; the request needs resets open (resetOpen) on our server"
@@ -2027,29 +2059,32 @@
     "see": "Where 'Forgot password?' starts: under the password box and in a circle's menu",
     "files": [
       "src/features/setup/PasswordPanel.tsx",
-      "src/features/setup/SwitchUserScreen.tsx"
+      "src/features/setup/signInMenuItems.tsx"
     ],
-    "find": "data-forgot-password (the link); the 'forgot' entry in menuItems of SwitchUserScreen.tsx; string key web_reset_forgot"
+    "find": "data-forgot-password (the link); the 'forgot' entry in signInMenuItems.tsx; string key web_reset_forgot"
   },
   {
     "area": "Sign-in (setup)",
     "see": "The menu on a person's circle (right-click or 'more'): 'Switch user', 'Forgot password?', 'Profile protection', 'Sign out', 'Forget on this device'",
     "files": [
-      "src/features/setup/SwitchUserScreen.tsx",
+      "src/features/setup/signInMenuItems.tsx",
+      "src/features/setup/SignInDialogs.tsx",
       "src/ui/overlays/ContextMenu.tsx"
     ],
-    "find": "function menuItems in SwitchUserScreen.tsx; string keys switch_user, web_reset_forgot, profile_protection, web_sign_out = 'Sign out', web_forget_on_device",
+    "find": "signInMenuItems in signInMenuItems.tsx; string keys switch_user, web_reset_forgot, profile_protection, web_sign_out = 'Sign out', web_forget_on_device",
     "note": "'Profile protection', 'Sign out', 'Forgot password?' and signing the token out before forgetting are web additions, not in the TV app"
   },
   {
     "area": "Sign-in (setup)",
     "see": "What happens when you press a person: goes straight in, asks for a PIN, or opens the password panel",
     "files": [
-      "src/features/setup/SwitchUserScreen.tsx",
-      "src/features/setup/pin.ts",
+      "src/features/setup/useSignInPress.ts",
+      "src/features/setup/useSignInRoute.ts",
+      "src/features/common/pin/pin.ts",
       "src/features/setup/setupHelpers.ts"
     ],
-    "find": "function onPress in SwitchUserScreen.tsx (needsLogin / needsPin / trySwitchUser); a user the server says has no password signs in without being asked (hasNoPassword in setupHelpers.ts)"
+    "find": "press in useSignInPress.ts (needsLogin / needsPin / switchTo); what /setup/login opens in useSignInRoute.ts; a user the server says has no password signs in without being asked (hasNoPassword in setupHelpers.ts); on Jellyfin 12 only a person whose last sign-in in this browser worked with an empty password (SavedUser.emptyPassword, set in PasswordPanel.tsx and signInWithoutPassword, read in signInPeople.ts)",
+    "note": "decision O-41; security review 14 (J5): never an empty try on the browser's own guess, the memory is dropped on the first refusal"
   },
   {
     "area": "Sign-in (setup)",
@@ -2102,7 +2137,8 @@
     "see": "The 'Enter PIN' dialog shown when you pick a user that has a PIN, with 'Login via server' underneath",
     "files": [
       "src/features/setup/PinEntryDialog.tsx",
-      "src/features/setup/PinEntry.module.css",
+      "src/features/setup/PinEntryDialog.module.css",
+      "src/features/common/pin/PinEntry.module.css",
       "src/features/setup/SetupDialog.tsx"
     ],
     "find": "data-testid=\"pin-entry\"; string keys enter_pin = 'Enter PIN', use_server_credentials = 'Login via server', will_remove_pin = 'Will remove PIN'"
@@ -2111,8 +2147,8 @@
     "area": "PIN",
     "see": "The PIN dots row that fills as you type (and turns red on a wrong PIN)",
     "files": [
-      "src/features/setup/PinEntry.tsx",
-      "src/features/setup/PinEntry.module.css"
+      "src/features/common/pin/PinEntry.tsx",
+      "src/features/common/pin/PinEntry.module.css"
     ],
     "find": "data-pin-dots; CSS classes dots, dot, dotsError in PinEntry.module.css"
   },
@@ -2120,22 +2156,22 @@
     "area": "PIN",
     "see": "The on-screen number pad (0-9, delete, OK) and the four arrow buttons used to enter a PIN",
     "files": [
-      "src/features/setup/PinEntry.tsx",
-      "src/features/setup/PinEntry.module.css",
-      "src/features/setup/usePinInput.ts"
+      "src/features/common/pin/PinEntry.tsx",
+      "src/features/common/pin/PinEntry.module.css",
+      "src/features/common/pin/usePinInput.ts"
     ],
     "find": "CSS classes pad, key, ok, arrowRow, arrow in PinEntry.module.css; string keys web_pin_backspace = 'Delete last key', web_pin_ok = 'OK', pin_digits_hint",
     "note": "The PIN is a sequence of keys: arrows (U R D L) and digits, see PinKey in pin.ts. Keyboard handling is in usePinInput.ts"
   },
   {
     "area": "PIN",
-    "see": "Creating or changing a PIN: 'Enter PIN' then 'Confirm PIN', with 'PIN must be 4 keys or longer'",
+    "see": "Creating, changing or removing a PIN, on the sign-in page and in Settings: 'Enter PIN' then 'Confirm PIN', with 'PIN must be 4 keys or longer'",
     "files": [
-      "src/features/setup/SetPinFlow.tsx",
-      "src/features/setup/PinEntry.module.css",
-      "src/features/setup/pin.ts"
+      "src/features/common/pin/SetPinFlow.tsx",
+      "src/features/common/pin/PinEntry.module.css",
+      "src/features/common/pin/pin.ts"
     ],
-    "find": "data-pin-create / data-testid=\"pin-create\"; string keys confirm_pin = 'Confirm PIN', pin_too_short, incorrect, web_press_enter_to_confirm",
+    "find": "data-pin-create / data-testid=\"pin-create\"; string keys confirm_pin = 'Confirm PIN', pin_too_short, incorrect, web_press_enter_to_confirm; Settings' Change PIN asks for the current PIN first, then web_new_pin = 'Enter new PIN'",
     "note": "Minimum length is MIN_PIN_LENGTH in pin.ts"
   },
   {
@@ -2143,11 +2179,11 @@
     "see": "The 'Profile protection' choice list: None, Require PIN for profile, Require login for profile",
     "files": [
       "src/features/setup/ProfileProtectionDialog.tsx",
-      "src/features/setup/pin.ts",
+      "src/features/common/pin/pin.ts",
       "src/ui/overlays/DialogPopup.tsx"
     ],
     "find": "string key profile_protection = 'Profile protection'; options none / require_pin_code / require_login in ProfileProtectionDialog.tsx",
-    "note": "Opened from the user circle menu here; the same dialog is used by Settings. The list itself is the shared DialogPopup"
+    "note": "Opened from the user circle menu here; Settings has its own row with the same choices (ProfileProtectionPreference.tsx). Both open the same SetPinFlow. The list itself is the shared DialogPopup"
   },
   {
     "area": "Sign-in (setup)",
@@ -2181,8 +2217,8 @@
     "area": "Home page",
     "see": "The big header at the top of Home: title or logo, episode name, details line (year, rating, 'Ends at') and the description of the focused card",
     "files": [
-      "src/features/home/HomeHeader.tsx",
-      "src/features/home/HomeHeader.module.css",
+      "src/features/common/HomeHeader.tsx",
+      "src/features/common/HomeHeader.module.css",
       "src/ui/text/TitleOrLogo.tsx",
       "src/ui/text/QuickDetails.tsx"
     ],
@@ -2193,8 +2229,8 @@
     "area": "Home page",
     "see": "How many lines of the description the header shows (it shows as many as fit)",
     "files": [
-      "src/features/home/HomeHeader.tsx",
-      "src/features/home/HomeHeader.module.css"
+      "src/features/common/HomeHeader.tsx",
+      "src/features/common/HomeHeader.module.css"
     ],
     "find": "the --lines CSS variable on the overview box; useLayoutEffect with ResizeObserver in HomeHeader.tsx"
   },
@@ -2203,7 +2239,7 @@
     "see": "Which card the header and the page background picture follow (keyboard focus, mouse hover, touch)",
     "files": [
       "src/features/home/HomePage.tsx",
-      "src/features/home/useHomeFocus.ts",
+      "src/features/common/useHomeFocus.ts",
       "src/features/common/hoverIntent.ts"
     ],
     "find": "function headerPosition in HomePage.tsx; the pick rules are described at the top of useHomeFocus.ts; submitBackdrop(headerItem) sets the background"
@@ -2212,8 +2248,8 @@
     "area": "Home page",
     "see": "A single card in a Home row (poster/thumbnail, title, progress bar, watched badge) and genre or studio tiles",
     "files": [
-      "src/features/home/HomeCard.tsx",
-      "src/features/home/homeCardLayout.ts",
+      "src/features/common/HomeCard.tsx",
+      "src/features/common/homeCardLayout.ts",
       "src/ui/cards/BannerCard.tsx",
       "src/ui/cards/GenreCard.tsx"
     ],
@@ -2224,7 +2260,7 @@
     "area": "Home page",
     "see": "The 'View more' card at the end of a row",
     "files": [
-      "src/features/home/HomeCard.tsx",
+      "src/features/common/HomeCard.tsx",
       "src/ui/cards/ViewMoreCard.tsx",
       "src/ui/cards/ViewMoreCard.module.css"
     ],
@@ -2276,7 +2312,7 @@
     "see": "How arrow keys move between cards and rows, and where Left on the first card goes (the sidebar)",
     "files": [
       "src/features/home/HomePage.tsx",
-      "src/features/home/useHomeFocus.ts"
+      "src/features/common/useHomeFocus.ts"
     ],
     "find": "function onArrowKey in HomePage.tsx; attributes data-home-row and data-home-pos"
   },
@@ -2288,7 +2324,7 @@
       "src/features/home/entryState.ts",
       "src/app/useScrollRestore.ts"
     ],
-    "find": "data-focus-default marks the first card; saved in sessionStorage under the prefix wholphin.entry.v1. (entryState.ts); useScrollRestore('home-rows')"
+    "find": "data-focus-default marks the first card; saved under the sessionStorage key wholphin.entry.v2 (entryState.ts, kept in memory and written when the tab is hidden or left: sessionTable.ts); useScrollRestore('home-rows')"
   },
   {
     "area": "Home page",
@@ -2494,29 +2530,30 @@
     "area": "Customize home",
     "see": "A slider line in Customize home (e.g. 'Max items on home page rows') with its number on the right",
     "files": [
-      "src/features/home/settings/SliderPreference.tsx",
-      "src/features/home/settings/HomeSettings.module.css",
+      "src/ui/prefs/SliderPreference.tsx",
+      "src/ui/prefs/Preference.module.css",
       "src/ui/inputs/Slider.tsx"
     ],
-    "find": "CSS classes sliderPref, sliderTitle, sliderRow, sliderValue"
+    "find": "the Settings slider row (as on the TV); data-pref-id homePageItems, maxDaysNextUp or the row option's key"
   },
   {
     "area": "Customize home",
     "see": "An on/off switch line in Customize home (e.g. 'Enable rewatching in next up')",
     "files": [
-      "src/features/home/settings/SwitchPreference.tsx",
+      "src/ui/prefs/SwitchPreference.tsx",
+      "src/ui/overlays/SwitchItem.tsx",
       "src/ui/inputs/Switch.tsx"
     ],
-    "find": "role=\"switch\" on the line; string key rewatch_next_up"
+    "find": "the Settings switch row (as on the TV); data-pref-id rewatchNextUp; role=\"switch\" on the line"
   },
   {
     "area": "Customize home",
     "see": "A line that opens a pick-one popup in Customize home (e.g. image type, aspect ratio, click behavior)",
     "files": [
-      "src/features/home/settings/ChoicePreference.tsx",
+      "src/ui/prefs/ChoicePreference.tsx",
       "src/ui/overlays/DialogPopup.tsx"
     ],
-    "find": "function ChoicePreference; the popup is the shared DialogPopup with SelectedDot marks"
+    "find": "the Settings choice row (as on the TV); data-pref-id homeClickToPlay or the row option's key; the popup opens on the current value"
   },
   {
     "area": "Customize home",
@@ -2608,9 +2645,9 @@
     "see": "The 'Overwrite local settings?' confirmation after choosing a source or preset",
     "files": [
       "src/features/home/HomeSettingsPage.tsx",
-      "src/ui/overlays/ConfirmDialog.tsx"
+      "src/ui/web/Confirm.tsx"
     ],
-    "find": "string key overwrite_local_settings; ConfirmDialog in HomeSettingsPage.tsx"
+    "find": "string key overwrite_local_settings; Confirm in HomeSettingsPage.tsx"
   },
   {
     "area": "Customize home",
@@ -2667,7 +2704,7 @@
     "see": "A library page that opens when you click a movie, TV, folder, playlist or box-set library (decides which tabs or grid to show)",
     "files": [
       "src/features/browse/CollectionFolderPage.tsx",
-      "src/features/browse/components/TabbedPage.tsx",
+      "src/features/common/library/TabbedPage.tsx",
       "src/features/browse/data/useFolderItem.ts"
     ],
     "find": "route /library/:itemId (src/app/routes.tsx); functions MovieLibrary, TvLibrary, FolderPage in CollectionFolderPage.tsx",
@@ -2678,9 +2715,9 @@
     "see": "The tab strip of a movie library: 'Recommended', 'Library', 'Collections', 'Genres'",
     "files": [
       "src/features/browse/CollectionFolderPage.tsx",
-      "src/features/browse/components/TabbedPage.tsx",
-      "src/features/browse/components/TabbedPage.module.css",
-      "src/features/browse/data/useTabState.ts"
+      "src/features/common/library/TabbedPage.tsx",
+      "src/features/common/library/TabbedPage.module.css",
+      "src/api/library/useTabState.ts"
     ],
     "find": "role tablist in the page top; keys recommended, library, collections, genres in MovieLibrary; aria-label 'Tabs' (key web_tabs); URL ?tab=",
     "note": "Tab row styling is the shared src/ui/text/TabRow.tsx; remembered tab is in useTabState.ts"
@@ -2690,8 +2727,8 @@
     "see": "The tab strip of a TV-show library: 'Recommended', 'Library', 'Genres', 'Studios'",
     "files": [
       "src/features/browse/CollectionFolderPage.tsx",
-      "src/features/browse/components/TabbedPage.tsx",
-      "src/features/browse/components/TabbedPage.module.css"
+      "src/features/common/library/TabbedPage.tsx",
+      "src/features/common/library/TabbedPage.module.css"
     ],
     "find": "function TvLibrary; keys recommended, library, genres, studios",
     "note": "Also uses the shared src/ui/text/TabRow.tsx"
@@ -2700,9 +2737,9 @@
     "area": "Library pages",
     "see": "The tab strip folding away when you scroll down the grid, and coming back at the top",
     "files": [
-      "src/features/browse/components/TabbedPage.module.css",
-      "src/features/browse/components/TabbedPage.tsx",
-      "src/features/browse/components/LibraryGrid.tsx"
+      "src/features/common/library/TabbedPage.module.css",
+      "src/features/common/library/TabbedPage.tsx",
+      "src/features/common/library/LibraryGrid.tsx"
     ],
     "find": "CSS classes .collapse / .collapsed / .collapseInner in TabbedPage.module.css; prop showTabs={!scrolled}",
     "note": "The grid reports the scroll with onScrolled; the same fold trick for the header is in LibraryGrid.module.css"
@@ -2712,8 +2749,8 @@
     "see": "A plain folder, boxset or playlist library page (no tabs, title above the grid)",
     "files": [
       "src/features/browse/CollectionFolderPage.tsx",
-      "src/features/browse/components/TabbedPage.tsx",
-      "src/features/browse/components/LibraryGrid.tsx"
+      "src/features/common/library/TabbedPage.tsx",
+      "src/features/common/library/LibraryGrid.tsx"
     ],
     "find": "function FolderPage in CollectionFolderPage.tsx; FullHeightPage in TabbedPage.tsx",
     "note": "Playlists get square cards and playlist sort; folders get wide cards"
@@ -2722,10 +2759,10 @@
     "area": "Library grid",
     "see": "The library poster grid (cards in rows, scrolling, keyboard and mouse focus, first card focused on open)",
     "files": [
-      "src/features/browse/components/LibraryGrid.tsx",
-      "src/features/browse/components/LibraryGrid.module.css",
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/features/common/library/LibraryGrid.module.css",
       "src/ui/rows/CardGrid.tsx",
-      "src/features/browse/data/usePagedItems.ts"
+      "src/api/library/usePagedItems.ts"
     ],
     "find": "attribute data-grid-scroller and data-grid-index on the cells; CSS classes .scroller / .gridBox / .bodyRow in LibraryGrid.module.css",
     "note": "Cards are src/ui/cards/GridCard.tsx; items load 100 at a time (usePagedItems.ts)"
@@ -2734,8 +2771,8 @@
     "area": "Library grid",
     "see": "The small counter at the bottom of the grid, like '12 / 340'",
     "files": [
-      "src/features/browse/components/LibraryGrid.tsx",
-      "src/features/browse/components/LibraryGrid.module.css"
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/features/common/library/LibraryGrid.module.css"
     ],
     "find": "CSS class .footer in LibraryGrid.module.css; text {shownIndex + 1} / {total} in LibraryGrid.tsx",
     "note": "Grid layout only"
@@ -2744,8 +2781,8 @@
     "area": "Library grid",
     "see": "The page title above the grid (library or folder name)",
     "files": [
-      "src/features/browse/components/GridHeader.tsx",
-      "src/features/browse/components/GridHeader.module.css"
+      "src/features/common/library/GridHeader.tsx",
+      "src/features/common/library/GridHeader.module.css"
     ],
     "find": "h1 with class .title / .titleText in GridHeader.module.css; shown only when showTitle is set"
   },
@@ -2753,8 +2790,8 @@
     "area": "Library grid",
     "see": "The row of round buttons above the grid (Sort, Filter, View options on the left; Random, Play, Shuffle on the right)",
     "files": [
-      "src/features/browse/components/GridHeader.tsx",
-      "src/features/browse/components/GridHeader.module.css",
+      "src/features/common/library/GridHeader.tsx",
+      "src/features/common/library/GridHeader.module.css",
       "src/ui/buttons/ExpandableButton.tsx"
     ],
     "find": "classes .row / .group / .expand / .reveal in GridHeader.module.css; button labels 'View options', 'Random', 'Play', 'Shuffle' (keys view_options, sort_by_random, play, shuffle)",
@@ -2764,19 +2801,19 @@
     "area": "Library grid",
     "see": "The 'Sort' button with the current sort name and an arrow (e.g. 'Name'); right-click flips ascending/descending",
     "files": [
-      "src/features/browse/components/SortButton.tsx",
-      "src/features/browse/model/sort.ts",
-      "src/features/browse/components/GridHeader.module.css"
+      "src/features/common/library/SortButton.tsx",
+      "src/lib/library/sort.ts",
+      "src/features/common/library/GridHeader.module.css"
     ],
     "find": "class .sort in GridHeader.module.css; menu aria-label 'Sort' (key sort); tooltip key web_sort_flip_hint",
-    "note": "Which sorts exist per library is in model/sort.ts (MOVIE_SORT_OPTIONS, SERIES_SORT_OPTIONS...); the dropdown is src/ui/overlays/DropdownMenu.tsx"
+    "note": "Which sorts exist per library is in model/sort.ts (MOVIE_SORT_OPTIONS, SERIES_SORT_OPTIONS...); the menu is src/ui/web/Menu.tsx"
   },
   {
     "area": "Library grid",
     "see": "The sort list contents and their names ('Name', 'Date added', 'Date released', 'Date played', 'Community rating', 'Runtime'...)",
     "files": [
-      "src/features/browse/model/sort.ts",
-      "src/features/browse/components/SortButton.tsx"
+      "src/lib/library/sort.ts",
+      "src/features/common/library/SortButton.tsx"
     ],
     "find": "function sortLabelKey and the *_SORT_OPTIONS lists in model/sort.ts; string keys sort_by_name, sort_by_date_added..."
   },
@@ -2784,10 +2821,10 @@
     "area": "Library grid",
     "see": "The 'Filter' button with a count badge, and its drop-down panels (Played, Favorite, Genre, Community rating, Official rating, Video, Year, Decade; second panel with the values; 'Remove' entry)",
     "files": [
-      "src/features/browse/components/FilterButton.tsx",
-      "src/features/browse/components/FilterButton.module.css",
-      "src/features/browse/model/filter.ts",
-      "src/features/browse/data/filterValues.ts"
+      "src/features/common/library/FilterButton.tsx",
+      "src/features/common/library/FilterButton.module.css",
+      "src/lib/library/filter.ts",
+      "src/api/library/filterValues.ts"
     ],
     "find": "role menu with aria-label 'Filter' (key filter); classes .panel / .panel2 / .count / .star in FilterButton.module.css",
     "note": "Which filters each page offers is in model/filter.ts (DEFAULT_FILTER_OPTIONS, DEFAULT_TV_FILTER_OPTIONS, FAVORITES_FILTER_OPTIONS); the values come from data/filterValues.ts"
@@ -2796,10 +2833,10 @@
     "area": "Library grid",
     "see": "The 'View options' dialog (Layout, Image type, Aspect ratio, Show details, Show backdrop, Show titles, Columns, Spacing, Default content scale, Reset)",
     "files": [
-      "src/features/browse/components/ViewOptionsDialog.tsx",
-      "src/features/browse/components/ViewOptionsDialog.module.css",
-      "src/features/browse/model/viewOptions.ts",
-      "src/features/settings/Preference.module.css"
+      "src/features/common/library/ViewOptionsDialog.tsx",
+      "src/features/common/library/ViewOptionsDialog.module.css",
+      "src/lib/library/viewOptions.ts",
+      "src/ui/prefs/Preference.module.css"
     ],
     "find": "data-pref-id=\"view-columns\", \"view-spacing\", \"view-show_details\", \"view-reset\" etc. (view- plus the string key); heading 'View options'",
     "note": "Rows are the Settings feature's preference rows (ChoicePreference, SliderPreference, ClickPreference), so their look is shared with Settings; defaults per library are in model/viewOptions.ts"
@@ -2808,9 +2845,9 @@
     "area": "Library grid",
     "see": "Switching a library between Grid, List and Compact list",
     "files": [
-      "src/features/browse/components/LibraryGrid.tsx",
-      "src/features/browse/components/ListRow.tsx",
-      "src/features/browse/model/viewOptions.ts"
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/features/common/library/ListRow.tsx",
+      "src/lib/library/viewOptions.ts"
     ],
     "find": "ViewOptions type GRID / LIST / DENSE_LIST (model/viewOptions.ts); the ListView function in LibraryGrid.tsx; class .list / .listRow in LibraryGrid.module.css",
     "note": "Spacing changes with the layout (withLayout)"
@@ -2819,8 +2856,8 @@
     "area": "Library grid",
     "see": "A row in list mode (title, subtitle, runtime or unplayed count, watched tick, heart for favourites)",
     "files": [
-      "src/features/browse/components/ListRow.tsx",
-      "src/features/browse/components/ListRow.module.css",
+      "src/features/common/library/ListRow.tsx",
+      "src/features/common/library/ListRow.module.css",
       "src/ui/overlays/ListItem.tsx"
     ],
     "find": "classes .row / .heart / .trailing in ListRow.module.css",
@@ -2830,8 +2867,8 @@
     "area": "Library grid",
     "see": "The details panel beside the list (logo, picture, rating line, overview) when 'Show details' is on in list mode",
     "files": [
-      "src/features/browse/components/ListDetails.tsx",
-      "src/features/browse/components/ListDetails.module.css"
+      "src/features/common/library/ListDetails.tsx",
+      "src/features/common/library/ListDetails.module.css"
     ],
     "find": "<aside> with classes .pane / .imageBox / .overview in ListDetails.module.css"
   },
@@ -2839,21 +2876,21 @@
     "area": "Library grid",
     "see": "The big title, rating and overview strip above the grid showing the hovered or focused item ('Show details' on in grid mode)",
     "files": [
-      "src/features/browse/components/LibraryGrid.tsx",
-      "src/features/home/HomeHeader.tsx",
-      "src/features/browse/components/LibraryGrid.module.css"
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/features/common/HomeHeader.tsx",
+      "src/features/common/library/LibraryGrid.module.css"
     ],
     "find": "class .details in LibraryGrid.module.css wrapping <HomeHeader>; switch key show_details",
-    "note": "The strip itself is Home's header (src/features/home/HomeHeader.tsx), reused here"
+    "note": "The strip itself is Home's header (src/features/common/HomeHeader.tsx), reused here"
   },
   {
     "area": "Library grid",
     "see": "The A-Z letter column at the right of the grid; click a letter to jump",
     "files": [
       "src/ui/rows/AlphabetPicker.tsx",
-      "src/features/browse/components/LibraryGrid.tsx",
-      "src/features/browse/model/letterJump.ts",
-      "src/features/browse/components/letterFocus.ts"
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/lib/library/letterJump.ts",
+      "src/features/common/library/letterFocus.ts"
     ],
     "find": "role toolbar with aria-label 'Jump to letter' (key web_jump_to_letter); attribute data-letter=\"A\"; class .letters in LibraryGrid.module.css",
     "note": "The jump is a server count (letterJump.ts, data/gridRequests.ts itemsLetterIndex); the letter column look is in src/ui/rows/AlphabetPicker.module.css"
@@ -2862,9 +2899,9 @@
     "area": "Library grid",
     "see": "The 'Random' button (jumps to a random item) and the Play / Shuffle buttons that play the whole shown list",
     "files": [
-      "src/features/browse/components/GridHeader.tsx",
-      "src/features/browse/components/LibraryGrid.tsx",
-      "src/features/browse/data/librarySource.ts"
+      "src/features/common/library/GridHeader.tsx",
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/api/library/librarySource.ts"
     ],
     "find": "labels 'Random' (sort_by_random), 'Play', 'Shuffle'; function playAllPath in data/librarySource.ts",
     "note": "Play/Shuffle show only when playEnabled is true (movie Library tab, music videos, filtered pages)"
@@ -2873,8 +2910,8 @@
     "area": "Library grid",
     "see": "'No results' text when a library, tab or filter has nothing",
     "files": [
-      "src/features/browse/components/LibraryGrid.tsx",
-      "src/features/browse/components/LibraryGrid.module.css"
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/features/common/library/LibraryGrid.module.css"
     ],
     "find": "class .empty in LibraryGrid.module.css; string key no_results = 'No results'"
   },
@@ -2883,7 +2920,7 @@
     "see": "Hovering a card with the mouse only changing the details strip / backdrop after a short pause",
     "files": [
       "src/features/common/hoverIntent.ts",
-      "src/features/browse/components/LibraryGrid.tsx"
+      "src/features/common/library/LibraryGrid.tsx"
     ],
     "find": "HOVER_INTENT_MS = 250 and useHoverIntent in hoverIntent.ts",
     "note": "Same delay used on Home, box sets and the series episode strip"
@@ -2892,8 +2929,8 @@
     "area": "Library grid",
     "see": "Where a library's chosen sort, filter and view options are remembered",
     "files": [
-      "src/features/browse/data/useGridState.ts",
-      "src/features/browse/model/displayInfo.ts",
+      "src/api/library/useGridState.ts",
+      "src/lib/library/displayInfo.ts",
       "src/features/common/displayPreferences.ts"
     ],
     "find": "localStorage key prefix DISPLAY_PREFIX in model/displayInfo.ts; function useGridState",
@@ -2903,8 +2940,8 @@
     "area": "Library grid",
     "see": "How many columns the grid has at a given window width (and card width)",
     "files": [
-      "src/features/browse/model/gridColumns.ts",
-      "src/features/browse/components/LibraryGrid.tsx"
+      "src/lib/library/gridColumns.ts",
+      "src/features/common/library/LibraryGrid.tsx"
     ],
     "find": "function webColumns in model/gridColumns.ts"
   },
@@ -2912,10 +2949,10 @@
     "area": "Library grid",
     "see": "The server requests behind a library grid (which items, sort, filter, 100 per page)",
     "files": [
-      "src/features/browse/data/gridRequests.ts",
-      "src/features/browse/data/librarySource.ts",
-      "src/features/browse/data/usePagedItems.ts",
-      "src/features/browse/model/filter.ts"
+      "src/api/library/gridRequests.ts",
+      "src/api/library/librarySource.ts",
+      "src/api/library/usePagedItems.ts",
+      "src/lib/library/filter.ts"
     ],
     "find": "functions gridItemsParams, itemsPageFetcher, folderSource; query keys start with 'browse'"
   },
@@ -2923,8 +2960,8 @@
     "area": "Library grid",
     "see": "Page sizes and fields: how many items are loaded and which fields come with them",
     "files": [
-      "src/features/common/itemFields.ts",
-      "src/features/browse/data/usePagedItems.ts"
+      "src/api/itemFields.ts",
+      "src/api/library/usePagedItems.ts"
     ],
     "find": "DEFAULT_PAGE_SIZE and SLIM_ITEM_FIELDS in common/itemFields.ts; LIVE_PAGES in usePagedItems.ts"
   },
@@ -2932,9 +2969,9 @@
     "area": "Recommended tab",
     "see": "The 'Recommended' tab of a movie or TV library (rows: Continue watching, Next Up, Recently released, Recently added, Top rated unwatched, Suggestions)",
     "files": [
-      "src/features/browse/components/RecommendedTab.tsx",
-      "src/features/browse/components/RecommendedTab.module.css",
-      "src/features/browse/data/recommended.ts"
+      "src/features/common/library/RecommendedTab.tsx",
+      "src/features/common/library/RecommendedTab.module.css",
+      "src/api/library/recommended.ts"
     ],
     "find": "classes .page / .rows / .row in RecommendedTab.module.css; row title keys continue_watching, next_up, recently_released, recently_added, top_unwatched, suggestions",
     "note": "Which rows and queries each library type has is in data/recommended.ts (movieRecommendedRows, tvRecommendedRows); Suggestions come from src/features/common/suggestions.ts"
@@ -2943,9 +2980,9 @@
     "area": "Recommended tab",
     "see": "The 'View more' card at the end of a Recommended row, which opens a full grid of that row",
     "files": [
-      "src/features/browse/components/RecommendedTab.tsx",
+      "src/features/common/library/RecommendedTab.tsx",
       "src/features/browse/ItemGridPage.tsx",
-      "src/features/browse/data/gridRequestKinds.ts"
+      "src/api/library/gridRequestKinds.ts"
     ],
     "find": "label 'View more' (key view_more); function gridState in RecommendedTab.tsx",
     "note": "Card look is src/ui/cards/ViewMoreCard.tsx"
@@ -2954,16 +2991,16 @@
     "area": "Recommended tab",
     "see": "The card sizes of the Recommended rows (172dp posters, no titles)",
     "files": [
-      "src/features/browse/components/RecommendedTab.tsx",
+      "src/features/common/library/RecommendedTab.tsx",
       "src/features/common/cardAdapters.ts"
     ],
-    "find": "constant with the comment 'HomeRowViewOptions()' near the top of RecommendedTab.tsx"
+    "find": "the `view` prop (default DEFAULT_VIEW_OPTIONS, with the comment 'HomeRowViewOptions()') in RecommendedTab.tsx"
   },
   {
     "area": "Genres and Studios tabs",
     "see": "The 'Genres' and 'Studios' tabs: tiles with a picture per genre or studio, with the A-Z column",
     "files": [
-      "src/features/browse/components/TileGrid.tsx",
+      "src/features/common/library/TileGrid.tsx",
       "src/ui/cards/GenreCard.tsx",
       "src/ui/cards/StudioCard.tsx",
       "src/features/common/genreImages.ts"
@@ -2976,11 +3013,11 @@
     "see": "The page after clicking a genre or studio tile (library items of that genre, titled like 'Action Movies')",
     "files": [
       "src/features/browse/FilteredCollectionPage.tsx",
-      "src/features/browse/components/LibraryGrid.tsx",
-      "src/features/browse/model/filter.ts"
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/lib/library/filter.ts"
     ],
     "find": "route /library/:itemId/filtered?type=Genre|Studio&filter=<id>; GENRES_FILTER_OPTIONS / STUDIOS_FILTER_OPTIONS in model/filter.ts",
-    "note": "A genre tile in a music library opens MusicGenrePage from the music feature instead"
+    "note": "A genre tile in a music library opens the same page with square album covers and the music Play / Shuffle (the musicGenre branch)"
   },
   {
     "area": "Favorites",
@@ -2989,7 +3026,7 @@
       "src/features/browse/FavoritesPage.tsx",
       "src/features/browse/model/favorites.ts",
       "src/features/browse/data/favoritesSource.ts",
-      "src/features/browse/components/TabbedPage.tsx"
+      "src/features/common/library/TabbedPage.tsx"
     ],
     "find": "route /favorites; list FAVORITE_OPTIONS in model/favorites.ts; tab labels come from typeNameKey in src/features/common/itemKinds.ts",
     "note": "A tab only appears when it has favourites"
@@ -3008,7 +3045,7 @@
     "see": "Removing a favourite from the item menu making it vanish from the list",
     "files": [
       "src/features/common/useItemActions.ts",
-      "src/features/common/itemCache.ts",
+      "src/api/itemCache.ts",
       "src/features/browse/data/favoritesSource.ts"
     ],
     "find": "function setFavorite in useItemActions.ts; itemQueryMeta('favorite') tag in itemCache.ts"
@@ -3019,7 +3056,7 @@
     "files": [
       "src/features/browse/ItemGridPage.tsx",
       "src/features/browse/ItemGridPage.module.css",
-      "src/features/browse/data/gridRequestKinds.ts"
+      "src/api/library/gridRequestKinds.ts"
     ],
     "find": "route /grid (data comes in navigation state); class .title / .gridBox in ItemGridPage.module.css"
   },
@@ -3036,7 +3073,7 @@
     "area": "Library pages",
     "see": "Why a page shows the old list when you come Back (how fresh the data is after navigating)",
     "files": [
-      "src/features/browse/data/visit.ts"
+      "src/api/library/visit.ts"
     ],
     "find": "functions useVisitStart / useVisitKey in data/visit.ts"
   },
@@ -3044,8 +3081,8 @@
     "area": "Library pages",
     "see": "Which saved tab a library or Favorites page opens on",
     "files": [
-      "src/features/browse/data/useTabState.ts",
-      "src/features/browse/model/displayInfo.ts"
+      "src/api/library/useTabState.ts",
+      "src/lib/library/displayInfo.ts"
     ],
     "find": "function useTabState; preference rememberSelectedTab; FAVORITES_ID in model/displayInfo.ts"
   },
@@ -3053,8 +3090,8 @@
     "area": "Library pages",
     "see": "The page height filling the window under the shell's top bar",
     "files": [
-      "src/features/browse/components/fitViewport.ts",
-      "src/features/browse/components/TabbedPage.tsx"
+      "src/features/common/library/fitViewport.ts",
+      "src/features/common/library/TabbedPage.tsx"
     ],
     "find": "function useFitViewport / heightBelow in fitViewport.ts; CSS variable --page-bottom-reserve"
   },
@@ -3245,7 +3282,7 @@
       "src/features/search/programDateRange.ts",
       "src/features/search/searchExtensions.ts"
     ],
-    "find": "function programDateRange; registerSearchProgramHandler"
+    "find": "function programDateRange"
   },
   {
     "area": "Item menu",
@@ -3274,7 +3311,7 @@
     "files": [
       "src/features/common/useItemContextMenu.tsx",
       "src/features/common/itemMenu.tsx",
-      "src/ui/overlays/ConfirmDialog.tsx"
+      "src/ui/web/Confirm.tsx"
     ],
     "find": "string keys play_with and delete_item; DialogPopup titled 'Play with' in useItemContextMenu.tsx"
   },
@@ -3283,7 +3320,7 @@
     "see": "Menu entries that open other screens (Add to playlist, Media information, choose audio/subtitles/version)",
     "files": [
       "src/features/common/itemMenuHandlers.ts",
-      "src/features/detail/common/ItemDialogsHost.tsx"
+      "src/features/common/ItemDialogsHost.tsx"
     ],
     "find": "function setItemMenuHandlers; handler names addToPlaylist, showMediaInfo, chooseStream",
     "note": "Until a feature installs its handler the entry only shows a toast"
@@ -3293,7 +3330,7 @@
     "see": "What a favourite, watched, remove-from-next-up or delete click actually does and updates on screen",
     "files": [
       "src/features/common/useItemActions.ts",
-      "src/features/common/itemCache.ts"
+      "src/api/itemCache.ts"
     ],
     "find": "hook useItemActions (setFavorite, setPlayed, removeFromNextUp, deleteItem); function patchItemInCaches",
     "note": "Delete only shows with the 'manage media' preference and CanDelete (canDeleteItem)"
@@ -3332,7 +3369,7 @@
     "area": "Cards",
     "see": "Card shape and fit choices ('Tall', 'Wide', 'Square', 'Fit', 'Crop'...) used by view options",
     "files": [
-      "src/features/common/viewOptions.ts"
+      "src/lib/library/viewOptions.ts"
     ],
     "find": "ASPECT_RATIOS, CONTENT_SCALES, VIEW_IMAGE_TYPES; list keys aspect_ratios, content_scale, image_types"
   },
@@ -3343,7 +3380,7 @@
       "src/features/common/links.ts",
       "src/features/common/cardAdapters.ts"
     ],
-    "find": "hook useLinkClick in links.ts; function itemHref in cardAdapters.ts"
+    "find": "hook useLinkClick in links.ts; function itemDestination in app/nav.ts"
   },
   {
     "area": "Cards",
@@ -3360,7 +3397,7 @@
     "files": [
       "src/features/common/libraries.ts"
     ],
-    "find": "hook useLibraries; functions findLibrary, kindForCollectionType, hasTvAccess"
+    "find": "hook useLibraries; functions findLibrary, hasTvAccess"
   },
   {
     "area": "Shared data",
@@ -3374,7 +3411,7 @@
     "area": "Shared data",
     "see": "Which parts of the screen refresh after you mark something watched or favourite (stale lists)",
     "files": [
-      "src/features/common/itemCache.ts"
+      "src/api/itemCache.ts"
     ],
     "find": "itemQueryMeta('played','favorite','nextUp','deleted'); invalidateItemDeps"
   },
@@ -3539,7 +3576,7 @@
     "area": "Detail header",
     "see": "The genres line under the details (first four, then '+N')",
     "files": [
-      "src/features/detail/common/detailText.ts",
+      "src/features/common/detailText.ts",
       "src/features/detail/common/DetailHeader.module.css"
     ],
     "find": "function genreText; CSS class .genres in DetailHeader.module.css"
@@ -3569,7 +3606,7 @@
     "see": "The line 'Directed by ...'",
     "files": [
       "src/features/detail/common/DetailHeader.tsx",
-      "src/features/detail/common/detailText.ts"
+      "src/features/common/detailText.ts"
     ],
     "find": "string key directed_by ('Directed by {{p1}}'); function directorNames; CSS class .directed"
   },
@@ -3578,7 +3615,7 @@
     "see": "The small chips for video, audio and subtitles (e.g. 4K, English 5.1, subtitle count) under the details",
     "files": [
       "src/features/detail/common/StreamChips.tsx",
-      "src/features/detail/common/streams.ts",
+      "src/features/common/streams.ts",
       "src/ui/text/StreamChip.tsx",
       "src/features/detail/common/DetailHeader.module.css"
     ],
@@ -3627,12 +3664,12 @@
     "area": "Detail buttons",
     "see": "The film button: 'Play trailer', 'Trailers' (picker list) or greyed 'No trailers'",
     "files": [
-      "src/features/detail/common/TrailerButton.tsx",
-      "src/features/detail/common/trailers.ts",
+      "src/features/common/TrailerButton.tsx",
+      "src/features/common/trailers.ts",
       "src/features/detail/common/detailQueries.ts"
     ],
-    "find": "string keys play_trailer, trailers_title, no_trailers; function openTrailer",
-    "note": "Episodes have no trailer button (trailers=null); the picker is the shared DialogPopup"
+    "find": "string keys play_trailer, trailers_title, no_trailers; function openTrailer (opens web links only)",
+    "note": "Episodes have no trailer button (trailers=null); the picker is the shared DialogPopup. Discover's title pages use the same button with Seerr's trailers (discover/DiscoverButtons.tsx, trailersOf in detailHelpers.ts)"
   },
   {
     "area": "Detail buttons",
@@ -3640,9 +3677,9 @@
     "files": [
       "src/features/detail/common/DetailPlayButtons.tsx",
       "src/features/detail/common/useDetailActions.ts",
-      "src/ui/overlays/ConfirmDialog.tsx"
+      "src/ui/web/Confirm.tsx"
     ],
-    "find": "string key delete_item; hook useCanDelete; ConfirmDialog variant=\"delete\"",
+    "find": "string key delete_item; hook useCanDelete; Confirm tone=\"danger\" in DeleteConfirm.tsx",
     "note": "Only shown when the server and the 'manage media' setting allow deleting; after deleting the page goes Back and shows 'Deleted' (web_deleted)"
   },
   {
@@ -3671,8 +3708,8 @@
     "area": "Track choosers",
     "see": "The 'Version' button dialog and the 'Choose Version / Audio / Subtitles' lists",
     "files": [
-      "src/features/detail/common/StreamChooserDialog.tsx",
-      "src/features/detail/common/streamChooser.tsx",
+      "src/features/common/StreamChooserDialog.tsx",
+      "src/features/common/streamChooser.tsx",
       "src/ui/overlays/DialogPopup.tsx"
     ],
     "find": "string key choose_stream ('Choose {{p1}}'); function chooserTitle; components versionEntries and trackEntries",
@@ -3682,8 +3719,8 @@
     "area": "Track choosers",
     "see": "The subtitle list's first rows 'None' and 'Only Forced Subtitles', and the reason text beside the chosen track",
     "files": [
-      "src/features/detail/common/streamChooser.tsx",
-      "src/features/detail/common/streams.ts"
+      "src/features/common/streamChooser.tsx",
+      "src/features/common/streams.ts"
     ],
     "find": "string keys none, only_forced_subtitles; function reasonText"
   },
@@ -3691,9 +3728,9 @@
     "area": "Media info",
     "see": "The 'Media Information' dialog (title, studios, genres, overview, then Video / Audio / Subtitle details per file)",
     "files": [
-      "src/features/detail/common/MediaInfoDialog.tsx",
-      "src/features/detail/common/MediaInfoDialog.module.css",
-      "src/features/detail/common/mediaInfo.ts"
+      "src/features/common/MediaInfoDialog.tsx",
+      "src/features/common/MediaInfoDialog.module.css",
+      "src/features/common/mediaInfo.ts"
     ],
     "find": "Dialog with label = the item's title; CSS classes .section, .sectionTitle, .pair, .label, .value",
     "note": "File path and ID show only for administrators; opened from the overview text or More > Media Information; also used for a person's biography"
@@ -3711,8 +3748,8 @@
     "area": "Item dialogs",
     "see": "Which dialog opens from a card's context menu (Media Information, Add to playlist, Choose version/audio/subtitles)",
     "files": [
-      "src/features/detail/common/ItemDialogsHost.tsx",
-      "src/features/detail/common/itemDialogs.ts"
+      "src/features/common/ItemDialogsHost.tsx",
+      "src/features/common/itemDialogs.ts"
     ],
     "find": "component ItemDialogsHost; function openItemDialog",
     "note": "A dialog closes automatically when the page changes"
@@ -3721,9 +3758,9 @@
     "area": "Item dialogs",
     "see": "The 'Add to playlist' dialog: search box, list of playlists with item counts, 'Create new playlist'",
     "files": [
-      "src/features/detail/common/AddToPlaylistDialog.tsx",
-      "src/features/detail/common/AddToPlaylistDialog.module.css",
-      "src/features/detail/common/playlists.ts"
+      "src/features/common/AddToPlaylistDialog.tsx",
+      "src/features/common/AddToPlaylistDialog.module.css",
+      "src/features/common/playlists.ts"
     ],
     "find": "string keys add_to_playlist ('Add to playlist'), create_playlist ('Create new playlist'); role=\"menu\" with that label; CSS classes .panel, .list",
     "note": "Search waits 750 ms after typing; the name prompt for a new playlist is CreatePlaylistDialog in the same file"
@@ -3734,7 +3771,7 @@
     "files": [
       "src/features/detail/common/PeopleRow.tsx",
       "src/ui/cards/PersonCard.tsx",
-      "src/features/detail/common/detailText.ts"
+      "src/features/common/detailText.ts"
     ],
     "find": "string key people_title ('People'); data-focus-key=\"people:<n>\"; function personRole",
     "note": "Right-click or the more button gives Go To and Favorite; the series page reuses it as 'Cast & Crew' and 'Guest stars' without the menu"
@@ -3772,7 +3809,7 @@
     "area": "Theme music",
     "see": "The theme song that plays quietly while a movie, series or box-set page is open",
     "files": [
-      "src/features/detail/common/themeMusic.ts"
+      "src/features/common/themeMusic.ts"
     ],
     "find": "hook useThemeSong; setting playThemeMusic",
     "note": "Volume levels are THEME_VOLUME; stops when the page closes or playback starts"
@@ -3805,10 +3842,10 @@
     "files": [
       "src/features/detail/series/SeriesDetailButtons.tsx",
       "src/features/detail/series/SeriesDetails.module.css",
-      "src/features/detail/series/seriesQueries.ts"
+      "src/features/common/episodeToPlay.ts"
     ],
     "find": "data-focus-key=\"series-buttons\"; string keys shuffle, mark_entire_series_as_played ('Mark entire series as played?'); web_could_not_find_episode",
-    "note": "Play picks the next-up episode in findEpisodeToPlay (seriesQueries.ts); same look as DetailPlayButtons.module.css"
+    "note": "Play picks the next-up episode in findEpisodeToPlay (episodeToPlay.ts); same look as DetailPlayButtons.module.css"
   },
   {
     "area": "Series overview",
@@ -3972,7 +4009,7 @@
     "see": "The playlist page: title, Sort / Filter / View options / Play / Shuffle bar and the list or grid of items",
     "files": [
       "src/features/detail/playlist/PlaylistDetails.tsx",
-      "src/features/browse/components/LibraryGrid.tsx",
+      "src/features/common/library/LibraryGrid.tsx",
       "src/features/detail/playlist/PlaylistDetails.module.css"
     ],
     "find": "component PlaylistDetails; route /item/:id for a Playlist",
@@ -3995,7 +4032,7 @@
     "files": [
       "src/features/detail/playlist/PlaylistDetails.tsx",
       "src/features/detail/playlist/PlaylistDetails.module.css",
-      "src/features/detail/common/playlists.ts"
+      "src/features/common/playlists.ts"
     ],
     "find": "title attributes 'Move up' / 'Move down' / 'More' (web_move_up, web_move_down, more); CSS class .smallButton, .rowButtons",
     "note": "Move buttons show only when you may edit the playlist and no filter is active"
@@ -4015,7 +4052,7 @@
     "area": "Playlist page",
     "see": "Which playlists you may edit, and adding, creating or removing items on the server",
     "files": [
-      "src/features/detail/common/playlists.ts"
+      "src/features/common/playlists.ts"
     ],
     "find": "functions canEditPlaylist, addToPlaylist, createPlaylist, removeFromPlaylist, moveInPlaylist, entryIdFor"
   },
@@ -4025,7 +4062,7 @@
     "files": [
       "src/features/detail/person/PersonPage.tsx",
       "src/features/detail/person/PersonPage.module.css",
-      "src/features/detail/common/detailText.ts"
+      "src/features/common/detailText.ts"
     ],
     "find": "component PersonPage; string key birthplace ('Birthplace'); CSS classes .photoBox, .photo, .name, .line, .favorite",
     "note": "The photo corners are 10% of the size via the --info-radius variable set in PersonPage.tsx; dates and ages come from personDates()"
@@ -4035,7 +4072,7 @@
     "see": "The biography text (3 lines, click opens it in a dialog)",
     "files": [
       "src/features/detail/person/PersonPage.tsx",
-      "src/features/detail/common/MediaInfoDialog.tsx",
+      "src/features/common/MediaInfoDialog.tsx",
       "src/features/detail/person/PersonPage.module.css"
     ],
     "find": "CSS class .overview in PersonPage.module.css; aria-label 'Media Information'"
@@ -4048,16 +4085,17 @@
       "src/features/detail/common/PosterItemsRow.tsx",
       "src/features/detail/common/detailQueries.ts"
     ],
-    "find": "function FilmographyRow; string keys movies_title, tv_shows_title, episodes; hook usePagedItems",
+    "find": "function FilmographyRow; string keys movies_title, tv_shows_title, episodes; hook usePagedRequest",
     "note": "Rows load 15 items per page as you scroll; a row with zero items is hidden"
   },
   {
     "area": "Shared parts",
     "see": "Where a detail page's server reads come from: item, similar items, extras, local trailers, people favorites, paged lists",
     "files": [
-      "src/features/detail/common/detailQueries.ts"
+      "src/features/detail/common/detailQueries.ts",
+      "src/features/common/specialFeatures.ts"
     ],
-    "find": "hooks useDetailItem, useSimilarItems, useSpecialFeatures, useLocalTrailers, usePeopleFavorites, usePagedItems, useChosenStreams; keys detailKeys"
+    "find": "hooks useDetailItem, useSimilarItems, useLocalTrailers, usePeopleFavorites, usePagedRequest, useChosenStreams; keys detailKeys; extras: useSpecialFeatures in specialFeatures.ts"
   },
   {
     "area": "Shared parts",
@@ -4093,12 +4131,12 @@
     "files": [
       "src/features/playback/engine/browserDecode.ts",
       "src/features/playback/engine/backends.ts",
-      "src/features/playback/engine/deviceProfile.ts",
-      "src/features/playback/engine/capabilities.ts",
+      "src/api/playback/deviceProfile.ts",
+      "src/api/playback/capabilities.ts",
       "src/features/playback/ui/DebugOverlay.tsx"
     ],
     "find": "browserDecodePlan decides when; class Eac3Backend in backends.ts runs the eac3-web-player library (vendor/ tarball); the direct-play lists grow where deviceProfile.ts says withSoft; a library error goes to the engine's fallback ladder (reason eac3-<kind>)",
-    "note": "The switch is the row \"Decode sound in the browser\" in Settings > Video (data-pref-id=\"WebDecodeAudioInBrowser\"), src/features/settings/topics.ts, on by default"
+    "note": "The switch is the row \"Decode sound in the browser\" in Settings > Video (data-pref-id=\"WebDecodeAudioInBrowser\"), src/features/common/topics.ts, on by default"
   },
   {
     "area": "Player",
@@ -4108,7 +4146,7 @@
       "src/features/playback/engine/destination.ts",
       "src/features/playback/engine/usePlaybackSession.ts"
     ],
-    "find": "Search for PlaybackPage; the address parts t, transcode, shuffle are read in destination.ts; add ?debug=1 in dev for the engine test page"
+    "find": "Search for PlaybackPage; the address parts t, transcode, shuffle are read in destination.ts"
   },
   {
     "area": "Player",
@@ -4176,20 +4214,20 @@
     "area": "Player",
     "see": "What a click, double click, tap, double tap and mouse wheel do on the video (pause, fullscreen, skip 10 s, volume)",
     "files": [
-      "src/features/playback/PlayerView.tsx"
+      "src/features/playback/ui/usePictureGestures.ts"
     ],
-    "find": "CSS class catcher; search onCatcherClick, onCatcherPointerUp, onWheel in PlayerView.tsx",
+    "find": "CSS class catcher in PlayerView.module.css; search onClick, onPointerUp, onWheel in usePictureGestures.ts",
     "note": "Double tap on the left or right third skips back or forward; wheel changes volume in 5% steps; mouse hides the cursor with the class hideCursor in PlayerView.module.css"
   },
   {
     "area": "Player",
     "see": "When the control strip appears and hides on its own (after how many seconds, on mouse move, key press)",
     "files": [
-      "src/features/playback/ui/useControllerView.ts",
-      "src/features/playback/PlayerView.tsx"
+      "src/ui/lib/useControllerView.ts",
+      "src/features/playback/ui/usePictureGestures.ts"
     ],
     "find": "Search useControllerView; the delay is the preference controllerTimeout",
-    "note": "Port of the TV's ControllerViewState; the mouse part is onPointerMove in PlayerView.tsx"
+    "note": "Port of the TV's ControllerViewState; the mouse part is onRootPointerMove in usePictureGestures.ts"
   },
   {
     "area": "Player",
@@ -4214,9 +4252,9 @@
     "see": "Double tap on the picture with a finger: left or right third skips back or forward, the middle third is fullscreen; a single tap shows or hides the controls",
     "files": [
       "src/features/playback/ui/touchTaps.ts",
-      "src/features/playback/PlayerView.tsx"
+      "src/features/playback/ui/usePictureGestures.ts"
     ],
-    "find": "Search for decideTap; the click catcher's onPointerUp in PlayerView.tsx",
+    "find": "Search for decideTap; the click catcher's onPointerUp in usePictureGestures.ts",
     "note": "the mouse keeps its own rules (useMouseClickGate.ts); a dblclick after a finger press is ignored"
   },
   {
@@ -4234,8 +4272,8 @@
     "area": "Player control strip",
     "see": "One round button of the strip (play, next, settings...): its icon, the circle on hover or focus, the pressed look, the tooltip",
     "files": [
-      "src/features/playback/ui/PlaybackButton.tsx",
-      "src/features/playback/ui/PlaybackButton.module.css"
+      "src/ui/buttons/PlaybackButton.tsx",
+      "src/ui/buttons/PlaybackButton.module.css"
     ],
     "find": "data-player-button=\"play\" (or settings, favorite, pip, volume, previous, skip-back, skip-forward, next, subtitles, audio, chapters, queue, fullscreen, back, panel-close)",
     "note": "Every strip button is built from this one file, so a change to size or hover colour is made here"
@@ -4368,25 +4406,25 @@
   },
   {
     "area": "Player menus",
-    "see": "The Settings menu opened from the gear button (Playback Speed, Video Scale, Subtitle delay, Subtitle style, Max bitrate, Show debug info, Keyboard shortcuts)",
+    "see": "The Settings menu opened from the gear button (Video track when a title has two, Playback Speed, Video Scale, Subtitle style, Quality, Show debug info, Keyboard shortcuts)",
     "files": [
       "src/features/playback/ui/PlaybackDialogs.module.css",
       "src/features/playback/ui/PlaybackDialogs.tsx",
       "src/features/playback/ui/PlayerSheet.tsx"
     ],
-    "find": "role=\"dialog\" with aria-label \"Settings\" inside data-player-sheet=\"bottom-left\"; string keys playback_speed, video_scale, subtitle_delay, subtitle_style, max_bitrate, show_debug_info, web_shortcut_title",
+    "find": "role=\"dialog\" with aria-label \"Settings\" inside data-player-sheet=\"bottom-left\"; string keys playback_speed, video_scale, subtitle_style, web_quality, show_debug_info, web_shortcut_title",
     "note": "The rows live in the case 'settings' of PlaybackDialogs.tsx; the white-on-dark box, its width and position are in PlayerSheet.module.css. How wide, how see-through and how tall its rows are: class compactSheet in PlaybackDialogs.module.css"
   },
   {
     "area": "Player menus",
-    "see": "The speed, video scale and max bitrate choice lists (a dot marks the chosen one)",
+    "see": "The speed and video scale choice lists (a dot marks the chosen one)",
     "files": [
       "src/features/playback/ui/PlaybackDialogs.tsx",
       "src/features/playback/engine/constants.ts",
       "src/features/playback/ui/types.ts"
     ],
     "find": "role=\"menuitemradio\" rows; the current one has data-current; aria-label \"Playback Speed\", \"Video Scale\" or \"Max bitrate\"",
-    "note": "The values (speeds, bitrates, scales) are in engine/constants.ts and ui/types.ts"
+    "note": "The values (speeds, scales) are in engine/constants.ts and ui/types.ts"
   },
   {
     "area": "Player menus",
@@ -4418,7 +4456,7 @@
       "src/features/playback/ui/PlayerPanel.tsx"
     ],
     "find": "data-player-sheet=\"bottom-left\" | \"bottom-right\" | \"center\"; CSS classes surface1, surface3, scrim, panel, listScroll in PlayerSheet.module.css",
-    "note": "Also used by the chapters and queue panels, subtitle delay, shortcuts and the style sheet; the rows inside are PlaybackDialogs.module.css (class row, choice, compactSheet)"
+    "note": "Also used by the chapters and queue panels, shortcuts and the style sheet; the rows inside are PlaybackDialogs.module.css (class row, choice, compactSheet)"
   },
   {
     "area": "Player menus",
@@ -4439,17 +4477,6 @@
       "src/features/playback/engine/queue.ts"
     ],
     "find": "data-player-panel=\"queue\"; each row has data-queue=<number>; string keys queue, now_playing"
-  },
-  {
-    "area": "Player menus",
-    "see": "The Subtitle delay box in the middle with buttons -1s -250ms -50ms Reset +50ms +250ms +1s",
-    "files": [
-      "src/features/playback/ui/SubtitleDelayDialog.tsx",
-      "src/features/playback/ui/SubtitleDelayDialog.module.css",
-      "src/features/playback/ui/PlayerSheet.tsx"
-    ],
-    "find": "aria-label \"Subtitle delay\" (key subtitle_delay) with data-player-sheet=\"center\"; the Reset button is inside data-reset",
-    "note": "Hides the strip so the subtitles stay visible; the delay is applied by engine.adjustSubtitleDelay"
   },
   {
     "area": "Player menus",
@@ -4495,14 +4522,36 @@
     "note": "opened by the phone strip's More button (dialog 'more' in ui/types.ts)"
   },
   {
+    "area": "Player",
+    "see": "Choosing the video track of a title with two or more (Jellyfin 12): the Video track row in the player's Settings and its list",
+    "files": [
+      "src/features/playback/ui/PlaybackDialogs.tsx",
+      "src/features/playback/engine/videoTracks.ts",
+      "src/features/playback/engine/engine.ts"
+    ],
+    "find": "case 'video' in PlaybackDialogs.tsx; data-video-track; setVideo and refuseVideoTrack in engine.ts; string keys web_video_track, web_video_track_unplayable, web_video_track_refused",
+    "note": "Any track but the first plays through a remux that names it (VideoStreamIndex in the stream address); tracks the server could only re-encode are shown as not playable here"
+  },
+  {
+    "area": "Player",
+    "see": "The Quality menu in the player's Settings (YouTube style: 2160p 4K … 360p, Auto with a check mark; Auto (1080p) on the row)",
+    "files": [
+      "src/features/playback/ui/PlaybackDialogs.tsx",
+      "src/features/playback/engine/quality.ts",
+      "src/features/playback/engine/engine.ts"
+    ],
+    "find": "case 'quality' in PlaybackDialogs.tsx; data-quality rows; setQuality in engine.ts; QUALITY_STEPS (sizes, bitrates) in quality.ts; string keys web_quality, web_quality_auto, web_quality_auto_playing",
+    "note": "Owner decision d13. Auto and the film's own size play the file untouched; a smaller size caps height (as Settings > Max resolution does) and bitrate, so the server converts. This film only."
+  },
+  {
     "area": "Player keys",
     "see": "Which key does what in the player (Space, K, J, L, arrows, F, M, C, A, S, number keys, Escape)",
     "files": [
       "src/features/playback/ui/keymap.ts",
       "src/features/playback/ui/usePlayerKeys.ts",
-      "src/features/playback/PlayerView.tsx"
+      "src/features/playback/ui/playerShortcuts.ts"
     ],
-    "find": "Search SHORTCUT_SHEET and function shortcutFor in keymap.ts; the actions are in the shortcut() switch in PlayerView.tsx",
+    "find": "Search SHORTCUT_SHEET and function shortcutFor in keymap.ts; the actions are in runShortcut in playerShortcuts.ts",
     "note": "keymap.ts names single keys; usePlayerKeys.ts handles arrows, Enter, Back and hold-to-seek; holdSeek.ts and engine/seekAcceleration.ts decide how fast a held key seeks"
   },
   {
@@ -4520,9 +4569,9 @@
     "files": [
       "src/features/playback/ui/SkipIndicator.tsx",
       "src/features/playback/ui/SkipIndicator.module.css",
-      "src/features/playback/PlayerView.tsx"
+      "src/features/playback/ui/useDpadSeek.ts"
     ],
-    "find": "Search SkipIndicator; the circular_arrow_right icon; sizes in SkipIndicator.module.css"
+    "find": "Search SkipIndicator; the circular_arrow_right icon; sizes in SkipIndicator.module.css; the seek and the indicator state are in useDpadSeek.ts"
   },
   {
     "area": "Player overlays",
@@ -4624,7 +4673,7 @@
     "area": "Subtitles",
     "see": "Which audio and subtitle track is picked automatically, and remembered per item, season and series",
     "files": [
-      "src/features/playback/engine/streamChoice.ts",
+      "src/api/playback/streamChoice.ts",
       "src/features/playback/engine/trackSelection.ts",
       "src/features/playback/engine/engine.ts"
     ],
@@ -4635,10 +4684,10 @@
     "area": "Player engine",
     "see": "What is played and how: direct play, remux or transcode, and the browser format list the server is told (what the browser can play)",
     "files": [
-      "src/features/playback/engine/deviceProfile.ts",
-      "src/features/playback/engine/capabilities.ts",
+      "src/api/playback/deviceProfile.ts",
+      "src/api/playback/capabilities.ts",
       "src/features/playback/engine/playbackInfo.ts",
-      "src/features/playback/engine/probeMedia.ts"
+      "src/api/playback/probeMedia.ts"
     ],
     "find": "Search DeviceProfile in deviceProfile.ts; the request to the server (POST PlaybackInfo) is in playbackInfo.ts",
     "note": "The setting names that change it (max bitrate, direct play PGS, HDR) are in profileOptionsFromPrefs in deviceProfile.ts"
@@ -4697,7 +4746,7 @@
     "area": "Player engine",
     "see": "Telling the server what is being watched (resume point, watched mark, \"now playing\" in the dashboard) and stopping transcodes",
     "files": [
-      "src/features/playback/engine/reporting.ts",
+      "src/api/playback/reporting.ts",
       "src/features/playback/engine/engine.ts"
     ],
     "find": "Search the class with Start / Progress / Stopped reports in reporting.ts; progress is sent every 5 seconds"
@@ -4723,19 +4772,12 @@
   },
   {
     "area": "Player engine",
-    "see": "Trailers: local trailers play in the player, online ones (YouTube) open in a new tab",
-    "files": [
-      "src/features/playback/engine/trailers.ts"
-    ],
-    "find": "Search getLocalTrailers, getRemoteTrailers, openRemoteTrailer"
-  },
-  {
-    "area": "Player engine",
     "see": "Media keys, lock-screen / notification controls and keeping the screen awake while playing",
     "files": [
-      "src/features/playback/engine/platform.ts"
+      "src/api/playback/platform.ts",
+      "src/lib/screenWakeLock.ts"
     ],
-    "find": "Search mediaSession and wakeLock in platform.ts"
+    "find": "Search mediaSession in platform.ts; the screen stays on through holdScreenOn('player', …) in engine.ts"
   },
   {
     "area": "Player engine",
@@ -4749,22 +4791,12 @@
     "note": "PLAYBACK_MATRIX.md in the same folder lists what was tested on real media"
   },
   {
-    "area": "Player engine",
-    "see": "The developer-only engine test page (?debug=1 on a play address in dev)",
-    "files": [
-      "src/features/playback/engine/__dev/PlaybackDevPage.tsx",
-      "src/features/playback/engine/__dev/PlaybackDevPage.module.css"
-    ],
-    "find": "Search PlaybackDevPage; only exists when import.meta.env.DEV is true",
-    "note": "Not part of the production app"
-  },
-  {
     "area": "Settings",
     "see": "The Settings first screen: quick rows, then \"All settings\" with the nine subjects (Profile, Interface, Home, Playback...)",
     "files": [
       "src/features/settings/SettingsHome.tsx",
-      "src/features/settings/topics.ts",
-      "src/features/settings/Preference.module.css"
+      "src/features/common/topics.ts",
+      "src/ui/prefs/Preference.module.css"
     ],
     "find": "route /settings; text keys web_quick_settings \"Quick settings\" and web_all_settings \"All settings\"; data-pref-id=\"Topic-interface\" (Topic-<subject>)",
     "note": "The list of subjects and which rows each holds is in topics.ts (TOPICS, QUICK_ROWS); the two-column look is .topics/.subjects in Preference.module.css"
@@ -4775,7 +4807,7 @@
     "files": [
       "src/features/settings/SettingsTopicPage.tsx",
       "src/features/settings/TopicRows.tsx",
-      "src/features/settings/topics.ts"
+      "src/features/common/topics.ts"
     ],
     "find": "route /settings/topic/<id> (profile, interface, home, playback, subtitles, audio, video, screensaver, about); the page title is the subject name"
   },
@@ -4783,8 +4815,8 @@
     "area": "Settings",
     "see": "Moving a row to another subject, or adding/removing a row in a subject",
     "files": [
-      "src/features/settings/topics.ts",
-      "src/features/settings/prefModel.ts"
+      "src/features/common/topics.ts",
+      "src/features/common/prefModel.ts"
     ],
     "find": "search the row id (for example 'UserInterfaceLanguage') in topics.ts, in TOPICS",
     "note": "Row titles and widget types come from generated src/stores/preferences.gen.ts; do not edit that by hand"
@@ -4821,7 +4853,7 @@
     "see": "Which Settings screen opens for an address (/settings/screensaver, /settings/skip_segments, /settings/hdr_formats), and old addresses that redirect",
     "files": [
       "src/features/settings/SettingsPage.tsx",
-      "src/features/settings/prefModel.ts"
+      "src/features/common/prefModel.ts"
     ],
     "find": "route /settings/:screen; search MOVED in SettingsPage.tsx and URL_SCREENS in prefModel.ts"
   },
@@ -4830,7 +4862,7 @@
     "see": "The red server-version warning at the top of a Settings screen",
     "files": [
       "src/features/settings/PreferenceList.tsx",
-      "src/features/settings/Preference.module.css"
+      "src/ui/prefs/Preference.module.css"
     ],
     "find": "data-pref-id=\"ServerVersionWarning\"; class .error",
     "note": "The wording comes from settingsServerNotice in src/lib/serverVersion.ts"
@@ -4839,7 +4871,7 @@
     "area": "Settings",
     "see": "A group heading inside a Settings list (for example \"Next up\" or \"Photos\")",
     "files": [
-      "src/features/settings/Preference.module.css",
+      "src/ui/prefs/Preference.module.css",
       "src/features/settings/PreferenceList.tsx",
       "src/features/settings/TopicRows.tsx"
     ],
@@ -4850,7 +4882,7 @@
     "see": "Deciding which type of row a setting becomes (switch, slider, choice, text, link) and which special rows exist",
     "files": [
       "src/features/settings/PreferenceRow.tsx",
-      "src/features/settings/prefModel.ts"
+      "src/features/common/prefModel.ts"
     ],
     "find": "data-pref-id=\"<setting id>\" on the row; search the id in the switch statements of PreferenceRow.tsx",
     "note": "Rows shown only under a condition (HDR display, Seerr set up, experimental on) are decided in prefModel.ts isVisible/RAW_CONDITIONS"
@@ -4859,8 +4891,8 @@
     "area": "Settings",
     "see": "A plain row in Settings: title, grey summary underneath, how it looks on hover and focus",
     "files": [
-      "src/features/settings/ClickPreference.tsx",
-      "src/features/settings/Preference.module.css",
+      "src/ui/prefs/ClickPreference.tsx",
+      "src/ui/prefs/Preference.module.css",
       "src/ui/overlays/ListItem.tsx"
     ],
     "find": "data-pref-id=\"<id>\" on the row div; classes .row, .item, .title, .summary",
@@ -4868,9 +4900,10 @@
   },
   {
     "area": "Settings",
-    "see": "A row with an on/off switch at its right (Show clock, Show logos...)",
+    "see": "A row with an on/off switch at its right (Show clock, Show logos..., and the switches in the view-option, search, refresh and drawer-pin dialogs)",
     "files": [
-      "src/features/settings/SwitchPreference.tsx",
+      "src/ui/prefs/SwitchPreference.tsx",
+      "src/ui/overlays/SwitchItem.tsx",
       "src/ui/inputs/Switch.tsx",
       "src/ui/inputs/Switch.module.css"
     ],
@@ -4880,8 +4913,8 @@
     "area": "Settings",
     "see": "A slider row in Settings (Interface scale, Skip forward, Max bitrate...): the bar, the value at its right",
     "files": [
-      "src/features/settings/SliderPreference.tsx",
-      "src/features/settings/Preference.module.css",
+      "src/ui/prefs/SliderPreference.tsx",
+      "src/ui/prefs/Preference.module.css",
       "src/ui/inputs/Slider.tsx",
       "src/ui/inputs/Slider.module.css"
     ],
@@ -4892,7 +4925,7 @@
     "area": "Settings",
     "see": "The popup list for a choice row (Playback speed style lists, Max resolution...): the options with a dot at the left of the chosen one",
     "files": [
-      "src/features/settings/ChoicePreference.tsx",
+      "src/ui/prefs/ChoicePreference.tsx",
       "src/ui/overlays/DialogPopup.tsx",
       "src/ui/overlays/DialogPopup.module.css",
       "src/ui/overlays/SelectedDot.tsx"
@@ -4915,7 +4948,7 @@
     "see": "A text-entry row and its small dialog with the box, Cancel and Save",
     "files": [
       "src/features/settings/StringInputDialog.tsx",
-      "src/features/settings/Preference.module.css"
+      "src/ui/prefs/Preference.module.css"
     ],
     "find": "search StringInputDialog; classes .dialogColumn, .dialogTitle, .dialogButtons; buttons \"Cancel\" (cancel) and \"Save\" (save)"
   },
@@ -4926,7 +4959,7 @@
       "src/features/settings/LanguagePreference.tsx",
       "src/ui/overlays/DialogPopup.tsx",
       "src/ui/overlays/DialogPopup.module.css",
-      "src/features/settings/uiLocales.ts"
+      "src/i18n/uiLocales.ts"
     ],
     "find": "data-pref-id=\"UserInterfaceLanguage\"; list items carry lang=\"<tag>\"; the title key is UserInterfaceLanguage's title",
     "note": "The background/box of the list is DialogPopup (shared); the order and the names are in uiLocales.ts; the languages shipped are in src/i18n"
@@ -4936,10 +4969,10 @@
     "see": "The Application Theme / colours row and its list of palettes, which re-colours the app as you hover",
     "files": [
       "src/features/settings/ThemePreference.tsx",
-      "src/features/settings/ThemePreference.module.css",
+      "src/ui/overlays/DialogPopup.tsx",
       "src/theme/themes.gen.ts"
     ],
-    "find": "data-pref-id=\"ThemeColors\"; each option has data-theme-option=\"<NAME>\"; text key app_theme \"Application Theme\"",
+    "find": "data-pref-id=\"ThemeColors\"; the options are the palettes in order (a DialogPopup); text key app_theme \"Application Theme\"",
     "note": "The colours themselves are generated into src/theme/tokens.css; the live preview sets data-theme on <html>"
   },
   {
@@ -4959,7 +4992,7 @@
     "see": "The Subtitle mode row (profile's mode or this device's override)",
     "files": [
       "src/features/settings/SubtitleModePreference.tsx",
-      "src/features/settings/ChoicePreference.tsx"
+      "src/ui/prefs/ChoicePreference.tsx"
     ],
     "find": "data-pref-id=\"SubtitleModePref\"; option keys subtitle_mode_default, subtitle_mode_always..."
   },
@@ -4968,31 +5001,19 @@
     "see": "Profile protection (None / Require PIN code / Require login) and the \"Change PIN\" row",
     "files": [
       "src/features/settings/ProfileProtectionPreference.tsx",
-      "src/features/settings/SetPinFlow.tsx",
+      "src/features/common/pin/SetPinFlow.tsx",
       "src/stores/session.ts"
     ],
     "find": "data-pref-id=\"ProtectProfilePreference\" and \"ProtectProfilePreference.change\"; text key profile_protection, web_change_pin \"Change PIN\""
   },
   {
     "area": "Settings",
-    "see": "The PIN-entry dialog (title, arrow/digit hint, dots, on-screen number pad, confirm)",
+    "see": "The Quick Connect row (Settings › Profile): opens the Quick Connect page",
     "files": [
-      "src/features/settings/PinEntry.tsx",
-      "src/features/settings/PinEntry.module.css",
-      "src/features/settings/SetPinFlow.tsx",
-      "src/features/settings/pinKeys.ts"
+      "src/features/settings/PreferenceRow.tsx",
+      "src/features/settings/QuickConnectPage.tsx"
     ],
-    "find": "data-pin-input on the dots pill; the pad has data-focus-group; texts enter_pin, confirm_pin, pin_too_short",
-    "note": "Also reused by the sign-in PIN screen only if imported elsewhere; the steps (create, confirm, remove) are in SetPinFlow.tsx"
-  },
-  {
-    "area": "Settings",
-    "see": "The Quick Connect row and its code dialog (authorize another device)",
-    "files": [
-      "src/features/settings/QuickConnectPreference.tsx",
-      "src/features/settings/QuickConnectPreference.module.css"
-    ],
-    "find": "data-pref-id=\"QuickConnect\"; dialog title key quick_connect_code \"Enter Quick Connect code\"; error key quick_connect_code_error"
+    "find": "data-pref-id=\"QuickConnect\" (case 'QuickConnect' in PreferenceRow.tsx: nav.quickConnect())"
   },
   {
     "area": "Settings",
@@ -5008,7 +5029,7 @@
     "see": "The \"Reset preferences\" row and its confirmation",
     "files": [
       "src/features/settings/ResetPreferencesPreference.tsx",
-      "src/ui/overlays/ConfirmDialog.tsx",
+      "src/ui/web/Confirm.tsx",
       "src/stores/preferences.ts"
     ],
     "find": "data-pref-id=\"WebResetPreferences\"; text keys web_reset_preferences, web_reset_preferences_body"
@@ -5029,10 +5050,10 @@
     "files": [
       "src/features/settings/InstalledVersionPreference.tsx",
       "src/features/settings/InstalledVersionPreference.module.css",
-      "src/features/settings/debugInfo.ts"
+      "src/api/debugInfo.ts"
     ],
     "find": "data-pref-id=\"InstalledVersion\"; text keys installed_version, web_about_description, web_upstream_version; right-click opens the Debug page",
-    "note": "The upstream commit shown is generated into upstream.gen.json"
+    "note": "The upstream commit shown is generated into src/api/upstream.gen.json"
   },
   {
     "area": "Settings",
@@ -5048,7 +5069,7 @@
     "see": "The \"Experimental settings\" switch and its confirmation",
     "files": [
       "src/features/settings/ExperimentalEnablePreference.tsx",
-      "src/ui/overlays/ConfirmDialog.tsx"
+      "src/ui/web/Confirm.tsx"
     ],
     "find": "data-pref-id=\"ExperimentalEnable\"; text key confirm_enable_experimental_title \"Enable experimental settings?\""
   },
@@ -5057,29 +5078,29 @@
     "see": "\"Send app logs to current server\" row and what is sent",
     "files": [
       "src/features/settings/SendAppLogsPreference.tsx",
-      "src/features/settings/sendAppLogs.ts",
-      "src/features/settings/clientLog.ts"
+      "src/features/common/sendAppLogs.ts",
+      "src/features/common/clientLog.ts"
     ],
     "find": "data-pref-id=\"SendAppLogs\"; text key send_app_logs; clientLog.ts keeps the last 500 console lines"
   },
   {
     "area": "Settings",
-    "see": "\"Start screensaver\" row (only shown while a screensaver exists) and the event that starts it",
+    "see": "\"Start screensaver\" row and what it starts",
     "files": [
-      "src/features/settings/ScreensaverStartPreference.tsx",
-      "src/features/settings/screensaverEvents.ts"
+      "src/features/settings/PreferenceRow.tsx",
+      "src/features/common/screensaverService.ts"
     ],
-    "find": "data-pref-id=\"ScreensaverStart\"; event name wholphin:screensaver-start"
+    "find": "data-pref-id=\"ScreensaverStart\"; case 'ScreensaverStart' in PreferenceRow.tsx calls the screensaver service's start()"
   },
   {
     "area": "Settings",
-    "see": "The Seerr integration row in Settings (Add Server / Enabled / Session expired)",
+    "see": "The Seerr integration row in Settings (Connected through the server / Ask for access / Unavailable, with Retry)",
     "files": [
-      "src/features/discover/SeerrSettingsEntry.tsx",
-      "src/features/discover/SeerrSettingsEntry.module.css",
+      "src/features/settings/SeerrSettingsEntry.tsx",
+      "src/features/settings/SeerrSettingsEntry.module.css",
       "src/features/settings/PreferenceRow.tsx"
     ],
-    "find": "data-pref-id=\"SeerrIntegration\"; text key seerr_integration \"Seerr integration\"; remove_seerr_server \"Remove Seerr Server\""
+    "find": "data-pref-id=\"SeerrIntegration\"; text key seerr_integration \"Seerr integration\"; summary keys in SUMMARY (web_seerr_via_server…)"
   },
   {
     "area": "Subtitle style editor",
@@ -5117,7 +5138,7 @@
     "files": [
       "src/features/settings/DebugPage.tsx",
       "src/features/settings/DebugPage.module.css",
-      "src/features/settings/debugInfo.ts",
+      "src/api/debugInfo.ts",
       "src/features/settings/FullPage.tsx"
     ],
     "find": "route /debug; text key web_debug_title \"Debug information\"; classes .section, .rows, .log, .levelE",
@@ -5173,15 +5194,6 @@
       "src/features/discover/SeerrGate.module.css"
     ],
     "find": "text keys web_seerr_not_linked, web_seerr_sign_in, web_seerr_expired, web_seerr_unavailable, web_seerr_unreachable"
-  },
-  {
-    "area": "Discover",
-    "see": "The Seerr sign-in dialog: choose API Key, Jellyfin user or Local user, then the form",
-    "files": [
-      "src/features/discover/SeerrLinkDialog.tsx",
-      "src/features/discover/SeerrLinkDialog.module.css"
-    ],
-    "find": "title key seerr_login \"Login to Seerr server\"; options api_key, seerr_jellyfin_user, seerr_local_user; error key web_seerr_invalid_credentials"
   },
   {
     "area": "Discover",
@@ -5261,7 +5273,7 @@
     "see": "The Sort button (\"Popularity\" with arrow) and its menu",
     "files": [
       "src/features/discover/DiscoverSortButton.tsx",
-      "src/ui/overlays/DropdownMenu.tsx"
+      "src/ui/web/Menu.tsx"
     ],
     "find": "text keys sort, web_seerr_sort_label"
   },
@@ -5271,7 +5283,7 @@
     "files": [
       "src/features/discover/DiscoverFilterButton.tsx",
       "src/features/discover/DiscoverGrid.module.css",
-      "src/ui/overlays/DropdownMenu.tsx"
+      "src/ui/web/Menu.tsx"
     ],
     "find": "text keys filter, remove; classes .filterButton, .filterLabel, .rating in DiscoverGrid.module.css"
   },
@@ -5292,7 +5304,7 @@
     "files": [
       "src/features/discover/DiscoverSeriesDetails.tsx",
       "src/features/discover/SeasonStatusList.tsx",
-      "src/features/discover/SeasonBadge.tsx",
+      "src/ui/cards/AvailabilityBadge.tsx",
       "src/features/discover/DiscoverDetails.module.css"
     ],
     "find": "route /discover/tv/<tmdbId>; aria-label web_seerr_season_status \"Season status\"; classes .seasons, .seasonChips"
@@ -5309,13 +5321,14 @@
   },
   {
     "area": "Discover",
-    "see": "The Request / Pending / Go to / Delete / Unavailable / Cancel / Trailer buttons on a Seerr page, and the trailer chooser",
+    "see": "The Request / Waiting for approval / Go to / Delete / Unavailable / Cancel / Trailer buttons on a Seerr page, and the trailer chooser",
     "files": [
       "src/features/discover/DiscoverButtons.tsx",
-      "src/features/discover/useRequestActions.ts",
+      "src/features/common/requests/useRequestFlow.ts",
       "src/ui/buttons/ExpandableButton.tsx"
     ],
-    "find": "text keys request, pending, go_to, unavailable, play_trailer, no_trailers, trailers_title"
+    "find": "text keys request, web_request_status_waiting / _approved (Request content's words), go_to, unavailable, play_trailer, no_trailers, trailers_title",
+    "note": "Request and Cancel go through the one request flow (requests/useRequestFlow.ts) with its notice (requests/RequestNotice.tsx)"
   },
   {
     "area": "Discover",
@@ -5328,25 +5341,15 @@
   },
   {
     "area": "Discover",
-    "see": "The movie request dialog (Request / Request in 4K, quality profile, root folder, Submit)",
+    "see": "Discover's request options step: Request / Request in 4K, and for advanced users quality profile, root folder, then Submit (a film) or Choose seasons (a show)",
     "files": [
-      "src/features/discover/RequestMovieDialog.tsx",
+      "src/features/discover/RequestOptionsDialog.tsx",
+      "src/features/discover/useRequestOptions.ts",
       "src/features/discover/RequestOptions.tsx",
       "src/features/discover/RequestDialog.module.css",
       "src/features/discover/ClickSwitch.tsx"
     ],
-    "find": "text keys request, submit, quality_profile, root_folder, is_default"
-  },
-  {
-    "area": "Discover",
-    "see": "The series request dialog: Select all, one switch per season with episode count and status badge",
-    "files": [
-      "src/features/discover/RequestSeasonsDialog.tsx",
-      "src/features/discover/ClickSwitch.tsx",
-      "src/features/discover/SeasonBadge.tsx",
-      "src/features/discover/RequestDialog.module.css"
-    ],
-    "find": "text keys tv_seasons \"Seasons\", select_all \"Select all\", episodes_count; role=\"switch\" on ClickSwitch"
+    "find": "text keys request, request_4k, submit, web_request_request_show, quality_profile, root_folder, is_default"
   },
   {
     "area": "Discover",
@@ -5361,7 +5364,7 @@
     "area": "Discover",
     "see": "Where Discover addresses and links are built, and the background picture that follows the focused card",
     "files": [
-      "src/features/discover/links.ts",
+      "src/features/common/requests/links.ts",
       "src/features/discover/backdropStore.ts",
       "src/features/discover/DiscoverBackdrop.tsx"
     ],
@@ -5447,11 +5450,13 @@
     "area": "Live TV",
     "see": "The red line marking the current time in the guide, and the time labels across the top",
     "files": [
+      "src/features/livetv/NowLine.tsx",
+      "src/features/livetv/NowLine.module.css",
       "src/features/livetv/GuideGrid.tsx",
       "src/features/livetv/GuideGrid.module.css",
       "src/features/livetv/guideModel.ts"
     ],
-    "find": "classes .now (the line), .time and .timeInner (labels), .corner in GuideGrid.module.css; label text is built by timelineLabel in guideModel.ts"
+    "find": "class .now in NowLine.module.css (the line, which alone re-renders on its 15 s tick); .time and .timeInner (labels), .corner in GuideGrid.module.css; label text is built by timelineLabel in guideModel.ts"
   },
   {
     "area": "Live TV",
@@ -5491,7 +5496,7 @@
       "src/features/livetv/LiveTvViewOptionsDialog.module.css"
     ],
     "find": "role=\"dialog\" with label \"View options\"; ids liveTvShowHeader, liveTvFavoriteChannelsBeginning, liveTvChannelSortByWatched, liveTvColorCodePrograms in the OPTIONS list; classes .panel, .title, .list",
-    "note": "Uses the shared switch row from src/features/settings/SwitchPreference.tsx. The panel background is set inline in the .tsx, not in the CSS."
+    "note": "Uses the shared switch row from src/ui/prefs/SwitchPreference.tsx. The panel background is set inline in the .tsx, not in the CSS."
   },
   {
     "area": "Live TV",
@@ -5541,7 +5546,7 @@
       "src/features/livetv/RecordingsView.tsx",
       "src/features/livetv/RecordingsPage.tsx"
     ],
-    "find": "route /recordings/:itemId, or a Live TV tab beyond the second; the grid itself is the shared LibraryGrid in src/features/browse/components/LibraryGrid.tsx",
+    "find": "route /recordings/:itemId, or a Live TV tab beyond the second; the grid itself is the shared LibraryGrid in src/features/common/library/LibraryGrid.tsx",
     "note": "Sort, Filter, View options, letters and cards are the shared library grid, not livetv code. RecordingsPage is only the route entry."
   },
   {
@@ -5591,17 +5596,18 @@
       "src/features/music/useMusicRoute.tsx"
     ],
     "find": "route /library/<id> of a music library, ?tab=recommended|albums|artists|genres|songs; tab labels recommended, albums, artists, genres, songs",
-    "note": "useMusicRoute.tsx decides whether an item / library route shows an album, artist, song, genre or library page. The grids are the shared LibraryGrid in src/features/browse."
+    "note": "useMusicRoute.tsx decides whether an item / library route shows an album, artist, song or library page. The grids are the shared LibraryGrid in src/features/common/library."
   },
   {
     "area": "Music",
     "see": "The Recommended tab rows: \"Recently Released\", \"Recently added\", \"Top Rated\", \"Suggestions\", with album header details above",
     "files": [
       "src/features/music/library/RecommendedMusic.tsx",
-      "src/features/music/library/RecommendedMusic.module.css",
+      "src/features/common/library/RecommendedTab.tsx",
+      "src/features/common/library/RecommendedTab.module.css",
       "src/features/music/library/musicSources.ts"
     ],
-    "find": "titleKey values recently_released, recently_added, top_rated, suggestions in musicSources.ts and RecommendedMusic.tsx; classes .page, .rows, .row",
+    "find": "titleKey values recently_released, recently_added, top_rated, suggestions in musicSources.ts and RecommendedMusic.tsx; classes .page, .rows, .row in RecommendedTab.module.css",
     "note": "The rows' server queries are in musicSources.ts."
   },
   {
@@ -5617,10 +5623,9 @@
     "area": "Music",
     "see": "A music genre's album grid (opening a genre tile in the Genres tab)",
     "files": [
-      "src/features/music/MusicGenrePage.tsx",
-      "src/features/music/useMusicRoute.tsx"
+      "src/features/browse/FilteredCollectionPage.tsx"
     ],
-    "find": "route with ?type=Genre&filter=<id>&collectionType=music; page title is \"<genre> <library name>\""
+    "find": "route with ?type=Genre&filter=<id>&collectionType=music; the musicGenre branch; page title is \"<genre> <library name>\""
   },
   {
     "area": "Music",
@@ -5746,7 +5751,7 @@
     "files": [
       "src/features/music/NowPlayingPage.tsx",
       "src/features/music/NowPlayingPage.module.css",
-      "src/features/playback/ui/PlaybackButton.tsx"
+      "src/ui/buttons/PlaybackButton.tsx"
     ],
     "find": "labels view_options, web_music_stop, web_playback_previous, skip_back_preference, web_playback_pause / play, skip_forward_preference, web_playback_next; shuffle and repeat are buttons with aria-pressed / aria-label web_music_repeat_off|all|one; class .toggle, .off",
     "note": "The round buttons are the same PlaybackButton the video player uses."
@@ -5833,9 +5838,10 @@
     "area": "Music",
     "see": "What the app tells the Jellyfin server about music being played (started, progress every 5 s, stopped)",
     "files": [
-      "src/features/music/service/reporter.ts"
+      "src/features/music/service/musicService.ts",
+      "src/api/playback/reporting.ts"
     ],
-    "find": "search MUSIC_PROGRESS_INTERVAL_MS"
+    "find": "search ProgressReporter in musicService.ts (the video player's reporter, with the music player's state)"
   },
   {
     "area": "Music",
@@ -5854,7 +5860,7 @@
       "src/features/music/MusicHost.tsx"
     ],
     "find": "search stopThemeSong",
-    "note": "Theme music itself is played by src/features/detail/common/themeMusic.ts."
+    "note": "Theme music itself is played by src/features/common/themeMusic.ts."
   },
   {
     "area": "Music",
@@ -5868,13 +5874,12 @@
     "area": "Photos",
     "see": "A photo album or photo library page: title, Sort, Filter, View options, Random, Play, Shuffle and the grid of photos",
     "files": [
-      "src/features/photos/PhotoFolderView.tsx",
-      "src/features/photos/PhotoFolderView.module.css",
-      "src/features/photos/PhotoAlbumPage.tsx",
-      "src/features/photos/PhotoLibraryPage.tsx"
+      "src/features/photos/PhotoFolderPage.tsx",
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/features/common/library/LibraryGrid.module.css"
     ],
-    "find": "attribute data-photo-folder=\"<id>\" on the page; button labels sort_by_random \"Random\", play, shuffle, view_options; classes .header, .controls, .gridWrap, .body",
-    "note": "PhotoAlbumPage and PhotoLibraryPage only pick recursive or not; everything is PhotoFolderView. usePhotoRoute.tsx decides which item opens this page."
+    "find": "attribute data-photo-folder=\"<id>\" around the page; LibraryGrid with pageScroll and itemHref",
+    "note": "The photo pages are the shared library grid in its page-scroll mode: the window scrolls, the header hides while keyboard focus is past the first row, Escape goes back to the first card, the view options stay docked at the end edge. usePhotoRoute.tsx decides which item opens this page."
   },
   {
     "area": "Photos",
@@ -5886,61 +5891,32 @@
   },
   {
     "area": "Photos",
-    "see": "The counter at the bottom of the photo grid (\"3 / 120\") and the letter column on the right when sorted by name",
+    "see": "The counter at the bottom of the photo grid (\"3 / 120\") and the letter column on the right when sorted by name, both kept in view while the page scrolls",
     "files": [
-      "src/features/photos/PhotoFolderView.tsx",
-      "src/features/photos/PhotoFolderView.module.css"
+      "src/features/common/library/LibraryGrid.tsx",
+      "src/features/common/library/LibraryGrid.module.css"
     ],
-    "find": "classes .footer and .letters (data-visible when sorted by name); AlphabetPicker label sort_by_name \"Name\"",
+    "find": "rules .pageScroll .footer and .pageScroll .letters (sticky; --grid-top is set by LibraryGrid)",
     "note": "The letter strip itself is the shared AlphabetPicker in src/ui."
-  },
-  {
-    "area": "Photos",
-    "see": "The Sort button on the photo page (text with up/down caret) and its menu",
-    "files": [
-      "src/features/photos/PhotoSortButton.tsx",
-      "src/features/photos/photoQuery.ts",
-      "src/features/photos/PhotoFolderView.module.css"
-    ],
-    "find": "TextButton with class .sort; right-click flips direction; sort names come from sortLabelKey in photoQuery.ts"
-  },
-  {
-    "area": "Photos",
-    "see": "The Filter button on the photo page with the count badge, and its two-level menu (Remove, then values)",
-    "files": [
-      "src/features/photos/PhotoFilterButton.tsx",
-      "src/features/photos/useFilterValues.ts",
-      "src/features/photos/PhotoFolderView.module.css"
-    ],
-    "find": "label filter \"Filter\"; classes .filterWrap, .filterCount, .removeItem; filter list is PHOTO_FILTER_OPTIONS in photoQuery.ts"
-  },
-  {
-    "area": "Photos",
-    "see": "The photo page's \"View options\" panel (Layout, Image type, Aspect Ratio, Show details, Show backdrop, Show titles, Columns, Spacing, Content scale, Reset)",
-    "files": [
-      "src/features/photos/ViewOptionsPanel.tsx",
-      "src/features/photos/ViewOptionsPanel.module.css",
-      "src/features/photos/photoStorage.ts"
-    ],
-    "find": "role=\"dialog\" aria-label \"View options\"; ids vo-layout, vo-image-type, vo-aspect, vo-details, vo-backdrop, vo-titles, vo-columns, vo-spacing, vo-scale, vo-reset",
-    "note": "Chosen options are remembered per album in the browser (photoStorage.ts)."
   },
   {
     "area": "Photos",
     "see": "Where a photo album's sort, filter and view options, and a photo's saved colour filter, are stored",
     "files": [
+      "src/lib/library/displayInfo.ts",
       "src/features/photos/photoStorage.ts"
     ],
-    "find": "search loadDisplayInfo, saveDisplayInfo, loadImageFilter, saveImageFilter"
+    "find": "search loadDisplayInfo (library grid, per folder), migrateDisplayInfo (the photo pages' old store), loadImageFilter, saveImageFilter"
   },
   {
     "area": "Photos",
-    "see": "How the photo list is requested and paged from the server (sort, filter, 100 per page)",
+    "see": "How the photo list is requested and paged from the server (sort, filter, 100 per page), and the viewer link a photo card opens",
     "files": [
-      "src/features/photos/photoQuery.ts",
-      "src/features/photos/usePagedItems.ts"
+      "src/api/library/librarySource.ts",
+      "src/api/library/usePagedItems.ts",
+      "src/features/photos/photoQuery.ts"
     ],
-    "find": "search PAGE_SIZE, DEFAULT_SORT, slideshowRequest, parseSlideshowParams"
+    "find": "search folderSource, slideshowPath (the viewer link), slideshowRequest, parseSlideshowParams, readFilter (old link spellings)"
   },
   {
     "area": "Photos",
@@ -6017,8 +5993,8 @@
     "area": "Photos",
     "see": "Screen staying awake during a slideshow or the screensaver",
     "files": [
-      "src/features/photos/screenWakeLock.ts",
-      "src/features/photos/screensaverService.ts"
+      "src/lib/screenWakeLock.ts",
+      "src/features/common/screensaverService.ts"
     ],
     "find": "search holdScreenOn and keepScreenOn"
   },
@@ -6047,7 +6023,7 @@
     "files": [
       "src/features/photos/AppScreensaver.module.css",
       "src/features/photos/AppScreensaver.tsx",
-      "src/features/photos/screensaverService.ts"
+      "src/features/common/screensaverService.ts"
     ],
     "find": "class .dim in AppScreensaver.module.css (variable --dim from pref screensaverDimPercent); state dimEnabled / dimActive in screensaverService.ts"
   },
@@ -6055,7 +6031,7 @@
     "area": "Photos",
     "see": "When the screensaver starts and stops (idle timer, any key or mouse move wakes it, not while media plays)",
     "files": [
-      "src/features/photos/screensaverService.ts",
+      "src/features/common/screensaverService.ts",
       "src/features/photos/AppScreensaver.tsx"
     ],
     "find": "search pulse, start, stop, installScreensaverService, mediaPlaying"
@@ -6107,8 +6083,8 @@
     "area": "Admin",
     "see": "The admin drop-downs (Period, Library, Person on the Overview; Show and Sort on Users; every select on the admin pages): trigger with a chevron and the pop-up list",
     "files": [
-      "src/features/admin/ui/Select.tsx",
-      "src/features/admin/ui/Select.module.css"
+      "src/ui/web/Select.tsx",
+      "src/ui/web/Select.module.css"
     ],
     "find": "Inspect: data-admin-select=\"<name>\" (role combobox) and data-admin-select-list (role listbox)"
   },
@@ -6122,6 +6098,15 @@
       "src/features/admin/users/UserPage.tsx"
     ],
     "find": "Inspect: data-admin-user-watched, data-admin-recent, data-admin-watched-item; Playback Reporting SQL in lastWatched.ts (read-only SELECTs only)"
+  },
+  {
+    "area": "Admin",
+    "see": "\"Can change their own name and password\" on a user's admin page (Permissions), the switch that stops a shared account being claimed by setting a password",
+    "files": [
+      "src/features/admin/users/UserPage.tsx"
+    ],
+    "find": "Inspect: data-admin-field=\"EnableUserPreferenceAccess\"; string keys web_admin_user_own_account, web_admin_user_own_account_help",
+    "note": "Policy.EnableUserPreferenceAccess; off: Jellyfin refuses the person's own name, password and preference changes from every app, and Settings › Profile hides its rows (src/api/account.ts mayEditOwnAccount)"
   },
   {
     "area": "Admin",
@@ -6231,7 +6216,7 @@
     "files": [
       "tools/shots/scenes/admin-motion.ts",
       "src/features/admin/ui/settle.ts",
-      "src/features/admin/overview/useChartTip.ts",
+      "src/features/admin/ui/useChartTip.ts",
       "src/features/admin/ui/PeoplePicker.tsx"
     ],
     "find": "Run: MOTION_OUT=<name> npx tsx tools/shots/cli.ts --as admin --scene 'admin-motion*' (frames in shots/out/<name>/<label>/); SETTLE_MS in ui/settle.ts"
@@ -6254,6 +6239,19 @@
       "public/admin-plugin-host/host.css"
     ],
     "find": "The frame carries data-admin-plugin-frame=<plugin id>; jellyfin-web stand-ins (ApiClient, Dashboard, LibraryMenu, __plugin/ loader) are in host.js"
+  },
+  {
+    "area": "Admin",
+    "see": "Reinstall a plugin: the same version number again (its Jellyfin 12 build after an upgrade), one row per version number in a plugin's Versions, and the warning when a repository lists an older build first",
+    "files": [
+      "src/features/admin/plugins/pluginsModel.ts",
+      "src/features/admin/plugins/usePluginActions.tsx",
+      "src/features/admin/plugins/PluginDetail.tsx",
+      "src/features/admin/plugins/SettingsArea.tsx",
+      "src/features/admin/plugins/PluginsPage.tsx"
+    ],
+    "find": "data-admin-plugin-reinstall (list), data-admin-plugin-reinstall-ask, data-admin-version-reinstall, data-admin-plugin-reinstalling, data-admin-plugin-passed-over; versionsFor / PluginEntry.reinstall",
+    "note": "Jellyfin installs the first build of a number it can run, in catalogue order, and cannot install a number over itself: reinstall = remove, restart, then the install dialog once the server is back"
   },
   {
     "area": "Admin",
@@ -6285,9 +6283,9 @@
     "area": "Admin",
     "see": "Admin tooltip on any element (hover 0.3 s, keyboard focus, tap), instead of the browser's title bubble",
     "files": [
-      "src/features/admin/ui/TipLayer.tsx",
-      "src/features/admin/ui/tipPlacement.ts",
-      "src/features/admin/ui/HelpMark.tsx"
+      "src/ui/web/TipLayer.tsx",
+      "src/ui/web/tipPlacement.ts",
+      "src/ui/web/HelpMark.tsx"
     ],
     "find": "Put data-tip (data-tip-title, data-tip-when=\"overflow\", data-tip-arrow=\"none\") on the element"
   },
@@ -6295,10 +6293,10 @@
     "area": "Admin",
     "see": "Admin dialogs (frame, × close, icon, sizes) and confirmations (danger, typed name)",
     "files": [
-      "src/features/admin/ui/AdminDialog.tsx",
-      "src/features/admin/ui/AdminConfirm.tsx"
+      "src/ui/web/WebDialog.tsx",
+      "src/ui/web/Confirm.tsx"
     ],
-    "find": "data-admin-dialog / data-admin-confirm-*"
+    "find": "data-web-dialog / data-admin-confirm-*"
   },
   {
     "area": "Admin",
@@ -6313,7 +6311,7 @@
     "area": "Admin",
     "see": "A row's ⋮ menu and its right-click menu with keys",
     "files": [
-      "src/features/admin/ui/RowMenu.tsx"
+      "src/ui/web/RowMenu.tsx"
     ],
     "find": "data-admin-row-more, data-admin-row-menu"
   },
@@ -6331,12 +6329,12 @@
     "area": "Admin",
     "see": "Our own time field, date range picker, picture drop zone, mixed checkbox, radio list, removable chip",
     "files": [
-      "src/features/admin/ui/TimeField.tsx",
+      "src/ui/web/TimeField.tsx",
       "src/features/admin/ui/DateRangePicker.tsx",
       "src/features/admin/ui/PictureDrop.tsx",
-      "src/features/admin/ui/CheckBox.tsx",
-      "src/features/admin/ui/RadioList.tsx",
-      "src/features/admin/ui/RemovableChip.tsx"
+      "src/ui/web/CheckBox.tsx",
+      "src/ui/web/RadioList.tsx",
+      "src/ui/web/RemovableChip.tsx"
     ],
     "find": "ui/calendar.ts and ui/timeText.ts hold their arithmetic"
   },
@@ -6354,7 +6352,9 @@
     "see": "User picture with the round crop",
     "files": [
       "src/features/admin/users/PictureDialog.tsx",
-      "src/features/admin/users/cropMath.ts"
+      "src/ui/inputs/CropView.tsx",
+      "src/ui/inputs/useCropPicture.ts",
+      "src/lib/cropMath.ts"
     ],
     "find": "data-admin-picture-dialog"
   },
@@ -6488,9 +6488,8 @@
       "src/features/calendar/WeekView.tsx",
       "src/features/calendar/WeekItem.tsx",
       "src/features/calendar/DayView.tsx",
-      "src/features/calendar/DayRow.tsx",
       "src/features/calendar/AgendaView.tsx",
-      "src/features/calendar/AgendaRow.tsx",
+      "src/features/calendar/CalendarRow.tsx",
       "src/features/calendar/RowPlay.tsx"
     ],
     "find": "Inspect: data-calendar-days=\"week|day|agenda\", data-calendar-now, data-calendar-play"
@@ -6502,7 +6501,7 @@
       "src/features/calendar/PhoneMonth.tsx",
       "src/features/calendar/PhoneDayList.tsx",
       "src/features/calendar/PhoneDayHeading.tsx",
-      "src/features/calendar/PhoneRow.tsx",
+      "src/features/calendar/CalendarRow.tsx",
       "src/features/calendar/useCalendarLayout.ts"
     ],
     "find": "below 700 wide; inspect data-calendar-layout=\"phone\""
@@ -6515,11 +6514,11 @@
       "src/features/calendar/DayListPopup.tsx",
       "src/features/calendar/ViewMenu.tsx",
       "src/features/calendar/EntryMenu.tsx",
-      "src/features/calendar/EntryMenuItem.tsx",
       "src/features/calendar/FilterPanel.tsx",
-      "src/features/calendar/CalCheckbox.tsx",
+      "src/ui/web/CheckBox.tsx",
       "src/features/calendar/filterText.ts",
-      "src/features/calendar/CalPopover.tsx",
+      "src/ui/web/Menu.tsx",
+      "src/ui/web/Popover.tsx",
       "src/features/calendar/CalModal.tsx",
       "src/features/calendar/CalendarOverlays.tsx"
     ],
@@ -6532,12 +6531,13 @@
     "files": [
       "src/features/calendar/DetailsDialog.tsx",
       "src/features/calendar/DetailsPoster.tsx",
-      "src/features/calendar/RequestNotice.tsx",
+      "src/features/common/requests/RequestNotice.tsx",
+      "src/features/common/requests/useRequestFlow.ts",
       "src/features/calendar/useEntryActions.ts",
       "src/features/calendar/playTarget.ts"
     ],
-    "find": "Inspect: data-calendar-details, data-calendar-action, data-calendar-notice",
-    "note": "Request goes through our own Seerr client (src/api/seerr), never the plugin"
+    "find": "Inspect: data-calendar-details, data-calendar-action, data-request-notice",
+    "note": "Request goes through the one request flow (requests/useRequestFlow.ts) on our own Seerr client, never the plugin"
   },
   {
     "area": "Calendar",
@@ -6552,12 +6552,12 @@
   },
   {
     "area": "Calendar",
-    "see": "The calendar's square buttons, icons, colours (--cal-* tokens) and the shared hover / focus / pressed look",
+    "see": "The calendar's buttons (the web kit's WebButton), icons, colours (--cal-* tokens) and the shared hover / focus / pressed look",
     "files": [
-      "src/features/calendar/calendar.module.css",
-      "src/features/calendar/CalButton.tsx",
-      "src/features/calendar/CalButton.module.css",
-      "src/features/calendar/CalIcon.tsx"
+      "src/ui/webLook/webLook.module.css",
+      "src/ui/web/WebButton.tsx",
+      "src/ui/web/WebButton.module.css",
+      "src/ui/web/glyphs.tsx"
     ],
     "find": "--cal-line, --cal-pressed, --cal-available, --cal-mark-* are set on .cal in calendar.module.css"
   },
@@ -6567,8 +6567,8 @@
     "files": [
       "src/features/calendar/calendarDates.ts",
       "src/features/calendar/calendarFormat.ts",
-      "src/features/calendar/useToday.ts",
-      "src/features/calendar/useNow.ts",
+      "src/lib/useToday.ts",
+      "src/lib/useNow.ts",
       "src/features/calendar/calendarShortcuts.ts"
     ],
     "find": "film days (00:00 UTC) are re-anchored in eventTime(); the week start is resolveWeekStart(plugin setting, locale)"
@@ -6641,16 +6641,17 @@
     "see": "The Request content page: title, search field (searches 300 ms after typing), All / Films / Shows, the quota line, \"Your requests\" or \"Results for …\"",
     "files": [
       "src/features/requests/RequestsPage.tsx",
-      "src/features/requests/RequestSearchField.tsx",
+      "src/ui/web/SearchField.tsx",
+      "src/features/requests/useArrivalFocus.ts",
       "src/features/requests/KindSwitch.tsx",
       "src/features/requests/LinkedRequests.tsx",
       "src/features/requests/ResultsList.tsx",
       "src/features/requests/MyRequestsList.tsx",
       "src/features/requests/quota.ts",
-      "src/features/requests/useDebouncedValue.ts"
+      "src/lib/useDebouncedValue.ts"
     ],
     "find": "Address /requests?q=&kind= (nav.requests); inspect data-requests-page, data-request-search, data-request-kinds, data-request-quota, data-request-list",
-    "note": "design R-* boards (C3 look of the Calendar); Seerr reads in requestQueries.ts"
+    "note": "design R-* boards (C3 look of the Calendar); Seerr reads in src/api/seerr/queries.ts (useMyRequests, useTitleDetails, useQuota, useTitleSearch)"
   },
   {
     "area": "Request content",
@@ -6659,10 +6660,10 @@
       "src/features/requests/FoundRow.tsx",
       "src/features/requests/MyRequestRow.tsx",
       "src/features/requests/TitleRow.tsx",
-      "src/features/requests/StatusLine.tsx",
+      "src/features/common/requests/StatusLine.tsx",
       "src/features/requests/RowButton.tsx",
-      "src/features/requests/requestStatus.ts",
-      "src/features/requests/requestText.ts"
+      "src/features/common/requests/requestStatus.ts",
+      "src/features/common/requests/requestText.ts"
     ],
     "find": "Inspect data-request-row (type:tmdbId), data-request-status, data-request-action, data-request-menu (the 4K menu)",
     "note": "which status and which button: filmRowState / showRowState / requestRowState in requestStatus.ts (unit tested)"
@@ -6672,22 +6673,23 @@
     "see": "A title Seerr calls \"in your library\" but Jellyfin no longer has: \"No longer in the library\" with Request (Request content), Request instead of Go to (Discover), and the reason when Seerr refuses a request (\"already asked for\", \"still listed as in the library\")",
     "files": [
       "src/api/seerr/libraryCheck.ts",
-      "src/features/requests/requestStatus.ts",
+      "src/features/common/requests/requestStatus.ts",
       "src/api/seerr/status.ts",
       "src/api/seerr/endpoints.ts",
-      "src/features/requests/RequestNotice.tsx",
-      "src/features/discover/useRequestActions.ts"
+      "src/features/common/requests/RequestNotice.tsx",
+      "src/features/common/requests/useRequestFlow.ts"
     ],
     "find": "Inspect: data-request-status=\"gone\"; data-request-refusal on the notice",
     "note": "Seerr's reads for viewer pages go through seerrRead (checked against Jellyfin); admin Statistics uses seerrApi as it is"
   },
   {
     "area": "Request content",
-    "see": "The seasons dialog (bottom sheet on phones): All seasons, locked seasons with their status, In 4K, \"Request 2 seasons\"; also opened by the Calendar's Request on a show",
+    "see": "The one seasons dialog (bottom sheet on phones): All seasons, Specials (when the show has them and Seerr takes them), each season by the name Seerr sends, locked seasons with their status, In 4K, \"Request 2 seasons\"; opened by Request content, Discover's show page (after its options step) and the Calendar's Request on a show",
     "files": [
-      "src/features/requests/SeasonsDialog.tsx",
-      "src/features/requests/SeasonCheckRow.tsx",
-      "src/features/requests/requestStatus.ts",
+      "src/features/common/requests/SeasonsDialog.tsx",
+      "src/features/common/requests/SeasonCheckRow.tsx",
+      "src/features/common/requests/requestStatus.ts",
+      "src/features/discover/DiscoverSeriesDetails.tsx",
       "src/features/calendar/CalendarOverlays.tsx",
       "src/features/calendar/useEntryActions.ts"
     ],
@@ -6695,26 +6697,25 @@
   },
   {
     "area": "Request content",
-    "see": "What a press does: Request in one press, the 5-second notice with Undo (or Try again after a failure), Cancel request",
+    "see": "What a press does: Request in one press, the 5-second notice with Undo while the request waits (none when it approved itself; Try again after a failure), Cancel request",
     "files": [
-      "src/features/requests/useRequestFlow.ts",
-      "src/features/requests/RequestNotice.tsx",
+      "src/features/common/requests/useRequestFlow.ts",
+      "src/features/common/requests/RequestNotice.tsx",
       "src/features/requests/rowOverride.ts"
     ],
     "find": "Inspect data-request-notice (done, failed), data-request-undo, data-request-retry"
   },
   {
     "area": "Request content",
-    "see": "Request content states: Connect (Jellyfin password), connection expired, no rights, limit used up, nothing found, the service didn't answer, loading, no requests yet",
+    "see": "Request content states: no access yet, no rights, limit used up, nothing found, the service didn't answer, loading, no requests yet",
     "files": [
-      "src/features/requests/ConnectForm.tsx",
       "src/features/requests/RequestState.tsx",
       "src/features/requests/ServiceError.tsx",
       "src/features/requests/LoadingRows.tsx",
       "src/features/requests/RequestsPage.tsx"
     ],
-    "find": "Inspect data-request-state (connect, expired, no-rights, empty-search, error, loading, no-requests, unavailable)",
-    "note": "screenshot scenes with invented Seerr answers: tools/shots/scenes/requests.ts and src/features/requests/fixtures.ts"
+    "find": "Inspect data-request-state (no-rights, empty-search, error, loading, no-requests, unavailable, not-eligible)",
+    "note": "screenshot scenes with invented Seerr answers: tools/shots/scenes/requests.ts and tools/shots/requestFixtures.ts"
   },
   {
     "area": "Search",
@@ -6732,7 +6733,7 @@
       "src/features/calendar/DetailsDialog.tsx",
       "src/features/calendar/EntryMenu.tsx",
       "src/features/calendar/useEntryActions.ts",
-      "src/features/calendar/CalIcon.tsx"
+      "src/ui/web/glyphs.tsx"
     ],
     "find": "Inspect data-calendar-action=\"request\""
   },
@@ -6750,7 +6751,7 @@
     "area": "Browse",
     "see": "A filter's value list (years, genres...) opening beside the filter menu instead of over it",
     "files": [
-      "src/features/browse/components/FilterButton.tsx",
+      "src/features/common/library/FilterButton.tsx",
       "src/ui/lib/menuPosition.ts"
     ],
     "find": "submenuBeside in src/ui/lib/menuPosition.ts"
@@ -6759,8 +6760,8 @@
     "area": "Media info",
     "see": "The fade at the bottom edge of the Media Information dialog while there is more to scroll",
     "files": [
-      "src/features/detail/common/MediaInfoDialog.tsx",
-      "src/features/detail/common/MediaInfoDialog.module.css"
+      "src/features/common/MediaInfoDialog.tsx",
+      "src/features/common/MediaInfoDialog.module.css"
     ],
     "find": "CSS class .fade with data-more in MediaInfoDialog.module.css"
   },
@@ -6798,7 +6799,7 @@
     "files": [
       "src/features/admin/ui/DataTable.tsx",
       "src/features/admin/ui/DataTable.module.css",
-      "src/features/admin/ui/RowMenu.tsx"
+      "src/ui/web/RowMenu.tsx"
     ],
     "find": "@container admin-table in DataTable.module.css; the rowMenu prop of DataTable (Devices, Plugins)"
   },
@@ -6814,10 +6815,10 @@
     "area": "Admin",
     "see": "The admin checkbox (the drawn box with a tick or a dash) in lists and in rows that bring their own label (Columns menu, people picker, provider lists)",
     "files": [
-      "src/features/admin/ui/CheckInput.tsx",
-      "src/features/admin/ui/CheckBox.tsx",
-      "src/features/admin/ui/CheckList.tsx",
-      "src/features/admin/ui/CheckList.module.css"
+      "src/ui/web/CheckInput.tsx",
+      "src/ui/web/CheckBox.tsx",
+      "src/ui/web/CheckList.tsx",
+      "src/ui/web/CheckList.module.css"
     ],
     "find": "CheckInput for a box on its own; CheckBox and CheckList for labelled ones"
   },
@@ -6860,7 +6861,7 @@
       "src/features/admin/signups/ResetDialog.tsx",
       "src/features/admin/signups/RenewResetDialog.tsx"
     ],
-    "find": "data-admin-panel=\"signups\" and \"signup-settings\" (/admin/users/signups), data-admin-signup=<id>; the account is made and its policy set and checked in approval.ts runApproval(); try it with VITE_SIGNUP_MOCK=1 (src/api/signup/); resets: data-request=\"reset\", runReset() in approval.ts; renewLink() in approval.ts, row kind \"asked\"",
+    "find": "data-admin-panel=\"signups\" and \"signup-settings\" (/admin/users/signups), data-admin-signup=<id>; the account is made and its policy set and checked in approval.ts runApproval(); try it on the dev server's stack (GET /__dev/stack, tools/dev-stack/vite.ts); resets: data-request=\"reset\", runReset() in approval.ts; renewLink() in approval.ts, row kind \"asked\"",
     "note": "docs/spec/auth/registration-plan.md 6.4-6.5 and the owner's answers in section 10"
   },
   {
@@ -6893,7 +6894,7 @@
     "files": [
       "src/features/setup/QuickConnectDialog.tsx",
       "src/features/setup/QuickConnectDialog.module.css",
-      "src/features/settings/QcCodeBoxes.tsx",
+      "src/ui/text/QcCodeBoxes.tsx",
       "src/features/setup/QuickConnectQr.tsx"
     ],
     "find": "data-quick-connect-dialog, data-testid=\"quick-connect-code\", data-quick-connect-new-code, data-quick-connect-expired, data-quick-connect-use-password, data-quick-connect-signed-in; strings web_qc_title, web_qc_type_*, web_qc_scan_*, web_qc_new_code, web_qc_expired*, web_qc_opening",
@@ -6913,16 +6914,15 @@
       "src/features/help/texts/he.json"
     ],
     "find": "Inspect: data-help-list, data-help-guide, data-help-step, data-help-spot; routes /help and /help/:guideId in src/app/routes.tsx",
-    "note": "pictures and tap spots: shots.gen.json, rebuilt by node tools/help/shots.mjs (real screens: tools/help/scenes.mjs on the test server; sign-up and reset states with the sign-up mock; Request content with the Seerr stand-in, tools/help/seerr-stage.mjs; drawn: tools/help/drawn-screens.mjs, re-copied by tools/help/copy-drawings.mjs); then node tools/help/export.mjs for the WhatsApp pictures"
+    "note": "pictures and tap spots: shots.gen.json, rebuilt by node tools/help/shots.mjs (real screens: tools/help/scenes.mjs on the test server; sign-up and reset states on the dev server's stack, tools/dev-stack; Request content with the Seerr stand-in, tools/help/seerr-stage.mjs; drawn: tools/help/drawn-screens.mjs, re-copied by tools/help/copy-drawings.mjs); then node tools/help/export.mjs for the WhatsApp pictures"
   },
   {
     "area": "Help",
     "see": "The Help entries: \"Help\" in the menu footer (between Quick Connect and Settings), the Help link in the top row of the sign-in, sign-up and reset pages on wider screens, and \"Need help?\" under those pages on phones",
     "files": [
       "src/app/shell/NavDrawer.tsx",
-      "src/features/help/HelpLink.tsx",
+      "src/app/shell/HelpLink.tsx",
       "src/features/setup/Wordmark.tsx",
-      "src/features/help/HelpFooterLink.tsx",
       "src/app/layouts.tsx"
     ],
     "find": "Inspect: data-drawer-id=\"help\", data-help-link, data-help-footer-link"
@@ -6946,10 +6946,10 @@
     "files": [
       "src/features/settings/PrefRowFrame.tsx",
       "src/features/settings/PrefMark.tsx",
-      "src/features/settings/PrefMoreButton.tsx",
-      "src/features/settings/PrefRowContext.ts",
-      "src/features/settings/ClickPreference.tsx",
-      "src/features/settings/SliderPreference.tsx"
+      "src/ui/prefs/PrefMoreButton.tsx",
+      "src/ui/prefs/PrefRowContext.ts",
+      "src/ui/prefs/ClickPreference.tsx",
+      "src/ui/prefs/SliderPreference.tsx"
     ],
     "find": "Inspect: data-pref-mark=\"admin\" or \"device\", data-pref-more, inside a [data-pref-id] row"
   },
@@ -7007,13 +7007,14 @@
   },
   {
     "area": "Request content",
-    "see": "\"This account can't request content\": a Jellyfin account without a password (a shared guest) in server mode",
+    "see": "\"This account can't request content\": a shared Jellyfin account (no password, or the administrator's switch 'Can change their own name and password' off) in server mode",
     "files": [
       "src/features/requests/RequestsPage.tsx",
-      "src/api/seerr/session.ts"
+      "src/api/seerr/session.ts",
+      "server/qcPopup/userCheck.ts"
     ],
-    "find": "data-request-state=\"not-eligible\"; session status notEligible from our server's no_password",
-    "note": "security review 9, M4"
+    "find": "data-request-state=\"not-eligible\"; session status notEligible from our server's no_password (the code kept its old name); the rule is isSharedAccount in server/qcPopup/userCheck.ts",
+    "note": "security review 9 M4, review 14 J1: Jellyfin 12 says every account has a password, so there the switch alone decides"
   },
   {
     "area": "Server",
@@ -7047,5 +7048,72 @@
     ],
     "find": "Route /item/:itemId/edit in src/app/routes.tsx; nav.itemEdit in src/app/nav.ts; strings web_item_edit_* in src/i18n/extra/en.json",
     "note": "the menu entry shows only for administrators; every call is in itemEditApi.ts"
+  },
+  {
+    "area": "Admin",
+    "see": "Refresh metadata (administrators): the dialog with Scan, Search for missing, Replace all and the picture switches, opened from a title's More menu (Refresh metadata…), the editor's Manage tab and a library's Actions panel; Replace all on a library asks again with the number of titles. Also Identify… in the title's More menu",
+    "files": [
+      "src/features/common/RefreshDialog.tsx",
+      "src/api/itemRefresh.ts",
+      "src/features/common/itemMenu.tsx",
+      "src/features/common/useItemContextMenu.tsx",
+      "src/features/admin/libraries/LibraryActionsPanel.tsx"
+    ],
+    "find": "data-refresh-dialog; menu keys refresh and identify in buildItemMenu; strings web_refresh_* and web_item_edit_refresh_* in src/i18n/extra/en.json",
+    "note": "one request for every refresh (refreshItem in itemRefresh.ts); a library's own Scan this library button uses it too (useScanLibrary)"
+  },
+  {
+    "area": "Admin",
+    "see": "Anime from Shoko: the note before Identify (Identify \"<name>\"? … Identify anyway), the \"Shoko isn't running\" warning before Identify or Replace all, and \"This title is locked, so Identify can't change it\" on any locked title",
+    "files": [
+      "src/features/common/shoko.ts",
+      "src/features/common/useShokoGuard.tsx",
+      "src/features/itemEdit/IdentifyTab.tsx",
+      "src/features/common/RefreshDialog.tsx"
+    ],
+    "find": "isShokoTitle (a Shoko provider id or [Shoko Series= in the path); askShoko asks GET /Shokofin/Host/Version; strings web_shoko_* and web_identify_locked",
+    "note": "only a Shoko title, only when the action is chosen, 3 s at most; only Shokofin's 502 stops to ask, anything else (no plugin, error, no answer) goes ahead"
+  },
+  {
+    "area": "Admin",
+    "see": "Quick Connect events in Admin > Activity log: \"Quick Connect: Not me\" and \"Quick Connect: held back\" rows with the device and the reason, the Quick Connect choice in the event filter; and the IP address column",
+    "files": [
+      "src/features/admin/devices/activityModel.ts",
+      "src/features/admin/devices/activityColumns.tsx",
+      "src/features/admin/api/activity.ts",
+      "src/api/qcPopup/client.ts"
+    ],
+    "find": "kind quickconnect (qcToEvents); fetchQcActivity reads /wh-api/qc/activity; the IP column reads the log entry's note (addressIn)",
+    "note": "only when our server passes Quick Connect on (qcPopup); a typed name shows in quotes; these rows never carry an address"
+  },
+  {
+    "area": "Settings",
+    "see": "Settings > Profile: the 'Change name' and 'Change password' (or 'Set a password') rows and their small dialogs; the 'Set a password' button under 'This account can't request content'",
+    "files": [
+      "src/features/settings/AccountRows.tsx",
+      "src/features/settings/ChangeNameDialog.tsx",
+      "src/features/common/account/ChangePasswordDialog.tsx",
+      "src/features/common/account/AccountDialog.tsx",
+      "src/api/account.ts",
+      "src/features/common/requests/SetPasswordAction.tsx"
+    ],
+    "find": "Inspect: data-pref-id=\"WebChangeName\" / \"WebChangePassword\", data-account-dialog=\"name|password\", data-request-set-password; string keys web_change_name, web_change_password, web_set_password, web_account_pw_current_optional; ownPasswordState in src/api/account.ts",
+    "note": "hidden where Jellyfin refuses the account its own changes (EnableUserPreferenceAccess off); on Jellyfin 12, which does not say who has a password, always 'Change password' with the current one optional and no 'Set a password' button (useMaySetPassword.ts); after a password is set the Seerr session is asked again (server/qcPopup/userCheck.ts asks Jellyfin fresh before refusing)"
+  },
+  {
+    "area": "Settings",
+    "see": "Settings > Profile: the 'Change picture' / 'Add a picture' and 'Remove picture' rows, and the dialog where you choose a picture and place the round crop",
+    "files": [
+      "src/features/settings/AccountRows.tsx",
+      "src/features/settings/ChangePictureDialog.tsx",
+      "src/features/settings/ownPicture.ts",
+      "src/api/userImage.ts",
+      "src/api/account.ts",
+      "src/ui/inputs/CropView.tsx",
+      "src/ui/inputs/useCropPicture.ts",
+      "src/lib/cropMath.ts"
+    ],
+    "find": "Inspect: data-pref-id=\"WebChangePicture\" / \"WebRemovePicture\", data-account-dialog=\"picture\", data-account-picture-crop; string keys web_change_picture, web_add_picture, web_remove_picture, web_picture_*",
+    "note": "hidden where Jellyfin refuses the account its own changes (EnableUserPreferenceAccess off); the picture is redrawn on a canvas (512 px JPEG, no EXIF); the admin panel's user picture dialog shares the crop (src/ui/inputs/CropView.tsx, useCropPicture.ts) and src/api/userImage.ts"
   }
 ]

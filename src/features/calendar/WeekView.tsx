@@ -1,6 +1,5 @@
 // The Week view: seven columns with the weekday and day number on top and each release as two or three lines (title, time and code, episode name).
-import cal from './calendar.module.css'
-import { dayKey } from './calendarDates'
+import cal from '../../ui/webLook/webLook.module.css'
 import { formatDayNumber, formatWeekdayShort } from './calendarFormat'
 import { useCalendarUi } from './calendarUiContext'
 import type { CalendarDay } from './types'
@@ -8,6 +7,7 @@ import { WeekItem } from './WeekItem'
 import styles from './WeekView.module.css'
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
+import { dayKey } from '../../lib/localDay'
 
 export type WeekViewProps = {
   days: readonly CalendarDay[]

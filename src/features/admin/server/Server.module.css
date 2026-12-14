@@ -9,19 +9,14 @@
 }
 
 .disks {
+  composes: adm-plain-list from global;
   display: flex;
   flex-direction: column;
   gap: 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .disk {
-  composes: secondary from '../ui/AdminType.module.css';
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  composes: w-secondary w-stack-6 from global;
 }
 
 .diskHead {
@@ -31,7 +26,7 @@
 }
 
 .diskName {
-  composes: primary from '../ui/AdminType.module.css';
+  composes: w-primary from global;
 }
 
 .key {
@@ -45,38 +40,6 @@
   min-height: 32px;
   margin-block: -4px;
   margin-inline-end: -12px;
-}
-
-.dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-sizing: border-box;
-  inline-size: 600px;
-  max-inline-size: 100%;
-  padding: 20px 24px 24px;
-  color: var(--c-on-surface);
-}
-
-.dialogTitle {
-  composes: heading from '../ui/AdminType.module.css';
-  margin: 0;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.label {
-  composes: label from '../ui/AdminType.module.css';
-}
-
-.help {
-  composes: secondary from '../ui/AdminType.module.css';
-  margin: 0;
-  color: var(--c-on-surface-variant);
 }
 
 .textarea {
@@ -99,13 +62,6 @@
   box-shadow: 0 0 0 1px var(--c-border);
 }
 
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 /* what a disk holds: small separate items that wrap, system folders first, then the libraries */
 .diskItems {
   display: flex;
@@ -118,7 +74,7 @@
 
 .diskItem {
   padding: 1px 8px;
-  border: 1PX solid var(--admin-grid);
+  border: 1PX solid var(--web-grid);
   border-radius: 4px;
   font-size: 14px;
   line-height: 20px;
@@ -136,8 +92,8 @@
 }
 
 .copied {
-  composes: surface from '../ui/Pop.module.css';
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-pop from global;
+  composes: w-secondary from global;
   position: absolute;
   z-index: 2;
   inset-block-start: calc(100% + 4px);
@@ -154,7 +110,7 @@
 
 /* the key shown once after it is made (K-Dialogs): the whole key in mono in a framed box with Copy at its end */
 .dialogText {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
 }
 
@@ -163,7 +119,7 @@
   align-items: center;
   gap: 8px;
   padding: 10px 6px 10px 12px;
-  border: 1px solid var(--admin-pop-line);
+  border: 1px solid var(--web-pop-line);
   border-radius: 4px;
 }
 
@@ -186,8 +142,8 @@
 }
 
 .code:focus-within {
-  border-color: var(--admin-ring);
-  box-shadow: 0 0 0 1px var(--admin-ring);
+  border-color: var(--web-ring);
+  box-shadow: 0 0 0 1px var(--web-ring);
 }
 
 .gutter {
@@ -197,7 +153,7 @@
   min-inline-size: 36px;
   padding: 10px 8px;
   overflow: hidden;
-  border-inline-end: 1px solid var(--admin-pop-line);
+  border-inline-end: 1px solid var(--web-pop-line);
   color: var(--c-on-surface-variant);
   font-family: 'Roboto Mono', ui-monospace, monospace;
   font-size: 14px;

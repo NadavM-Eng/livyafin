@@ -1,5 +1,5 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useApi, useSession } from '../../api/session'
 import { clearBackdrop } from '../../app/backdrop'
@@ -9,17 +9,18 @@ import { useTranslate } from '../common/useTranslate'
 import { useLiveTvRoute } from '../livetv/useLiveTvRoute'
 import { musicPageFor } from '../music/useMusicRoute'
 import { photoPageFor } from '../photos/usePhotoRoute'
-import { FullHeightPage, TabbedPage } from './components/TabbedPage'
-import { LibraryGrid } from './components/LibraryGrid'
-import { RecommendedTab } from './components/RecommendedTab'
-import { TileGrid } from './components/TileGrid'
-import { folderSource, playAllPath } from './data/librarySource'
-import { movieRecommendedRows, tvRecommendedRows } from './data/recommended'
+import { FullHeightPage, TabbedPage } from '../common/library/TabbedPage'
+import { useTabsCollapse } from '../common/library/useTabsCollapse'
+import { LibraryGrid } from '../common/library/LibraryGrid'
+import { RecommendedTab } from '../common/library/RecommendedTab'
+import { TileGrid } from '../common/library/TileGrid'
+import { folderSource, playAllPath } from '../../api/library/librarySource'
+import { movieRecommendedRows, tvRecommendedRows } from '../../api/library/recommended'
 import { useFolderItem } from './data/useFolderItem'
-import { useTabState } from './data/useTabState'
-import { DEFAULT_FILTER_OPTIONS, DEFAULT_TV_FILTER_OPTIONS, type GetItemsFilter } from './model/filter'
-import { MOVIE_SORT_OPTIONS, PLAYLIST_SORT_OPTIONS, SERIES_SORT_OPTIONS, VIDEO_SORT_OPTIONS } from './model/sort'
-import { VIEW_OPTIONS_POSTER, VIEW_OPTIONS_SQUARE, VIEW_OPTIONS_WIDE } from './model/viewOptions'
+import { useTabState } from '../../api/library/useTabState'
+import { DEFAULT_FILTER_OPTIONS, DEFAULT_TV_FILTER_OPTIONS, type GetItemsFilter } from '../../lib/library/filter'
+import { MOVIE_SORT_OPTIONS, PLAYLIST_SORT_OPTIONS, SERIES_SORT_OPTIONS, VIDEO_SORT_OPTIONS } from '../../lib/library/sort'
+import { VIEW_OPTIONS_POSTER, VIEW_OPTIONS_SQUARE, VIEW_OPTIONS_WIDE } from '../../lib/library/viewOptions'
 
 /**
  * Library / folder page (`Destination.MediaItem` for CollectionFolder / Folder / UserView,
@@ -136,14 +137,13 @@ function MovieLibrary({ item }: { item: BaseItemDto }) {
   const userId = session?.user.id ?? ''
   const keys = ['recommended', 'library', 'collections', 'genres'] as const
   const tabs = useTabLabels(keys)
-  const [tab, setTab] = useTabState(id, keys)
-  const [scrolled, setScrolled] = useState(false)
-  const onScrolled = useCallback((s: boolean) => setScrolled(s), [])
-  useEffect(() => setScrolled(false), [tab])
+  // web: a library opens on its items, not Recommended (owner, 2026-12-10); the URL and a remembered tab still win
+  const [tab, setTab] = useTabState(id, keys, { fallback: 'library' })
+  const { showTabs, onScrolled } = useTabsCollapse(tab)
   const rows = useMemo(() => movieRecommendedRows(id, userId), [id, userId])
   const source = useMemo(() => folderSource(api, userId, item, true), [api, userId, item])
   return (
-    <TabbedPage tabs={tabs} selected={tab} onSelect={setTab} showTabs={!scrolled}>
+    <TabbedPage tabs={tabs} selected={tab} onSelect={setTab} showTabs={showTabs}>
       {tab === 'recommended' && <RecommendedTab key="rec" parentId={id} rows={rows} suggestionsKind="Movie" onScrolled={onScrolled} />}
       {(tab === 'library' || tab === 'collections') && (
         // Both tabs read and write the library's one LibraryDisplayInfo (same item id), as upstream.
@@ -178,14 +178,13 @@ function TvLibrary({ item }: { item: BaseItemDto }) {
   const userId = session?.user.id ?? ''
   const keys = ['recommended', 'library', 'genres', 'studios'] as const
   const tabs = useTabLabels(keys)
-  const [tab, setTab] = useTabState(id, keys)
-  const [scrolled, setScrolled] = useState(false)
-  const onScrolled = useCallback((s: boolean) => setScrolled(s), [])
-  useEffect(() => setScrolled(false), [tab])
+  // web: a library opens on its items, not Recommended (owner, 2026-12-10); the URL and a remembered tab still win
+  const [tab, setTab] = useTabState(id, keys, { fallback: 'library' })
+  const { showTabs, onScrolled } = useTabsCollapse(tab)
   const rows = useMemo(() => tvRecommendedRows(id, userId, rewatch), [id, userId, rewatch])
   const source = useMemo(() => folderSource(api, userId, item, true), [api, userId, item])
   return (
-    <TabbedPage tabs={tabs} selected={tab} onSelect={setTab} showTabs={!scrolled}>
+    <TabbedPage tabs={tabs} selected={tab} onSelect={setTab} showTabs={showTabs}>
       {tab === 'recommended' && <RecommendedTab key="rec" parentId={id} rows={rows} suggestionsKind="Series" onScrolled={onScrolled} />}
       {tab === 'library' && (
         <LibraryGrid

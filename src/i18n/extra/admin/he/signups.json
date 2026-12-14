@@ -26,7 +26,6 @@
   "web_admin_signups_link_left_other": "הקישור בתוקף עוד {{count}} ימים",
   "web_admin_signups_link_expired": "תוקף הקישור פג: צרו קישור חדש",
   "web_admin_signups_unfinished": "האישור לא הושלם",
-  "web_admin_signups_cancel": "ביטול",
   "web_admin_signups_approve_title": "אישור {{p1}}",
   "web_admin_signups_finish_title": "השלמת האישור של {{p1}}",
   "web_admin_signups_waited": "המתין {{p1}}",
@@ -96,6 +95,7 @@
   "web_admin_signups_reset_account": "חשבון",
   "web_admin_signups_reset_found": "נמצא",
   "web_admin_signups_reset_missing": "אין חשבון בשם הזה. דחו את הבקשה; האדם יראה את אותה תשובה כמו בכל מקרה אחר.",
+  "web_admin_signups_reset_ambiguous": "יש יותר מחשבון אחד בשם הזה, ולכן אי אפשר לאשר. קודם תנו לכל אחד מהם שם אחר.",
   "web_admin_signups_reset_admin": "חשבון מנהל: הסיסמה שלו לא מאופסת כאן.",
   "web_admin_signups_reset_locked": "ננעל אחרי סיסמאות שגויות. האישור גם פותח אותו.",
   "web_admin_signups_reset_last_signin": "כניסה אחרונה",
@@ -129,7 +129,6 @@
   "web_admin_signups_reset_disabled": "הושבת על ידי מנהל. האיפוס לא מפעיל אותו אלא אם מסמנים למטה.",
   "web_admin_signups_reset_enable": "גם להפעיל את החשבון (בלי זה אי אפשר להיכנס)",
   "web_admin_signups_reset_device_note": "כפי שהדפדפן המבקש דיווח: מידע בלבד, אי אפשר לבדוק אותו.",
-  "web_admin_signups_reset_cancel": "ביטול",
   "web_admin_signups_reset_cancel_confirm": "ביטול האיפוס",
   "web_admin_signups_reset_keep": "להשאיר",
   "web_admin_signups_err_unavailable": "לא ניתן היה להגיע לשירות ההרשמה, או שהוא לא הצליח להגיע ל-Jellyfin. נסו שוב בעוד רגע.",
@@ -148,6 +147,5 @@
   "web_admin_signups_reset_note_link": "הסיסמה הישנה מפסיקה לעבוד והאדם מתנתק בכל המכשירים. האישור נותן לך קישור (בתוקף 7 ימים) לשלוח אליו; המכשיר שביקש לא יכול להשתמש בו.",
   "web_admin_signups_reset_submit_link": "אישור והעתקת קישור",
   "web_admin_signups_requests": "בקשות",
-  "web_admin_signups_requests_failed": "החשבון נוצר. הרשאת בקשות לא ניתנה: {{p2}}",
-  "web_admin_signups_requests_retry": "לנסות שוב"
+  "web_admin_signups_requests_later": "הרשאת בקשות תינתן כש־{{p1}} יסיים את ההגדרה."
 }

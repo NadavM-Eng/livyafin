@@ -1,5 +1,11 @@
-// Which release is running: the build's short commit id and date (set at build time) shown in Settings > About and the Debug page.
+// Which app and release is running: the app's name, and the build's short commit id and date (set at build time) shown in Settings > About and the Debug page.
 import { ltr } from './bidi'
+
+/**
+ * The app's name (owner, 2026-12-12: Livyafin, from Livyatan): what a person reads in the app, and the client name
+ * Jellyfin is told (CLIENT_NAME, api/session.ts), which names its devices and sessions on the dashboard.
+ */
+export const APP_NAME = 'Livyafin'
 
 export interface AppBuild {
   /** Short commit id, "dev" under `npm run dev`, with "-dirty" when built from uncommitted files. */

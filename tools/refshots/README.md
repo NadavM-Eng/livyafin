@@ -22,7 +22,7 @@ Runs the real Wholphin APK (v1.1.1) in a headless Android TV emulator, drives it
 ```bash
 # one-time
 gh release download -R damontecres/Wholphin --pattern "Wholphin-x86_64.apk" -D refshots/out/apk
-node tools/refshots/emulator.mjs create        # installs the TV image, creates AVD wholphin_tv (1920x1080, 320 dpi)
+node tools/refshots/emulator.mjs create        # creates AVD wholphin_tv (1920x1080, 320 dpi); a missing TV image (~1.5 GB) needs --download-image, after the owner says yes
 node tools/refshots/emulator.mjs start         # headless: -no-window -no-audio -no-boot-anim; waits for boot; disables animations
 node tools/refshots/emulator.mjs install       # adb install the APK
 node tools/refshots/emulator.mjs status        # JSON: accel, AVD, boot, resolution, app version

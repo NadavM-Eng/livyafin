@@ -1,9 +1,9 @@
 import type { Api } from '@jellyfin/sdk'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SORT } from '../model/sort'
-import { defaultViewOptionsForKind } from '../model/viewOptions'
+import { DEFAULT_SORT } from '../../../lib/library/sort'
+import { defaultViewOptionsForKind } from '../../../lib/library/viewOptions'
 import { favoritesSource } from './favoritesSource'
-import type { GridState } from './useGridState'
+import type { GridState } from '../../../api/library/useGridState'
 
 // The sources only touch the API inside fetchPage / a real letter lookup.
 const api = {} as Api

@@ -1,0 +1,34 @@
+/* ExpandableFilterButton: the count sits after the glyph (end padding 4dp). */
+.button {
+  gap: 0;
+}
+
+.count {
+  composes: t-titleSmall from global;
+  padding-inline-end: 4px;
+}
+
+/* The values menu while they load, and when there are none. */
+.spinner {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+}
+
+.empty {
+  composes: t-labelLarge from global;
+  padding: 12px;
+}
+
+/* The community rating's values: "7+" after a filled star (FilterByButton.kt:283). */
+.star {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.starIcon {
+  width: 18px;
+  height: 18px;
+  color: var(--fx-star-filled);
+}

@@ -1,6 +1,24 @@
-// Admin Users (design D): the list against the test server (search, filters in the address), then one throwaway user (wholphin-e2e-*) taken through the whole page for real: add, policy edits through the Save bar, administrator and back, password set and removed, a picture, and delete with the typed name. Nothing else on the server is changed.
+// Admin Users (design D): the list against the test server (search, filters in the address), then one throwaway user (wholphin-e2e-*) taken through the whole page for real: add without a password (made a shared account), policy edits through the Save bar, administrator and back, password set and removed (removing switches own name and password off again; proven by signing in, on Jellyfin 10.11 and 12 alike), a picture, and delete with the typed name; and a shared account whose own name and password changes are switched off. Nothing else on the server is changed.
 import { TAG, expect, test } from '../fixtures'
+import type { AdminApi } from '../fixtures/adminApi'
+import { signInAs } from '../fixtures/api'
 import { assertThrowaway, e2eDeviceId, testServerEnv } from '../fixtures/env'
+
+/** Jellyfin 10.11 reports whether an account has a password; from 12 `HasPassword` is always true (security review 14 J2). */
+async function passwordReported(adminApi: AdminApi): Promise<boolean> {
+  const { Version } = await adminApi.request<{ Version: string }>('GET', '/System/Info/Public')
+  return Number(Version.split('.')[0]) < 12
+}
+
+/**
+ * What a sign-in with `password` answers (200 or 401): the one test of "has a password" that holds on every version.
+ * A session it opens is signed out again at once.
+ */
+async function signInStatus(name: string, password: string): Promise<number> {
+  const { status, session } = await signInAs(assertThrowaway(testServerEnv().url), e2eDeviceId('password-check'), name, password)
+  await session?.signOut()
+  return status
+}
 
 /** A 1x1 PNG, for the picture upload. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
@@ -49,6 +67,7 @@ test.describe('One user, for real on the test server', () => {
       if (left) await adminApi.request('DELETE', `/Users/${left.Id}`)
     })
     const get = async () => (await adminApi.request<UserJson[]>('GET', '/Users')).find((u) => u.Name === name)
+    const reported = await passwordReported(adminApi)
 
     // add: no password, libraries restricted to the first one
     await app.goto('/admin/users')
@@ -56,6 +75,13 @@ test.describe('One user, for real on the test server', () => {
     await root.locator('[data-admin-action="add-user"]').click()
     const dialog = page.locator('[data-admin-add-user]')
     await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
+    // without a password the dialog says the account will be shared (security review 14 J3); typing one takes the line away
+    const sharedLine = dialog.locator('[data-admin-add-user-shared]')
+    await expect(sharedLine).toContainText('will not be allowed to change its own name or password')
+    await dialog.getByRole('textbox', { name: 'Password' }).fill('x')
+    await expect(sharedLine).toHaveCount(0)
+    await dialog.getByRole('textbox', { name: 'Password' }).fill('')
+    await expect(sharedLine).toBeVisible()
     // nothing is ticked at the start (owner): "all libraries" off, no library, Add stays off
     await expect(dialog.getByRole('switch', { name: 'Access to all libraries' })).toHaveAttribute('aria-checked', 'false')
     const boxes = dialog.getByRole('checkbox')
@@ -66,7 +92,22 @@ test.describe('One user, for real on the test server', () => {
     await dialog.locator('[data-admin-add-user-submit]').click()
     await expect(root.getByRole('heading', { level: 1, name })).toBeVisible()
     let user = (await get())!
-    expect(user.HasPassword).toBe(false)
+    // no password, on every version: an empty sign-in works (10.11 also says so; 12 says "has a password" for everyone)
+    expect(await signInStatus(name, '')).toBe(200)
+    if (reported) expect(user.HasPassword).toBe(false)
+    // so it is a shared account: it may not change its own name or password
+    expect(user.Policy.EnableUserPreferenceAccess).toBe(false)
+    const passwordRow = root.locator('[data-admin-field="password"]')
+    if (reported) {
+      await expect(passwordRow).toContainText('None')
+      await expect(passwordRow.locator('[data-admin-row-action="remove-password"]')).toHaveCount(0)
+    } else {
+      // Jellyfin 12: the page claims nothing, and Remove stays
+      await expect(passwordRow).toContainText('Not reported')
+      await expect(passwordRow).toContainText('Jellyfin 12 does not say')
+      await expect(passwordRow.locator('[data-admin-row-action="remove-password"]')).toBeVisible()
+    }
+    await expect(root.locator('[data-admin-field="EnableUserPreferenceAccess"] [role="switch"]')).toHaveAttribute('aria-checked', 'false')
     expect(user.Policy.EnableAllFolders).toBe(false)
     expect((user.Policy.EnabledFolders as string[]).length).toBe(libCount > 0 ? 1 : 0)
     // wrong passwords never lock a new account (owner, O-95)
@@ -118,10 +159,28 @@ test.describe('One user, for real on the test server', () => {
     await pw.getByLabel('New password').fill(throwaway)
     await pw.getByLabel('Repeat it').fill(throwaway)
     await pw.getByRole('button', { name: 'Set password' }).click()
-    await expect.poll(async () => (await get())!.HasPassword).toBe(true)
+    await expect(pw).toHaveCount(0)
+    if (reported) await expect.poll(async () => (await get())!.HasPassword).toBe(true)
+    else await expect(passwordRow).toContainText('Not reported')
+    expect(await signInStatus(name, '')).toBe(401)
+    expect(await signInStatus(name, throwaway)).toBe(200)
+    // with a password the person may have their own name and password again (switched on through the Save bar)
+    const own = root.locator('[data-admin-field="EnableUserPreferenceAccess"] [role="switch"]')
+    await own.click()
+    await bar.locator('[data-admin-save]').click()
+    await expect(bar).toHaveCount(0)
+    await expect.poll(async () => (await get())!.Policy.EnableUserPreferenceAccess).toBe(true)
+    // removing the password switches it off again, ticked by default (security review 15 J8), and reads it back
     await root.locator('[data-admin-row-action="remove-password"]').click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
-    await expect.poll(async () => (await get())!.HasPassword).toBe(false)
+    const removeAsk = page.locator('[data-admin-remove-password]')
+    await expect(removeAsk.locator('[data-admin-check="mark-shared"]')).toBeChecked()
+    await expect(removeAsk).toContainText('Also switch off “Can change their own name and password”')
+    await removeAsk.getByRole('button', { name: 'Remove' }).click()
+    await expect(removeAsk).toHaveCount(0)
+    if (reported) await expect.poll(async () => (await get())!.HasPassword).toBe(false)
+    await expect.poll(() => signInStatus(name, '')).toBe(200)
+    expect((await get())!.Policy.EnableUserPreferenceAccess).toBe(false)
+    await expect(own).toHaveAttribute('aria-checked', 'false')
 
     // a picture: chosen, placed in the round crop (board S-Overview-Users), saved; then removed
     await root.locator('[data-admin-action="upload-picture"]').click()
@@ -260,8 +319,7 @@ test.describe('Wrong-password limit', () => {
     expect((await adminApi.request<{ Policy: { LoginAttemptsBeforeLockout: number } }>('GET', `/Users/${user.id}`)).Policy.LoginAttemptsBeforeLockout).toBe(2)
     if (!enforced) await expect(field).toContainText('counted but does not lock')
 
-    const auth = (token?: string) => `MediaBrowser Client="wholphin-e2e", Device="e2e", DeviceId="${e2eDeviceId('lockout-check')}", Version="1"${token ? `, Token="${token}"` : ''}`
-    const signIn = (pw: string) => fetch(`${base}/Users/AuthenticateByName`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth() }, body: JSON.stringify({ Username: user.name, Pw: pw }) })
+    const signIn = (pw: string) => signInAs(base, e2eDeviceId('lockout-check'), user.name, pw)
     for (let i = 0; i < 2; i++) expect((await signIn('wrong-password')).status).toBe(401)
     const after = await adminApi.request<{ Policy: { IsDisabled: boolean; InvalidLoginAttemptCount: number } }>('GET', `/Users/${user.id}`)
     expect(after.Policy.InvalidLoginAttemptCount).toBeGreaterThanOrEqual(2)
@@ -274,9 +332,61 @@ test.describe('Wrong-password limit', () => {
       expect(after.Policy.IsDisabled).toBe(false)
       expect(right.status).toBe(200)
     }
-    if (right.status === 200) {
-      const token = ((await right.json()) as { AccessToken: string }).AccessToken
-      await fetch(`${base}/Sessions/Logout`, { method: 'POST', headers: { Authorization: auth(token) } })
+    await right.session?.signOut()
+  })
+})
+
+test.describe('Own name and password', () => {
+  test('on by default; turned off through the Save bar, Jellyfin then refuses a shared account claiming itself a password or a new name', { tag: [TAG.admin] }, async ({ app, adminApi }) => {
+    const base = assertThrowaway(testServerEnv().url)
+    // a shared account: no password, so anyone who opens it could set one (security review 12, A1)
+    const guest = await adminApi.createUser('shared')
+    await adminApi.request('POST', '/Users/Password', { query: { userId: guest.id }, body: { ResetPassword: true } })
+
+    await app.goto(`/admin/users/${guest.id}`)
+    const root = app.pageRoot
+    const row = root.locator('[data-admin-panel="permissions"] [data-admin-field="EnableUserPreferenceAccess"]')
+    await expect(row).toContainText('Can change their own name and password')
+    await expect(row).toContainText('nobody can claim it by setting a password')
+    const sw = row.locator('[role="switch"]')
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    const bar = root.locator('[data-admin-save-bar]')
+    await expect(bar).toContainText('can change their own name and password')
+    // nothing is sent before Save
+    expect((await adminApi.request<UserJson>('GET', `/Users/${guest.id}`)).Policy.EnableUserPreferenceAccess).toBe(true)
+    await bar.locator('[data-admin-save]').click()
+    await expect(bar).toHaveCount(0)
+    const saved = await adminApi.request<UserJson>('GET', `/Users/${guest.id}`)
+    expect(saved.Policy.EnableUserPreferenceAccess).toBe(false)
+    // the other permissions survived the whole-policy write
+    expect(saved.Policy.AuthenticationProviderId).toBeTruthy()
+    await app.page.reload()
+    await expect(root.locator('[data-admin-field="EnableUserPreferenceAccess"] [role="switch"]')).toHaveAttribute('aria-checked', 'false')
+    // a later save of another permission keeps it off
+    await root.locator('[data-admin-field="IsHidden"] [role="switch"]').click()
+    await bar.locator('[data-admin-save]').click()
+    await expect(bar).toHaveCount(0)
+    expect((await adminApi.request<UserJson>('GET', `/Users/${guest.id}`)).Policy.EnableUserPreferenceAccess).toBe(false)
+
+    // whoever uses the shared account now: no password of their own, no new name
+    const signIn = await signInAs(base, e2eDeviceId('own-account-check'), guest.name, '')
+    expect(signIn.status).toBe(200)
+    try {
+      const headers = { 'Content-Type': 'application/json', Authorization: signIn.session!.authorization }
+      const claim = await fetch(`${base}/Users/Password?userId=${guest.id}`, { method: 'POST', headers, body: JSON.stringify({ CurrentPw: '', NewPw: `claimed-${Math.random().toString(36).slice(2)}` }) })
+      expect(claim.status).toBe(403)
+      const me = (await (await fetch(`${base}/Users/Me`, { headers })).json()) as UserJson
+      const rename = await fetch(`${base}/Users?userId=${guest.id}`, { method: 'POST', headers, body: JSON.stringify({ ...me, Name: `${guest.name}-x` }) })
+      expect(rename.status).toBe(403)
+      const after = await adminApi.request<UserJson>('GET', `/Users/${guest.id}`)
+      expect(after.Name).toBe(guest.name)
+      if (await passwordReported(adminApi)) expect(after.HasPassword).toBe(false)
+      // the claim set no password, on every version: an empty sign-in still works
+      expect(await signInStatus(guest.name, '')).toBe(200)
+    } finally {
+      await signIn.session?.signOut()
     }
   })
 })

@@ -84,15 +84,6 @@
   inset: 0;
 }
 
-/* `currentTime`: a 2dp Surface in tertiary @ 25%, full height, above the programs (but under the focused one). */
-.now {
-  position: absolute;
-  top: 0;
-  z-index: 1;
-  background: rgb(from var(--c-tertiary) r g b / 0.25);
-  pointer-events: none;
-}
-
 /* Channel column: sticky at the start, scrolls vertically with the rows. */
 .channels {
   position: sticky;

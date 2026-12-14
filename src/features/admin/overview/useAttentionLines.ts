@@ -5,8 +5,9 @@ import { nav } from '../../../app/nav'
 import { adminBytes } from '../ui/bytes'
 import { useFailedSignIns, usePlugins, useScheduledTasks, useStorage } from '../api/queries'
 import { diskUsages, useAttention, type AttentionItem } from '../api/useAttention'
-import { attentionHref, attentionTagKey, attentionTone, failedSignIns, relativeTime, subjectLink, type AttentionTone } from './overviewModel'
-import { useNow } from './useNow'
+import { attentionHref, attentionTagKey, attentionTone, failedSignIns, type AttentionTone } from './overviewModel'
+import { useNow } from '../../../lib/useNow'
+import { adminWhen } from '../ui/adminWhen'
 
 export interface AttentionLine {
   id: string
@@ -14,7 +15,7 @@ export interface AttentionLine {
   title: string
   detail: string | null
   kind: string
-  href: string | null
+  href: string
 }
 
 const ORDER: readonly AttentionTone[] = ['err', 'warn', 'note']
@@ -26,21 +27,21 @@ export function useAttentionLines(): { lines: AttentionLine[]; isPending: boolea
   const tasks = useScheduledTasks()
   const storage = useStorage()
   const plugins = usePlugins()
-  const now = useNow()
+  const now = useNow(30_000)
   const lang = i18n.language
 
   const lines = useMemo(() => {
     const out: AttentionLine[] = []
     const signIns = failedSignIns(failed.data, now)
     if (signIns) {
-      const when = relativeTime(signIns.latestDate, now, lang)
+      const when = signIns.latestDate ? adminWhen(Date.parse(signIns.latestDate), now, lang, true) : null
       out.push({
         id: 'signins',
         tone: 'warn',
         title: t('web_admin_overview_att_signins', { count: signIns.count }),
         detail: [t('web_admin_overview_att_signins_last', { p1: signIns.latest }), when].filter(Boolean).join(' · '),
         kind: t(attentionTagKey('signIn')),
-        href: subjectLink('devices', `${nav.admin.activity()}?kind=failed`),
+        href: `${nav.admin.activity()}?kind=failed`,
       })
     }
     const disks = diskUsages(storage.data)
@@ -51,7 +52,8 @@ export function useAttentionLines(): { lines: AttentionLine[]; isPending: boolea
           return null
         case 'taskFailed': {
           const task = tasks.data?.find((x) => x.Id === item.target.id)
-          const when = relativeTime(task?.LastExecutionResult?.EndTimeUtc, now, lang)
+          const end = task?.LastExecutionResult?.EndTimeUtc
+          const when = end ? adminWhen(Date.parse(end), now, lang, true) : null
           return { title: t('web_admin_overview_att_task_failed'), detail: [String(item.values.p1 ?? ''), when].filter(Boolean).join(' · ') }
         }
         case 'diskFull': {

@@ -55,6 +55,22 @@ describe('refresh on return', () => {
     qc.unmount()
   })
 
+  it('a quick hide and return within the throttle still leaves the tab focused, so polling goes on', () => {
+    vi.useFakeTimers()
+    const win = target()
+    const doc = target()
+    installRefreshOnReturn(win as never, doc as never)
+    win.fire('focus')
+    expect(focusManager.isFocused()).toBe(true)
+    doc.visibilityState = 'hidden'
+    doc.fire('visibilitychange')
+    expect(focusManager.isFocused()).toBe(false)
+    vi.advanceTimersByTime(500)
+    doc.visibilityState = 'visible'
+    doc.fire('visibilitychange')
+    expect(focusManager.isFocused()).toBe(true)
+  })
+
   it('knows random and outside-search lists', () => {
     expect(isUnstableContent({ queryKey: ['s', 'u', 'browse', 'suggestions', 'p'] })).toBe(true)
     expect(isUnstableContent({ queryKey: ['s', 'u', 'remote-subtitles', 'x'] })).toBe(true)

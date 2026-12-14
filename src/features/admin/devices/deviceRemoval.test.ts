@@ -53,6 +53,14 @@ describe('removeDevices', () => {
     expect(result).toMatchObject({ removed: 2, total: 2, firstError: null })
   })
 
+  it('takes Jellyfin 12 answer for a device that is already gone (400) as removed too', async () => {
+    const gone12 = async (id: string) => {
+      if (id === 'tv') throw httpError(400)
+    }
+    const result = await removeDevices(api, ['tv', 'phone'], gone12)
+    expect(result).toMatchObject({ removed: 2, total: 2, firstError: null })
+  })
+
   it('goes on after a real failure and says how many went', async () => {
     const server = fakeServer(rows)
     const failing = async (id: string) => {

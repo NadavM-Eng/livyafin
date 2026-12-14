@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Library } from '../../common/libraries'
-import { DEFAULT_VIEW_OPTIONS, GENRE_VIEW_OPTIONS, LIVE_TV_VIEW_OPTIONS, type HomeRowConfig } from './homeRowConfig'
+import { type HomeRowConfig } from './homeRowConfig'
+import { DEFAULT_VIEW_OPTIONS, GENRE_VIEW_OPTIONS, LIVE_TV_VIEW_OPTIONS } from '../../common/rowViewOptions'
 import {
   applyPreset,
   createDefaultRows,

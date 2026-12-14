@@ -1,8 +1,8 @@
 // The optional note of an ask for access ("Anything to add?"), a few lines with a counter up to 200; used by the panel and the ask dialog.
 import { useId } from 'react'
 import { ACCESS_NOTE_MAX } from '../../api/seerrAccess'
+import { ltr } from '../../lib/bidi'
 import { useTranslate } from '../common/useTranslate'
-import { ltr } from './requestText'
 import styles from './AccessNoteField.module.css'
 
 export function AccessNoteField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {

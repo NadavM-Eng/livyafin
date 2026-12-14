@@ -1,8 +1,9 @@
-// Where "Someone wants to sign in as you" shows: one at a time, not in the player, a note after Approve, and a note when another page ended it; the poller never asks for administrators.
+// Where "Someone wants to sign in as you" shows: one at a time, not in the player (nor asked for there), a note after Approve, and a note when another page ended it; the poller never asks for administrators.
+// @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QcPendingAnswer, QcPendingRequest } from '../../api/qcPopup/types'
 import { setAppConfig } from '../../api/config'
@@ -60,11 +61,27 @@ describe('the sign-in request host', () => {
     expect(fetchPending).toHaveBeenCalledWith('MediaBrowser Token="t"')
   })
 
-  it('waits while a video or slideshow plays', async () => {
+  it('waits while a video or slideshow plays without asking, and asks at once on leaving it', async () => {
     fetchPending.mockResolvedValue(answer({ requests: [req('a')] }))
-    render(<QcRequestHost />, { wrapper: wrap('/play/abc') })
-    await waitFor(() => expect(fetchPending).toHaveBeenCalled())
+    let go: (to: string) => void = () => undefined
+    function Leave() {
+      const navigate = useNavigate()
+      go = (to) => void navigate(to)
+      return null
+    }
+    render(
+      <>
+        <QcRequestHost />
+        <Leave />
+      </>,
+      { wrapper: wrap('/play/abc') },
+    )
+    await new Promise((r) => setTimeout(r, 20))
+    expect(fetchPending).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => go('/'))
+    await screen.findByRole('dialog', { name: 'Someone wants to sign in as you' })
+    expect(fetchPending).toHaveBeenCalledTimes(1)
   })
 
   it('after Approve: "Done: … is signed in" with our label, gone after about 1.5 s, and the request does not come back here', async () => {
@@ -117,7 +134,7 @@ describe('the sign-in request host', () => {
 
 describe('the poller', () => {
   function Probe() {
-    useQcRequests()
+    useQcRequests(true)
     return null
   }
 

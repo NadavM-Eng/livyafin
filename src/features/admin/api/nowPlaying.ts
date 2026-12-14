@@ -1,6 +1,7 @@
 // Pure view model of a session that is playing: who, what, where, how far, and how it is transcoded.
 import type { SessionInfoDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { percentOf } from './ticks'
+import type { TFunction } from 'i18next'
 
 export interface NowPlayingTranscode {
   /** 0..100 or null when the server does not report it. */
@@ -117,4 +118,55 @@ export function toNowPlayingRows(sessions: readonly SessionInfoDto[] | undefined
       return row ? [row] : []
     })
     .sort(sessionOrder)
+}
+
+export interface IdleSession {
+  sessionId: string
+  userId: string
+  userName: string
+  client: string | null
+  deviceName: string | null
+  lastActivity: string | null
+  supportsRemoteControl: boolean
+  canMessage: boolean
+}
+
+/** Signed-in sessions of a user that play nothing, in the live-session order (person, device, id: it does not move with activity). */
+export function idleSessions(sessions: readonly SessionInfoDto[] | undefined): IdleSession[] {
+  return idleList(sessions).sort(sessionOrder)
+}
+
+function idleList(sessions: readonly SessionInfoDto[] | undefined): IdleSession[] {
+  return (sessions ?? []).flatMap((s) =>
+    !s.NowPlayingItem && s.Id && s.UserId && s.UserName && !/^0+$/.test(s.UserId)
+      ? [
+          {
+            sessionId: s.Id,
+            userId: s.UserId,
+            userName: s.UserName,
+            client: s.Client ?? null,
+            deviceName: s.DeviceName ?? null,
+            lastActivity: s.LastActivityDate ?? null,
+            supportsRemoteControl: s.SupportsRemoteControl === true,
+            canMessage: s.SupportsRemoteControl === true && (s.SupportedCommands ?? []).some((c) => String(c) === 'DisplayMessage'),
+          },
+        ]
+      : [],
+  )
+}
+
+/** What is playing, split for the row: the title (a series or album for an episode or track) and the short detail after it. */
+export function streamTitle(row: NowPlayingRow, t: TFunction): { title: string; detail: string } {
+  const title = row.parentName ?? row.name ?? t('web_admin_overview_unknown_item')
+  const detail =
+    row.seasonNumber != null && row.episodeNumber != null
+      ? t('web_admin_overview_episode_short', { p1: row.seasonNumber, p2: row.episodeNumber })
+      : row.parentName
+        ? (row.name ?? '')
+        : row.itemType === 'Movie'
+          ? t('web_admin_overview_film')
+          : row.year != null
+            ? String(row.year)
+            : ''
+  return { title, detail }
 }

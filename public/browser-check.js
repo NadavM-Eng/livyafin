@@ -29,7 +29,7 @@
     'justify-content:center;padding:24px;background:#121212;color:#e6e1e5;font:16px/1.5 system-ui,sans-serif;text-align:center'
   var h = document.createElement('h1')
   h.style.cssText = 'margin:0 0 12px;font-size:24px;font-weight:500'
-  h.appendChild(document.createTextNode('This browser is too old for Wholphin Web'))
+  h.appendChild(document.createTextNode('This browser is too old for Livyafin'))
   var p = document.createElement('p')
   p.style.cssText = 'margin:0;max-width:480px;opacity:0.8'
   p.appendChild(

@@ -1,5 +1,5 @@
-// The item context menu (TV long-press): right-click opens it at the pointer, the Menu key and the touch "More"
-// button open the centred dialog. Its Favorite / Mark as watched entries change server state (@writes: checked
+// The item context menu (TV long-press): on a PC right-click opens it at the pointer and the Menu key drops it from the
+// focused card (owner, d14); a finger (the card's "More" button, a long-press) opens the centred dialog. Its Favorite / Mark as watched entries change server state (@writes: checked
 // through the API, then restored).
 import { TAG, expect, test } from '../fixtures'
 import type { JellyfinApi } from '../fixtures/api'
@@ -78,7 +78,7 @@ test('reduced motion: the right-click menu still takes keyboard focus with the a
   await expect(card).toBeFocused()
 })
 
-test('the Menu key opens the menu dialog for the focused card; Escape returns focus to the card', { tag: [TAG.keyboard, TAG.engines] }, async ({ page, app }) => {
+test('the Menu key drops the small menu from the focused card; Escape returns focus to the card', { tag: [TAG.keyboard, TAG.engines] }, async ({ page, app }) => {
   await app.goto('/')
   await app.expectHome()
   await expect.poll(() => app.focusedHomePos()).toBe('0:0')
@@ -86,19 +86,23 @@ test('the Menu key opens the menu dialog for the focused card; Escape returns fo
   await expect.poll(() => app.focusedHomePos()).toBe('0:1')
   const title = await app.focused.getAttribute('aria-label')
 
+  const card = (await app.focused.boundingBox())!
   await page.keyboard.press('ContextMenu')
-  const dialog = page.getByRole('dialog', { name: title! })
-  await expect(dialog).toBeVisible()
-  const items = dialog.getByRole('menuitem')
+  const menu = page.getByRole('menu', { name: title! })
+  await expect(menu).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // dropped from the card: its start edge at the card's
+  expect(Math.abs((await menu.boundingBox())!.x - card.x)).toBeLessThan(16)
+  const items = menu.getByRole('menuitem')
   await expect(items.first()).toBeFocused()
-  // arrows move inside the menu (wrapping); focus never leaves the dialog
+  // arrows move inside the menu (wrapping); focus never leaves it
   await app.press('ArrowDown')
   await expect(items.nth(1)).toBeFocused()
   await app.press('ArrowUp', 2)
   await expect(items.last()).toBeFocused()
 
   await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await expect(menu).toBeHidden()
   await expect.poll(() => app.focusedHomePos()).toBe('0:1')
   expect((await app.expectSingleHighlight()).homePos).toBe('0:1')
   // Escape closed only the menu: still on Home, drawer still closed
@@ -106,7 +110,7 @@ test('the Menu key opens the menu dialog for the focused card; Escape returns fo
   await expect(app.drawer).not.toHaveAttribute('data-open')
 })
 
-test('a window resize that makes the grid build its cards anew does not drop focus, with the menu dialog open or without', { tag: [TAG.keyboard] }, async ({ page, app, api }) => {
+test('a window resize that makes the grid build its cards anew does not drop focus, with the card menu open or without', { tag: [TAG.keyboard] }, async ({ page, app, api }) => {
   const library = (await api.userViews()).find((v) => v.Name === 'Codec Zoo')!
   await app.goto(`/library/${library.Id}?tab=library`)
   const focusedIndex = () => page.evaluate(() => document.activeElement?.closest('[data-page-root] [data-grid-index]')?.getAttribute('data-grid-index') ?? null)
@@ -129,15 +133,14 @@ test('a window resize that makes the grid build its cards anew does not drop foc
   await expect.poll(focusedHref).toBe(href)
   expect((await app.expectSingleHighlight()).href).toBe(href)
 
-  // the same while the card's menu dialog is open: its opener is gone when Escape closes it
+  // the same while the card's small menu is open: the resize closes it (as it closes every small menu), and focus
+  // comes back to that card, built anew in its old row
   await page.keyboard.press('ContextMenu')
-  const dialog = page.getByRole('dialog', { name: title! })
-  await expect(dialog.getByRole('menuitem').first()).toBeFocused()
+  const menu = page.getByRole('menu', { name: title! })
+  await expect(menu.getByRole('menuitem').first()).toBeFocused()
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect.poll(firstRowCount).toBe(columns)
-  await expect(dialog.getByRole('menuitem').first()).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await expect(menu).toBeHidden()
   await expect.poll(focusedHref).toBe(href)
   // the arrows go on from that card
   await app.press('ArrowLeft')
@@ -165,6 +168,8 @@ test('touch: the card "More" button takes a finger-sized (44px) press around its
   await app.expectHome()
   const { card } = await movieCard(app)
   await card.scrollIntoViewIfNeeded()
+  // measured once the scroll is over: a row still moving made the measured box stale (iPhone, a loaded full run)
+  await app.settle()
   const more = card.locator('xpath=..').locator('[data-card-more]')
   const box = await more.boundingBox()
   expect(box).not.toBeNull()
@@ -255,15 +260,14 @@ test.describe('server state', () => {
     await expect.poll(async () => (await api.userData(movie.Id)).IsFavorite, { message: 'server: favourite cleared' }).toBe(false)
   })
 
-  test('Mark as watched from the Menu-key dialog changes the server state', { tag: [TAG.writes] }, async ({ page, app, api }) => {
+  test('Mark as watched from the Menu-key menu changes the server state', { tag: [TAG.writes] }, async ({ page, app, api }) => {
     const movie = await prepare(api, 'Cosmos Laundromat', { Played: false })
     await app.goto('/')
     await app.expectHome()
     const card = cardFor(app, movie.Id)
     await card.focus()
     await page.keyboard.press('ContextMenu')
-    const dialog = page.getByRole('dialog', { name: movie.Name })
-    await dialog.getByRole('menuitem', { name: 'Mark as watched' }).click()
+    await page.getByRole('menu', { name: movie.Name }).getByRole('menuitem', { name: 'Mark as watched' }).click()
     await expect.poll(async () => (await api.userData(movie.Id)).Played, { message: 'server: marked watched' }).toBe(true)
     // the fixture restores the snapshot (unwatched, play count) after the test
   })

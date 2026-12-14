@@ -89,6 +89,29 @@ export function createImageUrl(
   return `${base}${prefix}${path}`
 }
 
+/** TMDB's ready-made widths of a poster or a profile picture, up to the w500 the lists ask for. */
+const POSTER_WIDTHS = [92, 154, 185, 300, 342, 500] as const
+/** And of a backdrop, up to the 1280 the genre cards ask for. */
+const BACKDROP_WIDTHS = [300, 780, 1280] as const
+
+/**
+ * A picture built by `createImageUrl`, asked at the width it is drawn at (dp): the smallest of TMDB's own widths that
+ * covers it (never larger than the list asked for), or a smaller `fillHeight` from Jellyfin for a title in the library.
+ * A genre card's 1280x720 crop of a 16:9 backdrop is the same frame as the plain backdrop. Only the size changes
+ * (security item 14): no token, nothing resized by our server.
+ */
+export function pictureAt(url: string | null | undefined, widthDp: number): string | null {
+  if (!url) return null
+  const px = imagePx(widthDp) ?? Infinity
+  const fit = (widths: readonly number[]) => widths.find((w) => w >= px) ?? widths[widths.length - 1]
+  if (url.includes('/t/p/w500/')) return url.replace('/t/p/w500/', `/t/p/w${fit(POSTER_WIDTHS)}/`)
+  if (url.includes('/t/p/w1280_and_h720_multi_faces/')) return url.replace('/t/p/w1280_and_h720_multi_faces/', `/t/p/w${fit(BACKDROP_WIDTHS)}/`)
+  const h = /([?&]fillHeight=)(\d+)/.exec(url)
+  const want = imagePx(widthDp * 1.5)
+  if (h && want != null && want < Number(h[2])) return url.replace(h[0], `${h[1]}${want}`)
+  return url
+}
+
 function make(
   ctx: ImageContext,
   base: Omit<DiscoverItem, 'posterUrl' | 'backdropUrl' | 'logoUrl' | 'jellyfinItemId' | 'availability'>,
@@ -140,6 +163,11 @@ export function fromTv(ctx: ImageContext, t: TvResult | TvDetails): DiscoverItem
     t.posterPath,
     t.backdropPath,
   )
+}
+
+/** One title's details as a card, a film's or a show's. */
+export function fromTitle(ctx: ImageContext, type: 'movie' | 'tv', details: MovieDetails | TvDetails): DiscoverItem {
+  return type === 'movie' ? fromMovie(ctx, details as MovieDetails) : fromTv(ctx, details as TvDetails)
 }
 
 /** Search / trending results: `title ?: name`, `releaseDate ?: firstAirDate`, type from `mediaType`. */

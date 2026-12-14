@@ -1,10 +1,11 @@
 import type { MediaSegmentType } from '@jellyfin/sdk/lib/generated-client/models'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { plainT, skipSegmentKey } from './text'
+import { skipSegmentKey } from './text'
 import { TextButton } from '../../../ui'
 import { SKIP_BUTTON_TIMEOUT_MS } from '../engine'
 import styles from './SkipSegmentButton.module.css'
+import { plainT } from '../../../lib/format'
 
 /**
  * The floating "Skip Intro" button (overlay/SkipSegmentButton.kt, PlaybackPage.kt:606-628): bottom-end, takes

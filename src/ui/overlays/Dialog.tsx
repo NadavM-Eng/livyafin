@@ -15,7 +15,7 @@ export type DialogProps = {
   children: ReactNode
   /**
    * `popup`: upstream `DialogPopup` shell (28dp radius, 24dp padding).
-   * `basic`: `BasicDialog` (8dp radius, no padding; ConfirmDialog content brings its own).
+   * `basic`: `BasicDialog` (8dp radius, no padding; the content brings its own, as the web kit's dialogs do).
    * `scrollable`: `ScrollableDialog` (600dp wide, max 380dp tall, 16dp padding, 8dp gap, 8dp radius).
    */
   variant?: DialogVariant
@@ -170,10 +170,11 @@ export function Dialog({
               first.focus()
             }
           }
-          // ScrollableDialog: d-pad up/down scrolls the text by 100px.
-          if (variant === 'scrollable' && !e.defaultPrevented && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          // ScrollableDialog: d-pad up/down scrolls the text by 100px (web: any dialog whose own box has the focus and
+          // runs longer than the window, as the About and License dialogs do in the web kit's frame).
+          if (!e.defaultPrevented && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
             const t = e.target as HTMLElement
-            if (t === panel.current) {
+            if (t === panel.current && t.scrollHeight > t.clientHeight) {
               e.preventDefault()
               panel.current.scrollBy({ top: e.key === 'ArrowDown' ? 100 : -100 })
             }

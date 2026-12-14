@@ -42,7 +42,7 @@
 
 /* the action dialogs (S-Plugins) */
 .installHead {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -62,25 +62,12 @@
 }
 
 .dialogText {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
-}
-
-.note {
-  composes: secondary from '../ui/AdminType.module.css';
-  display: flex;
-  gap: 10px;
-  margin: 0;
-  color: var(--c-on-surface-variant);
-}
-
-.note > svg {
-  flex: none;
-  margin-block-start: 3px;
 }
 
 .installing {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -157,13 +144,11 @@
 }
 
 .pluginText {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  composes: w-column from global;
 }
 
 .pluginName {
-  composes: primary from '../ui/AdminType.module.css';
+  composes: w-primary from global;
   font-weight: 500;
   color: var(--c-on-surface);
   text-decoration: none;
@@ -175,7 +160,7 @@
 }
 
 .pluginName:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -186,10 +171,7 @@
 }
 
 .pluginDesc {
-  composes: secondary from '../ui/AdminType.module.css';
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  composes: w-secondary adm-ellipsis from global;
   color: var(--c-on-surface-variant);
 }
 
@@ -202,7 +184,7 @@
 
 .updateLink,
 .inlineLink {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   padding: 0;
   border: 0;
   background: transparent;
@@ -219,18 +201,18 @@
 
 .updateLink:focus-visible,
 .inlineLink:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
   border-radius: 2px;
 }
 
 .footNote {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   gap: 10px;
   margin: 12px 0 0;
   padding-block-start: 12px;
-  border-block-start: 1PX solid var(--admin-pop-line);
+  border-block-start: 1PX solid var(--web-pop-line);
   color: var(--c-on-surface-variant);
 }
 
@@ -255,12 +237,10 @@
 }
 
 .cards {
+  composes: adm-plain-list from global;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
   gap: 4px 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .card {
@@ -274,14 +254,12 @@
 
 .card:hover,
 .card:focus-within {
-  background: var(--admin-pop);
+  background: var(--web-pop);
 }
 
 .cardText {
-  display: flex;
-  flex-direction: column;
+  composes: w-column from global;
   flex: 1;
-  min-width: 0;
 }
 
 .cardHead {
@@ -292,7 +270,7 @@
 }
 
 .cardDesc {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: -webkit-box;
   overflow: hidden;
   -webkit-line-clamp: 2;
@@ -305,7 +283,7 @@
 
 /* repositories (PL-Repositories) */
 .warnBanner {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   gap: 14px;
   padding: 14px 18px;
@@ -334,15 +312,13 @@
 }
 
 .monoCell {
+  composes: adm-ellipsis from global;
   display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font-family: 'Roboto Mono', ui-monospace, monospace;
 }
 
 .warnLine {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   gap: 8px;
   margin: 0;
@@ -355,19 +331,8 @@
 }
 
 /* the settings area (PL-Plugin, PL-Settings-states) */
-.sealed {
-  composes: secondary from '../ui/AdminType.module.css';
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
-  color: var(--c-on-surface-variant);
-}
-
 .frameLoading {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  composes: adm-stack-8 from global;
 }
 
 /* the frame loads behind the grey rows, measured but not seen */
@@ -377,26 +342,20 @@
 }
 
 .settingsFoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  composes: w-wrap-row from global;
   justify-content: space-between;
-  gap: 8px;
   margin-block-start: 12px;
   padding-block-start: 12px;
-  border-block-start: 1PX solid var(--admin-pop-line);
+  border-block-start: 1PX solid var(--web-pop-line);
 }
 
 .disclosure {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label w-bare-button from global;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--c-primary);
-  cursor: pointer;
 }
 
 .disclosure svg {
@@ -414,7 +373,7 @@
 }
 
 .disclosure:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
 }
 
@@ -427,7 +386,7 @@
 }
 
 .primaryLink {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -440,19 +399,17 @@
 }
 
 .primaryLink:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
 }
 
 .raw {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  composes: adm-stack-8 from global;
   margin-block-start: 10px;
 }
 
 .rawText {
-  composes: input from '../ui/TextInput.module.css';
+  composes: input from '../../../ui/web/TextInput.module.css';
   block-size: auto;
   padding-block: 10px;
   font-family: 'Roboto Mono', ui-monospace, monospace;
@@ -468,7 +425,7 @@
 }
 
 .rawStatus {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   flex: 1;
 }
 
@@ -484,14 +441,14 @@
 }
 
 .infoBanner {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 12px 18px;
-  border: 1px solid var(--admin-pop-line);
+  border: 1px solid var(--web-pop-line);
   border-radius: 4px;
-  background: var(--admin-pop);
+  background: var(--web-pop);
 }
 
 .infoBanner > svg {
@@ -508,17 +465,15 @@
 }
 
 .versions {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  composes: adm-plain-list from global;
 }
 
 .versionRow {
-  border-block-end: 1PX solid var(--admin-pop-line);
+  border-block-end: 1PX solid var(--web-pop-line);
 }
 
 .versionHead {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: grid;
   grid-template-columns: minmax(120px, auto) 1fr auto auto;
   align-items: center;
@@ -540,7 +495,7 @@
 }
 
 .versionBody {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   padding: 0 0 14px 40px;
 }
 
@@ -554,7 +509,7 @@
 }
 
 .aboutText {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 12px 0 0;
   color: var(--c-on-surface-variant);
 }
@@ -563,16 +518,16 @@
 .frameBox {
   margin: 0;
   padding: 0 12px 12px;
-  border: 1px dashed var(--admin-pop-line);
+  border: 1px dashed var(--web-pop-line);
   border-radius: 4px;
 }
 
 .frameCaption {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   margin-block: -11px 8px;
   padding-inline: 6px;
   inline-size: fit-content;
-  background: var(--admin-panel);
+  background: var(--web-panel);
   color: var(--c-on-surface-variant);
 }
 

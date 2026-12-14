@@ -1,4 +1,3 @@
-// @vitest-environment node
 // Tests of /wh-api/settings over HTTP: who may read the defaults, who may change the catalog, checks on keys and values, caps, cross-site refusal, what reaches the disk, and the server's wiring.
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -88,8 +87,6 @@ describe('/wh-api/settings: reading the defaults', () => {
     expect((cat.json!.defaults as Record<string, { by?: string }>).themeColors.by).toBe(ADMIN_ID)
     const viewer = await s.call('GET', '/defaults', undefined, user)
     expect((viewer.json!.defaults as Record<string, object>).themeColors).toEqual({ v: 'BLUE', at: expect.any(Number), everyone: false })
-    await s.call('PUT', '/admin/presets/big', { name: 'Big', prefs: {} }, admin)
-    expect(s.onDisk().presets.find((p) => p.id === 'big')?.updatedBy).toBe(ADMIN_ID)
   })
 
   it('is limited per person', async () => {
@@ -150,31 +147,22 @@ describe('/wh-api/settings: the administrator', () => {
     expect((await s.call('GET', '/defaults', undefined, user)).json!.defaults).toEqual({})
   })
 
-  it('saves and removes presets; refuses unknown parts instead of dropping them', async () => {
-    const s = makeServer()
-    const ok = await s.call('PUT', '/admin/presets/big-subs', { name: 'Big subtitles', prefs: { subFontSize: 40 }, jellyfin: { SubtitleMode: 'Always' } }, admin)
-    expect(ok.status).toBe(200)
-    expect(s.onDisk().presets.map((p) => p.id)).toEqual(['hebrew', 'big-subs'])
-    expect((await s.call('PUT', '/admin/presets/x', { name: 'X', prefs: { maxBitrate: 1 } }, admin)).status).toBe(400)
-    expect((await s.call('PUT', '/admin/presets/x', { name: 'X', prefs: {}, jellyfin: { Policy: { IsAdministrator: true } } }, admin)).status).toBe(400)
-    expect((await s.call('PUT', '/admin/presets/x', { name: 'X', prefs: {}, jellyfin: { SubtitleLanguagePreference: 'Hebrew' } }, admin)).status).toBe(400)
-    expect((await s.call('PUT', '/admin/presets/Bad%20Id', { name: 'X', prefs: {} }, admin)).status).toBe(400)
-    expect((await s.call('PUT', '/admin/presets/x', { name: 'a\nb', prefs: {} }, admin)).status).toBe(400)
-    // names: at most 40 characters, no direction controls (C3)
-    expect((await s.call('PUT', '/admin/presets/x', { name: 'x'.repeat(41), prefs: {} }, admin)).status).toBe(400)
-    expect((await s.call('PUT', '/admin/presets/x', { name: 'abc‮fed', prefs: {} }, admin)).status).toBe(400)
-    expect((await s.call('PUT', '/admin/presets/x', { name: 'צופים בעברית', prefs: {} }, admin)).status).toBe(200)
-    expect((await s.call('DELETE', '/admin/presets/x', undefined, admin)).status).toBe(200)
-    expect((await s.call('DELETE', '/admin/presets/big-subs', undefined, admin)).status).toBe(200)
-    expect((await s.call('DELETE', '/admin/presets/big-subs', undefined, admin)).status).toBe(404)
+  it('keeps a preset from the file only with a checked id and name (C3), at most 20', () => {
+    const named = (name: string, id = 'x') => reviveCatalog({ presets: [{ id, name, prefs: {} }] }).presets.map((p) => p.name)
+    expect(named('Big subtitles')).toEqual(['Big subtitles'])
+    expect(named('צופים בעברית')).toEqual(['צופים בעברית'])
+    // names: at most 40 characters, no control characters, no direction controls
+    expect(named('a\nb')).toEqual([])
+    expect(named('x'.repeat(41))).toEqual([])
+    expect(named('abc\u202efed')).toEqual([])
+    expect(named('X', 'Bad Id')).toEqual([])
+    const many = Array.from({ length: 25 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, prefs: {} }))
+    expect(reviveCatalog({ presets: many }).presets).toHaveLength(20)
   })
 
-  it('caps the number of presets and the request size', async () => {
+  it('caps the request size', async () => {
     const s = makeServer()
-    for (let i = 1; i < 20; i++) expect((await s.call('PUT', `/admin/presets/p${i}`, { name: `P${i}`, prefs: {} }, admin)).status).toBe(200)
-    const over = await s.call('PUT', '/admin/presets/p20', { name: 'P20', prefs: {} }, admin)
-    expect(over.status).toBe(413)
-    const big = await s.call('PUT', '/admin/presets/p1', { name: 'P1', prefs: {}, pad: 'x'.repeat(20_000) }, admin)
+    const big = await s.call('PUT', '/admin/defaults/themeColors', { value: 'RED', pad: 'x'.repeat(20_000) }, admin)
     expect(big.status).toBe(413)
     expect(CATALOG_MAX_BYTES).toBe(65536)
   })
@@ -189,7 +177,7 @@ describe('/wh-api/settings: the administrator', () => {
   it('a broken entry in the file is dropped at start-up, not the whole catalog', () => {
     const c = reviveCatalog({
       defaults: { themeColors: { v: 'RED', at: 5, everyone: true }, maxBitrate: { v: 1, at: 5 }, showClock: { v: 'no', at: 5 } },
-      presets: [{ id: 'hebrew', name: 'Hebrew viewers', prefs: { themeColors: 'RED', decodeAv1: true }, jellyfin: { SubtitleMode: 'Bad' } }, { id: 'Bad Id', name: 'x', prefs: {} }],
+      presets: [{ id: 'hebrew', name: 'Hebrew viewers', prefs: { themeColors: 'RED', ac3Supported: false }, jellyfin: { SubtitleMode: 'Bad' } }, { id: 'Bad Id', name: 'x', prefs: {} }],
       updatedAt: 5,
     })
     expect(c.defaults).toEqual({ themeColors: { v: 'RED', at: 5, everyone: true } })

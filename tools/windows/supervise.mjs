@@ -17,13 +17,18 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ConfigFileError, RotatingLog, SERVER_KEYS, parseEnvFile, serverHasIpcShutdown, writeJsonSafe } from './native-lib.mjs'
+import { ConfigFileError, RotatingLog, isLoopbackHost, parseEnvFile, serverEnv, serverHasIpcShutdown, writeJsonSafe } from './native-lib.mjs'
 
 const BACKOFF_FIRST_MS = 1000
 const BACKOFF_MAX_MS = 60_000
 /** A run this long counts as healthy: the next crash starts the back-off from the beginning again. */
 const STABLE_MS = 60_000
 const STOP_GRACE_MS = 8000
+/**
+ * How often the stop request file is looked for. 500 ms cost about 47 ms of CPU a minute at rest, three times the
+ * server's own; every waiter (stop.ps1, the tray's Quit) allows 20 s, and this plus STOP_GRACE_MS stays well inside it.
+ */
+const STOP_POLL_MS = 2000
 
 function args(argv) {
   const out = {}
@@ -175,16 +180,8 @@ try {
 
 if (unknown.length) log.write('[supervisor]', `ignoring unknown configuration keys: ${unknown.join(', ')}`)
 
-// The server sees only its own settings: nothing from this account's environment can change them by accident.
-const env = { ...process.env }
-// Windows environment names are case-insensitive; the copy is a plain object, so match without case.
-for (const k of Object.keys(env)) if ([...SERVER_KEYS, 'DIST_DIR', 'NODE_ENV'].includes(k.toUpperCase())) delete env[k]
-for (const k of SERVER_KEYS) if (cfg[k] !== undefined && cfg[k] !== '') env[k] = cfg[k]
-env.PORT = String(port)
-if (!env.HOST) env.HOST = '127.0.0.1'
-env.DIST_DIR = join(releaseDir, 'dist')
-env.NODE_ENV = 'production'
-if (!/^(127\.\d+\.\d+\.\d+|::1|localhost)$/.test(env.HOST)) log.write('[supervisor]', 'warning: HOST is not a loopback address; the server is reachable from the network')
+const env = serverEnv(cfg, process.env, port, join(releaseDir, 'dist'))
+if (!isLoopbackHost(env.HOST)) log.write('[supervisor]', 'warning: HOST is not a loopback address; the server is reachable from the network')
 
 function requestStop(reason) {
   if (stopping) return
@@ -208,7 +205,7 @@ function requestStop(reason) {
 
 setInterval(() => {
   if (existsSync(stopPath)) requestStop('stop request file')
-}, 500)
+}, STOP_POLL_MS)
 process.on('SIGINT', () => requestStop('SIGINT'))
 process.on('SIGBREAK', () => requestStop('SIGBREAK'))
 process.on('SIGTERM', () => requestStop('SIGTERM'))

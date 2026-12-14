@@ -6,6 +6,7 @@ import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { ffmpeg, MEDIA, DATA, exists } from './lib.mjs';
 
 const root = path.join(MEDIA, 'Movies');
@@ -30,7 +31,6 @@ const MOVIES = [
   ['Elephants Dream (2006)', 'Elephants Dream (2006) - 480p.mp4', 'https://download.blender.org/ED/elephantsdream-480-h264-st-aac.mov', false],
 ];
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchRetry(url) {
   for (let i = 0; i < 8; i++) {

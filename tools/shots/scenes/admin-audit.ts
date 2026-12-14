@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
 import type { Scene, SceneCtx } from '../types.ts'
+import { adminScene } from './adminScene.ts'
 
 // TESTSRV_INSTANCE=admin npx tsx tools/shots/cli.ts --as admin --scene 'admin-audit*' --viewport desktop-1920x1080,admin-1536x864 --channel msedge
 
@@ -56,25 +57,23 @@ async function measure(page: Page, ctx: SceneCtx, name: string) {
   writeFileSync(file, JSON.stringify(all, null, 2))
 }
 
-const scene = (name: string, url: string, open?: (page: Page) => Promise<void>): Scene => ({
-  name: `admin-audit-${name}`,
-  group: 'admin',
-  path: url,
-  adminOnly: true,
-  servers: ['test'],
-  waitFor: 'h1',
-  compareOnly: true,
-  prepare: async (page, ctx) => {
-    if (open) await open(page)
-    await page.waitForTimeout(400)
-    await measure(page, ctx, name)
-  },
-})
-
 const firstRow = (sel: string) => async (page: Page) => {
   await page.locator(sel).first().click()
   await page.locator('[data-admin-panel]').first().waitFor()
 }
+
+const scene = (name: string, url: string, open?: (page: Page) => Promise<void>) =>
+  adminScene(
+    `admin-audit-${name}`,
+    url,
+    async (page, ctx) => {
+      if (open) await open(page)
+      await page.waitForTimeout(400)
+      await measure(page, ctx, name)
+    },
+    false,
+    { compareOnly: true },
+  )
 
 export const adminAuditScenes: Scene[] = [
   scene('overview', '/admin', async (p) => void (await p.locator('[data-admin-panel="volumes"]').waitFor())),

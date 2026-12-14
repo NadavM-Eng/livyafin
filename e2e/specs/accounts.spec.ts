@@ -51,7 +51,7 @@ test('profile PIN: a confirmation that differs is rejected and nothing is set', 
   await app.expectHome()
   await switchUserFromDrawer(app)
   await (await openUserMenu(app, user)).getByRole('menuitem', { name: 'Profile protection' }).click()
-  await page.getByRole('dialog', { name: 'Profile protection' }).getByRole('menuitem', { name: 'Require PIN for profile' }).click()
+  await page.getByRole('dialog', { name: 'Profile protection' }).getByRole('menuitemradio', { name: 'Require PIN for profile' }).click()
   const create = page.getByTestId('pin-create')
   await expect(create.getByRole('heading', { name: 'Enter PIN' })).toBeVisible()
   await expect(create).toBeFocused()
@@ -75,7 +75,7 @@ test('profile PIN: set, required on next entry, wrong PIN rejected, removed', { 
   // set: user list -> user menu -> Profile protection -> Require PIN -> enter + confirm
   await switchUserFromDrawer(app)
   await (await openUserMenu(app, user)).getByRole('menuitem', { name: 'Profile protection' }).click()
-  await page.getByRole('dialog', { name: 'Profile protection' }).getByRole('menuitem', { name: 'Require PIN for profile' }).click()
+  await page.getByRole('dialog', { name: 'Profile protection' }).getByRole('menuitemradio', { name: 'Require PIN for profile' }).click()
   const create = page.getByTestId('pin-create')
   await expect(create.getByRole('heading', { name: 'Enter PIN' })).toBeVisible()
   // the PIN column takes focus a frame after each step renders; keys typed before that go nowhere
@@ -112,7 +112,7 @@ test('profile PIN: set, required on next entry, wrong PIN rejected, removed', { 
   // removed: Profile protection -> None asks for the PIN first
   await switchUserFromDrawer(app)
   await (await openUserMenu(app, user)).getByRole('menuitem', { name: 'Profile protection' }).click()
-  await page.getByRole('dialog', { name: 'Profile protection' }).getByRole('menuitem', { name: 'None' }).click()
+  await page.getByRole('dialog', { name: 'Profile protection' }).getByRole('menuitemradio', { name: 'None' }).click()
   await expect(page.getByTestId('pin-entry')).toBeVisible()
   await typePin(app, PIN, page.getByTestId('pin-entry'))
   await expect(page.getByTestId('pin-entry')).toBeHidden()

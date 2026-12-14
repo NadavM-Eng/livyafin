@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // Photographs the main screens of the app in portrait on the phone emulator (sign-in, Home, a library, a detail page, the player with its controls, Settings) so a later change can be compared; a tool, not part of CI.
 //
-//   node tools/android/emulator.mjs start          (once; no window, no sound)
-//   npx vite --host 127.0.0.1 --port 5173          (the dev server; Vite's default `localhost` is IPv6 only here)
-//   node tools/android/walk.mjs [label]            -> shots/out/android/walk-<label>/*.png  (default label: date)
+//   node tools/heavy-lock.mjs run "android: walk" -- node tools/android/session.mjs tools/android/walk.mjs
+//   -> shots/out/android/walk-<date>/*.png (run by hand on an emulator and dev server already up: node tools/android/walk.mjs [label])
 //
 // Signs in to the throwaway test server through the dev-only /dev/login?server=test route (credentials stay in
 // the dev server). Plays a few seconds of one film, then leaves the player.

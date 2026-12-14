@@ -2,9 +2,9 @@ import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../../api/session'
 import { ListItem } from '../../ui'
-import styles from './Preference.module.css'
+import styles from '../../ui/prefs/Preference.module.css'
 import { PreferenceRow } from './PreferenceRow'
-import type { PrefGroup } from './prefModel'
+import type { PrefGroup } from '../common/prefModel'
 import { settingsServerNotice } from '../../lib/serverVersion'
 
 export type PreferenceListProps = {

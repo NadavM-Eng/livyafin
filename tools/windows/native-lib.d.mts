@@ -6,6 +6,10 @@ export declare const NATIVE_KEYS: string[]
 export declare class ConfigFileError extends Error {}
 export declare function parseEnvFile(input: string | Buffer): { config: Record<string, string>; unknown: string[] }
 export declare function healthHost(host: string | undefined): string
+export declare function bindHost(host: string | undefined): string
+export declare function isLoopbackHost(host: string | undefined): boolean
+export declare function serverEnv(cfg: Record<string, string>, baseEnv: Record<string, string | undefined>, port: number, distDir: string): Record<string, string | undefined>
+export declare function releaseConfigProblem(config: Record<string, string>, appDir: string): string | null
 export declare function serverHasIpcShutdown(serverJsText: string): boolean
 
 type Fs = Pick<typeof nodeFs, 'writeFileSync' | 'renameSync' | 'rmSync'>

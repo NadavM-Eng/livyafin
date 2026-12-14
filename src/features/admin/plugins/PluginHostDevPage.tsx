@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useApi } from '../../../api/session'
 import { useAdminTexts } from '../../../i18n/useAdminTexts'
+import '../ui/adminKit.css'
 import { PluginSettingsFrame, type FrameStatus } from './PluginSettingsFrame'
 
 /** Tries every way out of the sandbox it can think of and reports what it could reach. */

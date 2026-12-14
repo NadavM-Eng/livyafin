@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  decodeHomePageSettings,
-  DEFAULT_VIEW_OPTIONS,
-  encodeHomePageSettings,
-  encodeRow,
-  GENRE_VIEW_OPTIONS,
-  LIVE_TV_VIEW_OPTIONS,
-  rowDataKey,
-  UnsupportedHomeSettingsVersionError,
-  type HomeRowConfig,
-} from './homeRowConfig'
+import { decodeHomePageSettings, encodeHomePageSettings, encodeRow, rowDataKey, UnsupportedHomeSettingsVersionError, type HomeRowConfig } from './homeRowConfig'
+import { DEFAULT_VIEW_OPTIONS, GENRE_VIEW_OPTIONS, LIVE_TV_VIEW_OPTIONS } from '../../common/rowViewOptions'
 
 // Shape written by the Android app (kotlinx, encodeDefaults = false), with a trailing comma and an
 // unknown row type that must be skipped.

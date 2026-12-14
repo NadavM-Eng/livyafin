@@ -9,7 +9,7 @@ import { useNav } from '../../app/nav'
 import { usePrefs } from '../../stores/preferences'
 import { ExpandableButton, FaIcon } from '../../ui'
 import { DiscoverRow } from './DiscoverRow'
-import { discoveredItemHref, itemDestinationHref } from './links'
+import { discoveredItemHref, itemDestinationHref } from '../common/requests/links'
 
 /**
  * `SeerrService.similar(item)` as a row titled "Discover": similar titles for a movie or series, the combined

@@ -1,3 +1,5 @@
+import { isTextEntry } from '../../ui/lib/focus'
+import { toggleDocumentFullscreen, useDocumentFullscreen } from '../../ui/lib/documentFullscreen'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -9,13 +11,14 @@ import { toast } from '../../app/toast'
 import { setPref, usePrefs } from '../../stores/preferences'
 import { dp } from '../../theme/scale'
 import { DialogPopup, ErrorMessage, IconButton, LoadingPage, MaterialIcon, SelectedDot } from '../../ui'
+import { usePagedItems, type Page } from '../../api/library/usePagedItems'
 import { useTranslate } from '../common/useTranslate'
 import { ImageFilterDialog } from './ImageFilterDialog'
 import { ImageOverlay } from './ImageOverlay'
 import { parseSlideshowParams, slideshowRequest, withViewerPosition } from './photoQuery'
 import { loadImageFilter, saveImageFilter } from './photoStorage'
 import { originalPhotoUrl, resizedPhotoUrl, slideshowVideoUrl } from './photoUrls'
-import { keepScreenOn } from './screensaverService'
+import { keepScreenOn } from '../common/screensaverService'
 import styles from './SlideshowPage.module.css'
 import {
   applyPan,
@@ -38,12 +41,12 @@ import {
 } from './slideshowModel'
 import { SlideshowStage, type StageMedia } from './SlideshowStage'
 import { SlideshowTimer } from './slideshowTimer'
-import { PAGE_SIZE, usePagedItems, type Page } from './usePagedItems'
 
 /** Web: slideshow durations offered in the viewer (the setting itself is a 1-30 s slider in Advanced). */
 const DURATIONS = [2000, 3000, 5000, 8000, 10000, 15000, 20000, 30000]
 /** Pages scanned to find the clicked photo when the grid index does not match. */
 const MAX_SCAN_PAGES = 10
+const PAGE_SIZE = 100
 const CHROME_HIDE_MS = 3000
 
 function useScreen(): Screen {
@@ -54,10 +57,6 @@ function useScreen(): Screen {
   const w = useSyncExternalStore(subscribe, () => window.innerWidth, () => 1280)
   const h = useSyncExternalStore(subscribe, () => window.innerHeight, () => 720)
   return useMemo(() => ({ width: w, height: h }), [w, h])
-}
-
-function isTypingTarget(el: Element | null): boolean {
-  return !!el && !!el.closest('input, textarea, select, [contenteditable="true"]')
 }
 
 /**
@@ -84,7 +83,7 @@ export default function SlideshowPage() {
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
 
   const fetchPage = useCallback(
-    async (startIndex: number, limit: number, signal: AbortSignal): Promise<Page> => {
+    async (startIndex: number, limit: number, withTotal: boolean, signal: AbortSignal): Promise<Page> => {
       const res = await getLibraryApi(api).getItems(
         {
           ...slideshowRequest({
@@ -97,20 +96,24 @@ export default function SlideshowPage() {
           }),
           startIndex,
           limit,
-          enableTotalRecordCount: true,
+          enableTotalRecordCount: withTotal,
         },
         { signal },
       )
-      return { items: res.data.Items ?? [], total: res.data.TotalRecordCount ?? res.data.Items?.length ?? 0 }
+      return { items: res.data.Items ?? [], total: withTotal ? (res.data.TotalRecordCount ?? null) : null }
     },
     [api, session, parentId, params.recursive, params.sort, params.filter, playVideos],
   )
-  const items = usePagedItems(
-    qk('photos', 'slideshow', parentId, { recursive: params.recursive, sort: params.sort, filter: params.filter, playVideos }),
+  const items = usePagedItems({
+    key: qk('photos', 'slideshow', parentId, { recursive: params.recursive, sort: params.sort, filter: params.filter, playVideos }),
     fetchPage,
-    !!session,
-  )
-  const total = items.total
+    pageSize: PAGE_SIZE,
+    enabled: !!session,
+    deps: ['played', 'favorite', 'deleted'],
+    // the address follows the photo on screen (a replace per photo)
+    perVisit: false,
+  })
+  const { total, page: loadPage, fetchAt } = items
 
   // ---- start position: the clicked photo by id (the grid index counts albums and videos too), else the index
   const [position, setPosition] = useState<number | null>(null)
@@ -127,7 +130,7 @@ export default function SlideshowPage() {
         for (let n = startPage; n >= 0; n--) order.push(n)
         for (let n = startPage + 1; n <= last; n++) order.push(n)
         for (const n of order.slice(0, MAX_SCAN_PAGES)) {
-          const page = await items.page(n).catch(() => [] as BaseItemDto[])
+          const page = await loadPage(n).catch(() => [] as BaseItemDto[])
           const i = page.findIndex((it) => it.Id === params.itemId)
           if (i >= 0) {
             found = n * PAGE_SIZE + i
@@ -140,7 +143,7 @@ export default function SlideshowPage() {
     return () => {
       cancelled = true
     }
-  }, [items, position, params.index, params.itemId, total])
+  }, [items.status, loadPage, position, params.index, params.itemId, total])
 
   const pos = position ?? 0
   const item = position != null ? items.get(pos) : undefined
@@ -251,7 +254,7 @@ export default function SlideshowPage() {
     const n = position + (forward ? 1 : -1)
     if (n < 0 || n >= total) return
     let cancelled = false
-    void items.fetch(n).then((it) => {
+    void fetchAt(n).then((it) => {
       if (cancelled || !it || it.MediaType === 'Video' || it.Type === 'Video') return
       const url = resizedPhotoUrl(base, it, edge)
       if (url) new Image().src = url
@@ -259,7 +262,7 @@ export default function SlideshowPage() {
     return () => {
       cancelled = true
     }
-  }, [position, total, base, edge, items])
+  }, [position, total, base, edge, fetchAt])
 
   // ---- overlay / transforms (SlideshowPage.kt)
   const openOverlay = useCallback(() => {
@@ -325,19 +328,8 @@ export default function SlideshowPage() {
   }, [])
 
   // ---- fullscreen
-  const [fullscreen, setFullscreen] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement)
-  useEffect(() => {
-    const on = () => setFullscreen(!!document.fullscreenElement)
-    document.addEventListener('fullscreenchange', on)
-    return () => {
-      document.removeEventListener('fullscreenchange', on)
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
-    }
-  }, [])
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
-    else void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => undefined)
-  }, [])
+  const fullscreen = useDocumentFullscreen()
+  const toggleFullscreen = useCallback(() => void toggleDocumentFullscreen(), [])
 
   const playPause = useCallback(() => {
     const v = videoRef.current
@@ -359,7 +351,7 @@ export default function SlideshowPage() {
     const arrows = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
     const onDown = (e: KeyboardEvent) => {
       const L = live.current
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isTypingTarget(document.activeElement)) return
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isTextEntry(document.activeElement)) return
       if (L.showFilter || L.showDuration) return
       if (L.showOverlay) {
         if (e.key === 'Escape') {
@@ -403,7 +395,7 @@ export default function SlideshowPage() {
     const onUp = (e: KeyboardEvent) => {
       const L = live.current
       if (!keyState.current.down.delete(e.key)) return
-      if (L.showOverlay || L.showFilter || L.showDuration || isTypingTarget(document.activeElement)) return
+      if (L.showOverlay || L.showFilter || L.showDuration || isTextEntry(document.activeElement)) return
       if (keyState.current.longPressing) {
         keyState.current.longPressing = false
         e.preventDefault()
@@ -449,7 +441,7 @@ export default function SlideshowPage() {
   if (items.status === 'error') {
     return (
       <div className={styles.page} data-no-focus-restore>
-        <ErrorMessage className={styles.errorState} title={t('compose_error_message_title')} detail={items.error?.message} />
+        <ErrorMessage className={styles.errorState} title={t('compose_error_message_title')} detail={items.error instanceof Error ? items.error.message : undefined} />
         <div className={styles.topBar} data-visible="">
           <BackButton />
         </div>
@@ -568,6 +560,7 @@ export default function SlideshowPage() {
         />
       )}
       <DialogPopup
+        tv
         open={showDuration}
         title={t('slideshow_duration')}
         onClose={() => setShowDuration(false)}

@@ -1,35 +1,13 @@
 /* The "Send a message" dialog (board S-Overview-Users, K-Dialogs): title on the start side, the device under it, a four-line field, the note and the count, Cancel and Send at the end. */
-.dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--c-on-surface);
-}
-
-.title {
-  composes: heading from '../ui/AdminType.module.css';
-  margin: 0;
-}
 
 .sub {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0 0 4px;
   color: var(--c-on-surface-variant);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.label {
-  composes: label from '../ui/AdminType.module.css';
-  color: var(--c-on-surface);
-}
-
 .textarea {
-  composes: input from '../ui/TextInput.module.css';
+  composes: input from '../../../ui/web/TextInput.module.css';
   block-size: auto;
   min-block-size: 96px;
   padding-block: 10px;
@@ -37,7 +15,7 @@
 }
 
 .note {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -50,11 +28,3 @@
   font-variant-numeric: tabular-nums;
 }
 
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-  padding-top: 8px;
-}

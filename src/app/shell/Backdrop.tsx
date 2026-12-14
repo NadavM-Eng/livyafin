@@ -1,13 +1,10 @@
+import { prefersReducedMotion } from '../../lib/media'
 import clsx from 'clsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePrefs } from '../../stores/preferences'
 import { COLOR_ANIM_MS, dynamicBackground, fastOutSlowIn, mixColors, type BackdropColors } from './backdropColors'
 import styles from './Backdrop.module.css'
 import { isResumedBackdrop, useBackdropPending, useBackdropResult, usePageBackdropStore } from './backdropService'
-
-/** ApplicationContent.kt TOP_SCRIM_* (used in Backdrop.module.css). */
-export const TOP_SCRIM_ALPHA = 0.55
-export const TOP_SCRIM_END_FRACTION = 0.25
 
 export type BackdropProps = {
   rtl: boolean
@@ -120,7 +117,7 @@ function ColorWash({ colors, rtl }: { colors: BackdropColors; rtl: boolean }) {
     const from = shown.current
     const to = colors
     cancelAnimationFrame(raf.current)
-    if (from === to || reducedMotion()) {
+    if (from === to || prefersReducedMotion()) {
       shown.current = to
       el.style.background = dynamicBackground(to, rtl)
       return
@@ -141,4 +138,3 @@ function ColorWash({ colors, rtl }: { colors: BackdropColors; rtl: boolean }) {
   return <div ref={ref} className={styles.wash} />
 }
 
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches

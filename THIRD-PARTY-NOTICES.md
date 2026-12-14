@@ -114,9 +114,4 @@ jassub depends on the npm package `rvfc-polyfill`, which is published under GPL-
 
 Wholphin Web is a port of [Wholphin](https://github.com/damontecres/Wholphin), which is licensed under the GNU General Public License, version 2. The interface texts and their translations, the colour themes and the behaviour of the app are derived from Wholphin's source.
 
-The app's icons are made from Wholphin's logo. Wholphin's repository states no licence for its artwork other than its GPL-2.0 licence ([LICENSE](https://github.com/damontecres/Wholphin/blob/main/LICENSE)), so they are used under that licence.
-
-| Files | What they are | Licence | Project |
-|---|---|---|---|
-| `src/ui/assets/app_logo_foreground.webp`, `src/ui/assets/app_banner_foreground.png` | Wholphin's launcher logo and TV banner: byte-identical copies of its `mipmap-xxxhdpi/ic_launcher_foreground.webp` and `mipmap-xhdpi/ic_banner_foreground.png` | GPL-2.0 | <https://github.com/damontecres/Wholphin> |
-| `public/icons/icon-192.png`, `public/icons/icon-512.png`, `public/icons/icon-maskable-512.png`, `public/icons/apple-touch-icon.png`, `public/icons/favicon-16.png`, `public/icons/favicon-32.png`, `public/icons/favicon-48.png`, `public/favicon.ico` | The web app's home-screen and browser-tab icons (`public/manifest.webmanifest`, `index.html`), derived from Wholphin's launcher logo by `tools/gen-icons.mjs`: the foreground above on Wholphin's launcher background colour (#101010), at 192, 512 and 180 px, and zoomed in at 16, 32 and 48 px | GPL-2.0 | <https://github.com/damontecres/Wholphin> |
+The app's icons (`public/favicon.ico` and `public/icons/*.png`, rendered by `tools/gen-icons.mjs` from `tools/livyafin-icon.svg`) and the whale on the sign-in, sign-up, reset and not-found pages are this project's own artwork, licensed GPL-2.0-only like the rest of the project.

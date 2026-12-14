@@ -1,0 +1,9 @@
+/* `currentTime`: a 2dp Surface in tertiary @ 25%, full height, above the programs (but under the focused one), under the
+   channel column and the timeline (GuideGrid.module.css). */
+.now {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  background: rgb(from var(--c-tertiary) r g b / 0.25);
+  pointer-events: none;
+}

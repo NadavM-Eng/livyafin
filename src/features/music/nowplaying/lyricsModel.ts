@@ -1,5 +1,6 @@
 // LyricDto handling (NowPlayingViewModel.listenForLyrics, LyricsContent.kt).
 import type { LyricDto } from '@jellyfin/sdk/lib/generated-client/models'
+import { msToTicks, ticksToMs } from '../../../lib/format'
 
 /** Every 150 ms upstream recomputes the current line. */
 export const LYRIC_TICK_MS = 150
@@ -11,8 +12,8 @@ export const LYRIC_TICK_MS = 150
 export function currentLyricIndex(lyrics: LyricDto | null | undefined, positionMs: number): number | null {
   const lines = lyrics?.Lyrics ?? []
   if (lines.length === 0) return null
-  const offsetMs = (lyrics?.Metadata?.Offset ?? 0) / 10_000
-  const pos = (positionMs + offsetMs) * 10_000
+  const offsetMs = ticksToMs(lyrics?.Metadata?.Offset)
+  const pos = msToTicks(positionMs + offsetMs)
   let found = -1
   for (let i = 0; i < lines.length; i++) {
     const start = lines[i].Start

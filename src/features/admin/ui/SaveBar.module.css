@@ -10,7 +10,7 @@
   padding: 12px 20px;
   border: 1px solid var(--fx-golden-yellow);
   border-radius: 4px;
-  background: var(--admin-pop);
+  background: var(--web-pop);
   box-shadow: 0 -8px 24px var(--fx-black-25);
 }
 
@@ -57,7 +57,7 @@
 }
 
 .summary {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   flex: 1 1 320px;
   min-width: 0;
   color: var(--c-on-surface);

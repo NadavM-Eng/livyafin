@@ -5,7 +5,8 @@ import { nav, useNav } from '../../../app/nav'
 import { Button } from '../../../ui'
 import { usePlaybackStore } from '../engine'
 import { requestHintFrom } from '../playbackErrors'
-import { itemTitle } from './text'
+import { itemTitle } from '../../common/itemText'
+import playerStyles from '../PlayerView.module.css'
 import styles from './UnavailableNotice.module.css'
 
 export function UnavailableNotice({ onBack }: { onBack: () => void }) {
@@ -15,10 +16,10 @@ export function UnavailableNotice({ onBack }: { onBack: () => void }) {
   const title = usePlaybackStore((s) => itemTitle(s.item))
   const req = requestHintFrom(search.get('req'))
   return (
-    <div className={styles.root} role="alert" data-player-error="unavailable" data-focus-trap>
+    <div className={playerStyles.error} role="alert" data-player-error="unavailable" data-focus-trap>
       {title && <p className={styles.title}>{title}</p>}
       <p className={styles.message}>{t('web_playback_unavailable')}</p>
-      <div className={styles.actions}>
+      <div className={playerStyles.errorActions}>
         <Button onClick={onBack} autoFocus data-unavailable-back>
           {t('web_back')}
         </Button>

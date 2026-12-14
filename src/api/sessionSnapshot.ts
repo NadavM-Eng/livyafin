@@ -55,13 +55,21 @@ export function clearSnapshot(serverId: string, userId: string): void {
 let installed = false
 
 /**
- * Saves the current user's snapshot now and then and when the page is hidden, and deletes a user's snapshot as soon
- * as their token is gone (sign-out, expiry, removal), so nothing of theirs stays behind.
+ * Saves the current user's snapshot every 30 s and when the page is hidden, each time only if their first-screen
+ * answers or their user record changed since the last save (an idle tab writes nothing), and deletes a user's snapshot
+ * as soon as their token is gone (sign-out, expiry, removal), so nothing of theirs stays behind.
  */
 export function installSnapshotSaving(qc: QueryClient): void {
   if (installed || typeof window === 'undefined') return
   installed = true
+  let changed = false
+  qc.getQueryCache().subscribe(({ type, query }) => {
+    const cur = useSessionStore.getState().current
+    if (cur && (type === 'added' || type === 'updated' || type === 'removed') && belongsTo(query, cur.server.id, cur.user.id)) changed = true
+  })
   const save = () => {
+    if (!changed) return
+    changed = false
     const s = useSessionStore.getState()
     const cur = s.current
     // a profile that does not stay signed in leaves nothing of its own in this browser (F6)
@@ -73,6 +81,7 @@ export function installSnapshotSaving(qc: QueryClient): void {
     if (document.visibilityState === 'hidden') save()
   })
   useSessionStore.subscribe((s, prev) => {
+    if (s.current?.userDto !== prev.current?.userDto) changed = true
     for (const [key, u] of Object.entries(prev.users)) {
       const now = s.users[key]
       if (u.accessToken && !now?.accessToken) clearSnapshot(u.serverId, u.id)

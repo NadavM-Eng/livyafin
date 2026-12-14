@@ -1,0 +1,5 @@
+/* The page language switch (boards SI, SU): the web kit's chip pair alone, at the start of the top row. */
+.page {
+  display: flex;
+  align-items: center;
+}

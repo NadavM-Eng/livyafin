@@ -12,7 +12,6 @@ import { startBackdropService } from './shell/backdropService'
 import styles from './shell/FullScreenLayout.module.css'
 import { PageUnderlay } from './shell/PageUnderlay'
 import { dropPageSnapshot, isPanelPath } from './shell/pageSnapshot'
-import { installModalityTracking } from './shell/shellFocus'
 import { setDiscoverEnabled } from './shell/shellFlags'
 import { useShellStore } from './shell/shellStore'
 import { leftUserDeliberately } from './shell/switchUser'
@@ -22,7 +21,7 @@ import { PAGE_ROOT_ATTR, useFocusRestore } from './shell/useFocusRestore'
 import { usePageFade, usePublishShellLayout } from './shell/useShellLayout'
 import { ToastContainer } from './ToastContainer'
 import { installSearchDiscoverProvider } from '../features/discover/searchProvider'
-import { HelpFooterLink } from '../features/help/HelpFooterLink'
+import { HelpLink } from './shell/HelpLink'
 import { MusicHost } from '../features/music/MusicHost'
 import { QcRequestHost } from '../features/settings/QcRequestHost'
 import { useSetupTarget } from './useSetupTarget'
@@ -35,7 +34,6 @@ export function RootLayout() {
   const status = useSessionStore((s) => s.status)
   useStackMirror()
   useFocusRestore()
-  useEffect(() => installModalityTracking(), [])
   return (
     <>
       {status === 'ready' ? <Outlet /> : <LoadingScreen startup />}
@@ -97,7 +95,7 @@ export function SetupLayout() {
     <main data-setup>
       <Outlet />
       {/* web: the picture guides, under the page on phones (the top row has the link on wider screens) */}
-      <HelpFooterLink />
+      <HelpLink placement="footer" />
     </main>
   )
 }

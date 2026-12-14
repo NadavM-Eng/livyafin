@@ -2,14 +2,11 @@
 import { useTranslation } from 'react-i18next'
 import type { JellyfinField, Preset } from '../../../api/settingsCatalog/types'
 import { JELLYFIN_FIELDS } from '../../../api/settingsCatalog/types'
-import { portableGroups } from './settingsModel'
+import { portableGroups, PROFILE_OVERRIDES } from './settingsModel'
 import { HEBREW_VIEWERS } from '../../../api/settingsCatalog/presets'
 import styles from './SettingsDefaults.module.css'
 import { useJellyfinText } from './useJellyfinText'
 import { useValueText } from './useValueText'
-
-/** The app's own "use your profile setting" overrides at that value only repeat the Jellyfin lines: left out. */
-const PROFILE_OVERRIDES: ReadonlySet<string> = new Set(['preferredAudioLang', 'preferredSubtitleLang', 'subtitleMode'])
 
 export function PresetParts({ preset }: { preset: Pick<Preset, 'id' | 'name' | 'prefs' | 'jellyfin'> }) {
   const { t } = useTranslation()
@@ -29,6 +26,7 @@ export function PresetParts({ preset }: { preset: Pick<Preset, 'id' | 'name' | '
   return (
     <ul className={styles.presetParts}>
       {Object.entries(preset.prefs).map(([k, v]) => {
+        // at "use your profile setting" they only repeat the Jellyfin lines
         if (PROFILE_OVERRIDES.has(k) && (v === '' || v === 'USE_USER_PROFILE')) return null
         const d = all.find((s) => s.key === k)
         return d ? <li key={k}>{t('web_admin_settings_part', { p1: t(d.titleKey), p2: text(d, v) })}</li> : null

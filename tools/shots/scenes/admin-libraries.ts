@@ -1,11 +1,11 @@
 // Screenshot scenes of the admin Libraries pages (/admin/libraries, a library, Add library, Defaults); the busy scene answers its reads in the browser.
 import type { Page } from '@playwright/test'
 import type { Scene } from '../types.ts'
+import { adminScene, hex } from './adminScene.ts'
 
 // TESTSRV_INSTANCE=admin npx tsx tools/shots/cli.ts --as admin --scene 'admin-librar*' --theme PURPLE --viewport wide,desktop,narrow --channel msedge
 // Scenes never click Save, Add library, Remove or a scan button.
 
-const hex = (n: number) => n.toString(16).padStart(31, '0')
 const BUSY: [string, string, string[], number, number | null][] = [
   ['Shows', 'tvshows', ['/media/shows', '/media/shows-2', '/media/shows-3'], 1320, 31_880],
   ['Movies', 'movies', ['/media/movies'], 6904, null],
@@ -105,24 +105,13 @@ async function dirtyDefaults(page: Page) {
   await page.locator('[data-admin-save-bar]').waitFor()
 }
 
-const scene = (name: string, path: string, prepare: (page: Page) => Promise<void>, fullPage = true): Scene => ({
-  name,
-  group: 'admin',
-  path,
-  adminOnly: true,
-  servers: ['test'],
-  waitFor: 'h1',
-  prepare,
-  fullPage,
-})
-
 export const adminLibrariesScenes: Scene[] = [
-  scene('admin-libraries', '/admin/libraries', ready),
-  scene('admin-libraries-nomusic', '/admin/libraries', noMusic),
-  scene('admin-libraries-busy', '/admin/libraries', busyLibraries),
-  scene('admin-libraries-add', '/admin/libraries', openAdd, false),
-  scene('admin-library', '/admin/libraries', openLibrary),
-  scene('admin-library-dirty', '/admin/libraries', dirtyLibrary),
-  scene('admin-library-defaults', '/admin/libraries/defaults', defaults),
-  scene('admin-library-defaults-dirty', '/admin/libraries/defaults', dirtyDefaults),
+  adminScene('admin-libraries', '/admin/libraries', ready),
+  adminScene('admin-libraries-nomusic', '/admin/libraries', noMusic),
+  adminScene('admin-libraries-busy', '/admin/libraries', busyLibraries),
+  adminScene('admin-libraries-add', '/admin/libraries', openAdd, false),
+  adminScene('admin-library', '/admin/libraries', openLibrary),
+  adminScene('admin-library-dirty', '/admin/libraries', dirtyLibrary),
+  adminScene('admin-library-defaults', '/admin/libraries/defaults', defaults),
+  adminScene('admin-library-defaults-dirty', '/admin/libraries/defaults', dirtyDefaults),
 ]

@@ -3,29 +3,31 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LinkResult, SignupRow } from '../../../api/signup'
 import { isolate } from '../../../lib/bidi'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
-import { TextInput } from '../ui/TextInput'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { TextInput } from '../../../ui/web/TextInput'
 import { makeSetupLink } from './approval'
 import { describeSignupFailure, useApprovalDeps, useRefreshAfterDecision } from './signupQueries'
+import form from '../../../ui/web/DialogForm.module.css'
+import { FieldError } from '../../../ui/web/FieldError'
 import styles from './Signups.module.css'
 
 export function SetupLinkDialog({ row, onClose }: { row: SignupRow | null; onClose: () => void }) {
   const { t } = useTranslation()
   return (
-    <AdminDialog
+    <WebDialog
       open={!!row}
       onClose={onClose}
       title={row ? t('web_admin_signups_link_title', { p1: isolate(row.username) }) : ''}
       marker="admin-signup-link"
       buttons={
-        <AdminButton kind="text" onClick={onClose} data-admin-signup-link-done>
+        <WebButton kind="text" onClick={onClose} data-admin-signup-link-done>
           {t('web_admin_signups_link_done')}
-        </AdminButton>
+        </WebButton>
       }
     >
       {row && <LinkBody key={row.id} row={row} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -49,12 +51,10 @@ function LinkBody({ row }: { row: SignupRow }) {
 
   if (error) {
     return (
-      <p className={styles.error} role="alert" data-admin-signup-error>
-        {error}
-      </p>
+      <FieldError data-admin-signup-error>{error}</FieldError>
     )
   }
-  if (!link) return <p className={styles.help}>{t('web_admin_signups_link_making')}</p>
+  if (!link) return <p className={form.help}>{t('web_admin_signups_link_making')}</p>
   const until = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(Date.parse(link.oneTimeExpiresAt))
   const copy = async () => {
     try {
@@ -66,12 +66,12 @@ function LinkBody({ row }: { row: SignupRow }) {
   }
   return (
     <>
-      <p className={styles.help}>{t('web_admin_signups_link_body', { p1: until })}</p>
+      <p className={form.help}>{t('web_admin_signups_link_body', { p1: until })}</p>
       <div className={styles.linkRow} data-admin-signup-link-url>
         <TextInput value={link.url} onChange={() => undefined} readOnly mono width="full" label={t('web_admin_signups_link_field')} name="setup-link" />
-        <AdminButton kind="primary" onClick={() => void copy()} data-admin-signup-link-copy>
+        <WebButton kind="primary" onClick={() => void copy()} data-admin-signup-link-copy>
           {t(copied ? 'web_admin_signups_link_copied' : 'web_admin_signups_link_copy')}
-        </AdminButton>
+        </WebButton>
       </div>
     </>
   )

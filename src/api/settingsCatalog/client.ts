@@ -1,5 +1,5 @@
 // HTTP client for our server's settings routes (/wh-api/settings): the defaults any signed-in person reads, and the administrator's catalog of defaults and presets.
-import type { Catalog, DefaultsAnswer, Preset } from './types'
+import type { Catalog, DefaultsAnswer } from './types'
 import { SETTINGS_MOUNT } from './types'
 
 export class SettingsApiError extends Error {
@@ -25,8 +25,6 @@ export interface SettingsApi {
   /** `everyone`: also over choices people made before now; otherwise only for people who never chose. */
   putDefault(key: string, value: unknown, everyone: boolean): Promise<Catalog>
   removeDefault(key: string): Promise<Catalog>
-  putPreset(preset: Pick<Preset, 'id' | 'name' | 'prefs' | 'jellyfin'>): Promise<Catalog>
-  removePreset(id: string): Promise<Catalog>
 }
 
 export function createSettingsApi(opts: SettingsApiOptions): SettingsApi {
@@ -71,7 +69,5 @@ export function createSettingsApi(opts: SettingsApiOptions): SettingsApi {
     catalog: () => request('GET', '/admin/catalog'),
     putDefault: (key, value, everyone) => request('PUT', `/admin/defaults/${enc(key)}`, { value, everyone }),
     removeDefault: (key) => request('DELETE', `/admin/defaults/${enc(key)}`),
-    putPreset: (preset) => request('PUT', `/admin/presets/${enc(preset.id)}`, { name: preset.name, prefs: preset.prefs, jellyfin: preset.jellyfin }),
-    removePreset: (id) => request('DELETE', `/admin/presets/${enc(id)}`),
   }
 }

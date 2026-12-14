@@ -19,27 +19,6 @@
   }
 }
 
-/* UserList: Button(width 200dp) with FA icon + text, inside Row(padding vertical 8dp). */
-.switchRow {
-  display: flex;
-  justify-content: center;
-  padding-block: 8px;
-}
-
-/* UserList.kt uses the plain androidx.tv.material3.Button (min 58x40dp, padding 16/10dp), not Wholphin's
-   4dp-padded 48dp Button: the kit Button's default-variant metrics are overridden here. */
-.switchRow .switchButton {
-  width: 200px;
-  min-height: 40px;
-  padding: 10px 16px;
-  /* the icon's own 8dp end padding is the only space before the text (UserList.kt:140-144) */
-  gap: 0;
-}
-
-.switchIcon {
-  padding-inline-end: 8px;
-}
-
 /* SwitchServerContent: non-focusable spacer that mirrors the "Switch servers" button. */
 .switchSpacer {
   height: 56px;
@@ -86,37 +65,10 @@
  * that much shorter (refshots: add-server 147dp, Quick Connect 183.5dp). The kit's t-trim (global.css) does it
  * exactly in every engine; every text here is a flex or grid item.
  */
-.dialogText {
-  composes: t-titleMedium t-trim from global;
-  color: var(--c-on-surface);
-  text-align: center;
-  width: 100%;
-  overflow-wrap: anywhere;
-}
-
 .dialogLabel {
   composes: t-bodyLarge t-trim from global;
   color: var(--c-on-surface);
   text-align: center;
-}
-
-.code {
-  composes: t-displayMedium t-trim from global;
-  color: var(--c-on-surface);
-  user-select: all;
-}
-
-/* Row(height 32dp, spacedBy 8dp): spinner + titleMedium text. */
-.waiting {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 32px;
-}
-
-.waiting .dialogText {
-  width: auto;
 }
 
 /* UserStateError / add-server error: error colour lines, start-aligned like upstream's Column. */
@@ -134,51 +86,4 @@
 /* the t-trim rule (global.css) on each line */
 .errors > * {
   margin-block: calc((var(--t-font-height) * 1em - 1lh) / 2);
-}
-
-.fullField {
-  width: 100%;
-}
-
-/* Login rows: label + 280dp text box, centred. */
-.fieldRow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 280px);
-  align-items: center;
-  justify-content: center;
-  column-gap: 8px;
-  max-width: 100%;
-}
-
-.fieldRowLabel {
-  composes: t-bodyLarge t-trim from global;
-  color: var(--c-on-surface);
-}
-
-.rowField {
-  width: 100%;
-  min-width: 0;
-}
-
-@media (max-width: 420px) {
-  .fieldRow {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 4px;
-    width: 100%;
-  }
-}
-
-.trouble {
-  composes: t-bodyLarge t-trim from global;
-  color: var(--c-on-surface);
-}
-
-.loading {
-  display: grid;
-  place-items: center;
-  min-height: 201px;
-}
-
-.form {
-  align-self: stretch;
 }

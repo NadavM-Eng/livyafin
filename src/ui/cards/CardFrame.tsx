@@ -41,6 +41,11 @@ export type CardFrameProps = CardActions & {
   ref?: Ref<HTMLElement>
   /** Extra attributes for the focusable element (e.g. data-index for grids). */
   surfaceProps?: Record<string, string | number | boolean | undefined>
+  /**
+   * A not-yet-loaded grid slot. It renders the same `<a>` as the loaded card (which has an href) so React
+   * keeps one element when the item arrives and keyboard focus is not dropped to <body>.
+   */
+  placeholder?: boolean
 }
 
 /**
@@ -66,6 +71,7 @@ export function CardFrame({
   style,
   ref,
   surfaceProps,
+  placeholder,
 }: CardFrameProps) {
   const vars = {
     ...style,
@@ -99,7 +105,7 @@ export function CardFrame({
   }
 
   const surface =
-    href != null ? (
+    href != null || placeholder ? (
       <a {...common} ref={ref as Ref<HTMLAnchorElement>} href={href} onClick={onClick} draggable={false}>
         {children}
       </a>

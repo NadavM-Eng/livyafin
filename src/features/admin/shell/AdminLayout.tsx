@@ -2,12 +2,13 @@
 import { useLayoutEffect } from 'react'
 import { Outlet, useMatch } from 'react-router'
 import { setAutoScaleOverride } from '../../../theme/scale'
+import '../ui/adminKit.css'
 import styles from './AdminLayout.module.css'
 import { useAdminLive } from '../api/adminSocket'
 import { useAdminRefreshOnReturn } from '../api/refreshOnReturn'
 import { useAdminDisplay } from './displayStore'
 import { NoticeStack } from '../ui/NoticeStack'
-import { TipLayer } from '../ui/TipLayer'
+import { TipLayer } from '../../../ui/web/TipLayer'
 
 export function AdminLayout() {
   useAdminLive()

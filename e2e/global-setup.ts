@@ -3,9 +3,10 @@
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import type { FullConfig } from '@playwright/test'
-import { JellyfinApi, authHeader } from './fixtures/api'
-import { REPO_ROOT, assertThrowaway, e2eDeviceId, testServerAdmin, testServerEnv } from './fixtures/env'
+import { JellyfinApi, signInAs } from './fixtures/api'
+import { E2E_BASE_URL, REPO_ROOT, assertThrowaway, e2eDeviceId, testServerAdmin, testServerEnv } from './fixtures/env'
 import { sweepLeftovers } from './fixtures/sweep'
+import { warmDevServer } from '../tools/shots/devServer.ts'
 
 const HINT =
   'Start the throwaway test server with `npm run ts:up` (first time on this machine: see tools/testserver/README.md; ' +
@@ -30,18 +31,11 @@ const STALE_AFTER_MS = 10 * 60_000
 async function removeStalePlaylists(baseUrl: string): Promise<void> {
   const admin = testServerAdmin()
   if (!admin) return
-  const deviceId = e2eDeviceId('global-setup-admin')
-  const signIn = await fetch(`${baseUrl}/Users/AuthenticateByName`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: authHeader(deviceId) },
-    body: JSON.stringify({ Username: admin.user, Pw: admin.password }),
-    signal: AbortSignal.timeout(15_000),
-  })
-  if (!signIn.ok) return
-  const { AccessToken: token, User } = (await signIn.json()) as { AccessToken: string; User: { Id: string } }
-  const headers = { Authorization: authHeader(deviceId, token), Accept: 'application/json' }
+  const { session } = await signInAs(baseUrl, e2eDeviceId('global-setup-admin'), admin.user, admin.password)
+  if (!session) return
+  const headers = { Authorization: session.authorization, Accept: 'application/json' }
   try {
-    const query = new URLSearchParams({ userId: User.Id, includeItemTypes: 'Playlist', recursive: 'true', searchTerm: 'e2e playlist' })
+    const query = new URLSearchParams({ userId: session.userId, includeItemTypes: 'Playlist', recursive: 'true', searchTerm: 'e2e playlist' })
     const res = await fetch(`${baseUrl}/Items?${query}`, { headers, signal: AbortSignal.timeout(15_000) })
     if (!res.ok) return
     const { Items = [] } = (await res.json()) as { Items?: { Id: string; Name?: string }[] }
@@ -51,7 +45,7 @@ async function removeStalePlaylists(baseUrl: string): Promise<void> {
       await fetch(`${baseUrl}/Items/${item.Id}`, { method: 'DELETE', headers, signal: AbortSignal.timeout(15_000) }).catch(() => undefined)
     }
   } finally {
-    await fetch(`${baseUrl}/Sessions/Logout`, { method: 'POST', headers }).catch(() => undefined)
+    await session.signOut()
   }
 }
 
@@ -69,16 +63,9 @@ async function resetSyncedSettings(baseUrl: string, names: readonly string[]): P
   const admin = testServerAdmin()
   if (!admin) return
   const url = assertThrowaway(baseUrl)
-  const deviceId = e2eDeviceId('global-setup-admin')
-  const signIn = await fetch(`${url}/Users/AuthenticateByName`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: authHeader(deviceId) },
-    body: JSON.stringify({ Username: admin.user, Pw: admin.password }),
-    signal: AbortSignal.timeout(15_000),
-  })
-  if (!signIn.ok) return
-  const { AccessToken: token } = (await signIn.json()) as { AccessToken: string }
-  const headers = { Authorization: authHeader(deviceId, token), Accept: 'application/json' }
+  const { session } = await signInAs(url, e2eDeviceId('global-setup-admin'), admin.user, admin.password)
+  if (!session) return
+  const headers = { Authorization: session.authorization, Accept: 'application/json' }
   try {
     const res = await fetch(`${url}/Users`, { headers, signal: AbortSignal.timeout(15_000) })
     if (!res.ok) return
@@ -100,7 +87,7 @@ async function resetSyncedSettings(baseUrl: string, names: readonly string[]): P
       }
     }
   } finally {
-    await fetch(`${url}/Sessions/Logout`, { method: 'POST', headers }).catch(() => undefined)
+    await session.signOut()
   }
 }
 
@@ -123,6 +110,9 @@ async function renewGuideIfRunningOut(api: JellyfinApi): Promise<void> {
 }
 
 export default async function globalSetup(_config: FullConfig) {
+  // Playwright starts the web server before this runs; the first test's page.goto must not be the request that
+  // pays for Vite's cold start.
+  await warmDevServer(E2E_BASE_URL)
   const env = testServerEnv()
   let info: { ProductName?: string; StartupWizardCompleted?: boolean; Version?: string }
   try {

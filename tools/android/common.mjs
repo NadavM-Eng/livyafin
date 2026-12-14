@@ -1,8 +1,10 @@
 // Shared paths and adb helpers for driving Chrome on the headless Android phone emulator (plain Node ESM, no deps).
-import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { emulatorDevice } from './sdk.mjs'
+
+export { ADB, EMULATOR, SDK, sleep } from './sdk.mjs'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 /** Everything this tooling writes (AVD, logs, pictures) lives here; `shots/out/` is git-ignored. */
@@ -17,60 +19,7 @@ export const SERIAL = `emulator-${EMU_PORT}`
 export const CDP_PORT = 9333
 export const CHROME = 'com.android.chrome'
 
-// The SDK comes only from the standard environment variables (no machine path in the repository).
-function sdkRoot() {
-  const dir = (process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '').trim()
-  if (!dir || !fs.existsSync(dir)) {
-    console.error('android: set ANDROID_HOME (or ANDROID_SDK_ROOT) to the Android SDK folder (cmdline-tools, emulator, platform-tools).')
-    process.exit(1)
-  }
-  return dir
-}
-export const SDK = sdkRoot()
-const EXT = process.platform === 'win32' ? '.exe' : ''
-export const ADB = path.join(SDK, 'platform-tools', 'adb' + EXT)
-export const EMULATOR = path.join(SDK, 'emulator', 'emulator' + EXT)
-
-export function env() {
-  return { ...process.env, ANDROID_SDK_ROOT: SDK, ANDROID_HOME: SDK, ANDROID_AVD_HOME: AVD_HOME }
-}
-
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-/** Runs adb against the emulator; returns stdout (utf8, or a Buffer with { binary: true }). */
-export function adb(args, opts = {}) {
-  const r = spawnSync(ADB, ['-s', SERIAL, ...args], {
-    encoding: opts.binary ? 'buffer' : 'utf8',
-    env: env(),
-    maxBuffer: 64 * 1024 * 1024,
-    windowsHide: true,
-    timeout: opts.timeout ?? 60_000,
-  })
-  if (r.status !== 0 && !opts.allowFail) {
-    const err = opts.binary ? String(r.stderr) : r.stderr
-    throw new Error(`adb ${args.join(' ')} failed: ${err || r.error || r.status}`)
-  }
-  return r.stdout
-}
-export const sh = (cmd, opts) => String(adb(['shell', cmd], opts) ?? '').trim()
-
-export function running() {
-  const r = spawnSync(ADB, ['devices'], { encoding: 'utf8', windowsHide: true })
-  return new RegExp(SERIAL + '\\s+device').test(r.stdout || '')
-}
-export function booted() {
-  return running() && sh('getprop sys.boot_completed', { allowFail: true }) === '1'
-}
-
-/** Screen size in device pixels for the current rotation, and the density (px per dp). */
-export function screen() {
-  const size = /(\d+)x(\d+)/.exec(sh('wm size').split('\n').pop())
-  const dens = /(\d+)\s*$/.exec(sh('wm density').split('\n').pop())
-  const w = Number(size[1]), h = Number(size[2])
-  const rot = Number(/mCurrentRotation=(?:ROTATION_)?(\d+)/.exec(sh('dumpsys window displays', { allowFail: true }) || '')?.[1] ?? 0)
-  const landscape = rot === 1 || rot === 3 || rot === 90 || rot === 270
-  return { width: landscape ? h : w, height: landscape ? w : h, density: Number(dens[1]) / 160, landscape }
-}
+export const { env, adb, sh, running, booted, startEmulator, stopEmulator } = emulatorDevice({ port: EMU_PORT, avdHome: AVD_HOME })
 
 /** Saves a PNG of the device screen to shots/out/android/<name>.png and returns the path. */
 export function screencap(name) {

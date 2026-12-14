@@ -4,7 +4,7 @@ import { dpCss } from '../../theme/scale'
 import { clampAspect } from '../lib/gridMath'
 import { useFocusedAfterDelay } from '../lib/useFocusedAfterDelay'
 import { CardFrame, type CardActions } from './CardFrame'
-import { CardImage, type CardOverlayProps, type ImageFit } from './CardImage'
+import { CardImage, type CardImageProps, type CardOverlayProps, type ImageFit } from './CardImage'
 import { CardTitle } from './CardTitle'
 import layout from './cardLayout.module.css'
 
@@ -27,6 +27,9 @@ export type GridCardProps = CardActions &
     style?: CSSProperties
     /** Attributes for the focusable surface (CardGrid passes data-index). */
     surfaceProps?: Record<string, string | number | boolean | undefined>
+    /** Slot whose item has not loaded yet (see CardFrame). */
+    placeholder?: boolean
+    imageLoading?: CardImageProps['loading']
   }
 
 /**
@@ -51,6 +54,8 @@ export function GridCard({
   onContextMenu,
   onMore,
   moreLabel,
+  placeholder,
+  imageLoading,
   ...overlay
 }: GridCardProps) {
   const root = useRef<HTMLDivElement>(null)
@@ -64,7 +69,7 @@ export function GridCard({
     >
       <CardFrame
         label={label ?? title ?? name ?? ''}
-        {...{ href, onClick, onContextMenu, onMore, moreLabel, surfaceProps }}
+        {...{ href, onClick, onContextMenu, onMore, moreLabel, surfaceProps, placeholder }}
         style={{ aspectRatio: clampAspect(aspectRatio), width: '100%' }}
       >
         <CardImage
@@ -73,6 +78,7 @@ export function GridCard({
           name={name}
           useFallbackText={false}
           fit={fit}
+          loading={imageLoading}
           showOverlay
           {...overlay}
           style={{ background: 'var(--c-surface-variant)' }}

@@ -12,11 +12,11 @@
 }
 
 .wrap:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--admin-ring);
+  box-shadow: inset 0 0 0 2px var(--web-ring);
 }
 
 .table {
-  composes: secondary from './AdminType.module.css';
+  composes: w-secondary from global;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -32,13 +32,13 @@
 }
 
 .th {
-  composes: label from './AdminType.module.css';
+  composes: w-label from global;
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
   block-size: 40px;
-  background: var(--admin-panel);
-  border-block-end: 1PX solid var(--admin-grid);
+  background: var(--web-panel);
+  border-block-end: 1PX solid var(--web-grid);
   color: var(--c-on-surface-variant);
   white-space: nowrap;
   user-select: none;
@@ -48,15 +48,13 @@ thead .filler {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  background: var(--admin-panel);
-  border-block-end: 1PX solid var(--admin-grid);
+  background: var(--web-panel);
+  border-block-end: 1PX solid var(--web-grid);
 }
 
 .td {
+  composes: adm-ellipsis from global;
   block-size: 48px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 /* the first column stays in place while the table scrolls sideways (a phone) */
@@ -64,7 +62,7 @@ thead .filler {
 .td:first-child {
   position: sticky;
   inset-inline-start: 0;
-  background: var(--admin-panel);
+  background: var(--web-panel);
 }
 
 .th:first-child {
@@ -80,47 +78,47 @@ tbody tr:hover > .td,
 tbody tr:hover > .filler,
 tbody tr:focus-within > .td,
 tbody tr:focus-within > .filler {
-  background: var(--admin-pop);
+  background: var(--web-pop);
 }
 
 tbody tr[aria-selected='true'] > .td,
 tbody tr[aria-selected='true'] > .filler {
-  background: color-mix(in srgb, var(--c-primary) 14%, var(--admin-panel));
+  background: color-mix(in srgb, var(--c-primary) 14%, var(--web-panel));
 }
 
 /* keyboard focus inside a row rings the whole row (drawn on its cells: a row's own outline hides under the pinned cell) */
 tbody tr:has(:focus-visible) > * {
   box-shadow:
-    inset 0 2px 0 var(--admin-ring),
-    inset 0 -2px 0 var(--admin-ring);
+    inset 0 2px 0 var(--web-ring),
+    inset 0 -2px 0 var(--web-ring);
 }
 
 tbody tr:has(:focus-visible) > :first-child {
   box-shadow:
-    inset 0 2px 0 var(--admin-ring),
-    inset 0 -2px 0 var(--admin-ring),
-    inset 2px 0 0 var(--admin-ring);
+    inset 0 2px 0 var(--web-ring),
+    inset 0 -2px 0 var(--web-ring),
+    inset 2px 0 0 var(--web-ring);
 }
 
 tbody tr:has(:focus-visible) > :last-child {
   box-shadow:
-    inset 0 2px 0 var(--admin-ring),
-    inset 0 -2px 0 var(--admin-ring),
-    inset -2px 0 0 var(--admin-ring);
+    inset 0 2px 0 var(--web-ring),
+    inset 0 -2px 0 var(--web-ring),
+    inset -2px 0 0 var(--web-ring);
 }
 
 :global([dir='rtl']) tbody tr:has(:focus-visible) > :first-child {
   box-shadow:
-    inset 0 2px 0 var(--admin-ring),
-    inset 0 -2px 0 var(--admin-ring),
-    inset -2px 0 0 var(--admin-ring);
+    inset 0 2px 0 var(--web-ring),
+    inset 0 -2px 0 var(--web-ring),
+    inset -2px 0 0 var(--web-ring);
 }
 
 :global([dir='rtl']) tbody tr:has(:focus-visible) > :last-child {
   box-shadow:
-    inset 0 2px 0 var(--admin-ring),
-    inset 0 -2px 0 var(--admin-ring),
-    inset 2px 0 0 var(--admin-ring);
+    inset 0 2px 0 var(--web-ring),
+    inset 0 -2px 0 var(--web-ring),
+    inset 2px 0 0 var(--web-ring);
 }
 
 .end {
@@ -128,7 +126,7 @@ tbody tr:has(:focus-visible) > :last-child {
 }
 
 .sort {
-  composes: label from './AdminType.module.css';
+  composes: w-label w-bare-button from global;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -136,23 +134,20 @@ tbody tr:has(:focus-visible) > :last-child {
   min-block-size: 40px;
   margin-inline: -10px;
   padding: 0 10px;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
   color: inherit;
-  cursor: pointer;
   outline: none;
 }
 
 .sort:hover,
 .sort:focus-visible {
   color: var(--c-on-surface);
-  background: var(--admin-pop);
+  background: var(--web-pop);
 }
 
 /* inside the ring's 2px: the scroll box would cut an outer ring at its top edge */
 .sort:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: -2px;
 }
 
@@ -214,11 +209,11 @@ tbody tr:has(:focus-visible) > :last-child {
   inset-block: 0;
   inset-inline-start: 4px;
   inline-size: 1PX;
-  background: var(--admin-grid);
+  background: var(--web-grid);
 }
 
 .th:hover .resizer::after {
-  background: var(--admin-field-hover);
+  background: var(--web-field-hover);
 }
 
 /* grabbed (or moved with the arrow keys): a 3px accent edge */
@@ -226,7 +221,7 @@ tbody tr:has(:focus-visible) > :last-child {
 .resizer:active::after {
   inset-inline-start: 3px;
   inline-size: 3px;
-  background: var(--admin-ring);
+  background: var(--web-ring);
 }
 
 .th[draggable='true'] {
@@ -234,11 +229,11 @@ tbody tr:has(:focus-visible) > :last-child {
 }
 
 .dropOn {
-  box-shadow: inset 2px 0 0 var(--admin-ring);
+  box-shadow: inset 2px 0 0 var(--web-ring);
 }
 
 :global([dir='rtl']) .dropOn {
-  box-shadow: inset -2px 0 0 var(--admin-ring);
+  box-shadow: inset -2px 0 0 var(--web-ring);
 }
 
 /* ---------- Columns pop-up ---------- */
@@ -252,7 +247,7 @@ tbody tr:has(:focus-visible) > :last-child {
 }
 
 .menu {
-  composes: menu from './Select.module.css';
+  composes: menu from '../../../ui/web/Select.module.css';
   min-inline-size: 300px;
   max-inline-size: min(360px, calc(100vw - 16px));
   max-block-size: min(600px, calc(100dvh - 16px));
@@ -260,15 +255,13 @@ tbody tr:has(:focus-visible) > :last-child {
 }
 
 .menuHead {
-  composes: label from './AdminType.module.css';
+  composes: w-label from global;
   padding: 2px 10px 8px;
   color: var(--c-on-surface-variant);
 }
 
 .menuList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  composes: adm-plain-list from global;
 }
 
 .menuRow {
@@ -283,7 +276,7 @@ tbody tr:has(:focus-visible) > :last-child {
 .menuRow:hover,
 .menuRow:focus-within {
   border-radius: 4px;
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .menuCheck {
@@ -307,17 +300,15 @@ tbody tr:has(:focus-visible) > :last-child {
 }
 
 .move {
+  composes: w-bare-button from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   inline-size: 32px;
   block-size: 32px;
   padding: 0;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
   color: var(--c-on-surface-variant);
-  cursor: pointer;
   outline: none;
 }
 
@@ -334,11 +325,11 @@ tbody tr:has(:focus-visible) > :last-child {
 .move:hover:not(:disabled),
 .move:focus-visible {
   color: var(--c-on-surface);
-  background: var(--admin-pop);
+  background: var(--web-pop);
 }
 
 .move:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: -2px;
 }
 
@@ -348,29 +339,26 @@ tbody tr:has(:focus-visible) > :last-child {
 }
 
 .reset {
-  composes: label from './AdminType.module.css';
+  composes: w-label w-bare-button from global;
   display: block;
   inline-size: 100%;
   min-block-size: 40px;
   margin: 8px 0 0;
   padding: 0 6px;
-  border: 0;
-  border-block-start: 1PX solid var(--admin-grid);
+  border-block-start: 1PX solid var(--web-grid);
   border-radius: 0;
-  background: transparent;
   color: var(--c-primary);
   text-align: start;
-  cursor: pointer;
   outline: none;
 }
 
 .reset:hover,
 .reset:focus-visible {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .reset:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: -2px;
 }
 
@@ -415,9 +403,9 @@ tbody tr:has(:focus-visible) > :last-child {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px 12px;
     padding: 12px 14px;
-    border: 1PX solid var(--admin-grid);
+    border: 1PX solid var(--web-grid);
     border-radius: 8px;
-    background: var(--admin-panel);
+    background: var(--web-panel);
   }
 
   .table > tbody > tr > .td {

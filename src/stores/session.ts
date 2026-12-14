@@ -2,7 +2,7 @@ import type { Api } from '@jellyfin/sdk'
 import type { UserDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { normalizeId } from '../lib/ids'
+import { normalizeId, sameId } from '../lib/ids'
 
 /** Saved Jellyfin server (upstream `JellyfinServer`, W/data/model/JellyfinServer.kt). Ids are 32-hex lowercase. */
 export interface SavedServer {
@@ -34,6 +34,11 @@ export interface SavedUser {
   /** always require a server login for this profile */
   requireLogin: boolean
   lastUsed: number | null
+  /**
+   * The last sign-in in this browser worked with an empty password (security review 14, J5): on Jellyfin 12, which no
+   * longer says who has no password, the sign-in page signs this person in with one press. Never sent anywhere.
+   */
+  emptyPassword?: boolean
 }
 
 export interface MostRecent {
@@ -133,6 +138,15 @@ export function patchUser(serverId: string, userId: string, patch: Partial<Saved
   })
 }
 
+/** The open session's own copies of the person, only while `userId` is the one signed in: its Jellyfin user and, with `user`, its user row. */
+export function patchCurrentUser(userId: string | null | undefined, dto: Partial<UserDto>, user?: Partial<SavedUser>) {
+  useSessionStore.setState((s) =>
+    s.current && sameId(s.current.user.id, userId)
+      ? { current: { ...s.current, user: user ? { ...s.current.user, ...user } : s.current.user, userDto: { ...s.current.userDto, ...dto } } }
+      : {},
+  )
+}
+
 /**
  * What is written to storage for a user: a profile that asks for its password every time ("Require login", or
  * "Stay signed in on this device" unticked) keeps no token there, so none is left in the browser once it is closed
@@ -149,11 +163,6 @@ export function getServer(id: string | null | undefined): SavedServer | null {
 
 export function getUser(serverId: string, userId: string): SavedUser | null {
   return useSessionStore.getState().users[userKey(serverId, userId)] ?? null
-}
-
-export function usersOfServer(serverId: string): SavedUser[] {
-  const sid = normalizeId(serverId)
-  return Object.values(useSessionStore.getState().users).filter((u) => u.serverId === sid)
 }
 
 /** Servers sorted by name then url, as the upstream picker. */
@@ -174,4 +183,10 @@ export function setUserProtection(serverId: string, userId: string, protection: 
     const key = userKey(serverId, userId)
     useSessionStore.setState((s) => (s.users[key] ? { users: { ...s.users, [key]: { ...s.users[key], accessToken: null } } } : {}))
   }
+}
+
+/** The `userKey` of whoever is signed in right now, or null. */
+export function currentUserKey(): string | null {
+  const cur = useSessionStore.getState().current
+  return cur ? userKey(cur.server.id, cur.user.id) : null
 }

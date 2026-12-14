@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readEnvLocal } from '../lib/env.ts'
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const OUT = path.join(REPO, 'shots/out/perf')
@@ -12,16 +13,6 @@ mkdirSync(OUT, { recursive: true })
 /** The perf side instance (tools/perf/README in AGENT-NOTES): live release, port 8093, test server 8097. */
 export const APP = process.env.PERF_APP_URL ?? 'http://127.0.0.1:8093'
 
-function readEnvLocal() {
-  const out = {}
-  const f = path.join(REPO, '.env.local')
-  if (!existsSync(f)) return out
-  for (const line of readFileSync(f, 'utf8').split(/\r?\n/)) {
-    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line)
-    if (m) out[m[1]] = m[2].replace(/^["']|["']$/g, '')
-  }
-  return out
-}
 const ENV = readEnvLocal()
 /** Throwaway test Jellyfin only (port 8097); credentials never leave this process except to that server. */
 export const TS = {
@@ -33,8 +24,8 @@ export const TS = {
 }
 if (!/^http:\/\/(localhost|127\.0\.0\.1):8097$/.test(TS.url)) throw new Error('perf scripts only run against the throwaway server on 8097')
 
-export const authHeader = (deviceId, token) =>
-  `MediaBrowser Client="Wholphin Web", Device="Edge on Windows", DeviceId="${deviceId}", Version="perf"${token ? `, Token="${token}"` : ''}`
+const authHeader = (deviceId, token) =>
+  `MediaBrowser Client="Livyafin", Device="Edge on Windows", DeviceId="${deviceId}", Version="perf"${token ? `, Token="${token}"` : ''}`
 
 /** Signs in through the API (same call the app's login makes) and returns { token, user, serverInfo, deviceId }. */
 export async function signIn(kind = 'user', client = 'wholphin') {
@@ -61,7 +52,7 @@ export async function jf(sess, pathAndQuery, init = {}) {
   return t ? JSON.parse(t) : null
 }
 
-/** localStorage content that makes the app start signed in (format of src/stores/session.ts, persist version 1). */
+/** localStorage content that makes the app start signed in (format of src/stores/session.ts, persist version 1); also used by tools/help/shots.mjs. */
 export function sessionStorageInit(sess) {
   const sid = sess.serverInfo.Id.toLowerCase().replace(/-/g, '')
   const uid = sess.user.Id.toLowerCase().replace(/-/g, '')
@@ -100,9 +91,9 @@ export async function launchEdgeWithPid(extraArgs = []) {
   return { browser, pid }
 }
 
-/** New context whose first page load already has the session in localStorage (only on the app's origin). */
-export async function signedInContext(browser, sess, origin = APP) {
-  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } })
+/** New context whose first page load already has the session in localStorage (only on the app's origin); `options` go to newContext. */
+export async function signedInContext(browser, sess, origin = APP, options = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, ...options })
   const kv = sessionStorageInit(sess)
   await ctx.addInitScript(
     ({ kv, origin }) => {
@@ -116,18 +107,42 @@ export async function signedInContext(browser, sess, origin = APP) {
   return ctx
 }
 
-/** Records every request of a page through CDP: url, host, type, status, encoded (wire) bytes, from cache. */
+/**
+ * Init script (page.addInitScript(OBSERVE, { card })): first paint, largest paint and long tasks (sum of duration - 50 ms,
+ * and their count) in window.__perf; with card, also when the page's first card picture is loaded and on screen.
+ */
+export function OBSERVE({ card = false } = {}) {
+  const w = window
+  w.__perf = { fcp: 0, lcp: 0, long: 0, longN: 0 }
+  new PerformanceObserver((l) => l.getEntries().forEach((e) => e.name === 'first-contentful-paint' && (w.__perf.fcp = e.startTime))).observe({ type: 'paint', buffered: true })
+  new PerformanceObserver((l) => l.getEntries().forEach((e) => (w.__perf.lcp = e.startTime))).observe({ type: 'largest-contentful-paint', buffered: true })
+  new PerformanceObserver((l) => l.getEntries().forEach((e) => ((w.__perf.long += Math.max(0, e.duration - 50)), w.__perf.longN++))).observe({ type: 'longtask', buffered: true })
+  if (!card) return
+  w.__perf.card = 0
+  const look = () => {
+    const img = document.querySelector('[data-card-surface] img')
+    if (img && img.complete && img.naturalWidth > 0 && !w.__perf.card) w.__perf.card = performance.now()
+    if (!w.__perf.card) requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}
+
+/**
+ * Records every request of a page through CDP (url, type, status, wire bytes, from cache, initiator, priority; CDP times
+ * t0 / ttfbT / t1) and every WebSocket frame ({ dir, type: Jellyfin MessageType, bytes, wall }).
+ */
 export async function trafficRecorder(page) {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Network.enable')
   const reqs = new Map()
   const done = []
   cdp.on('Network.requestWillBeSent', (e) => {
-    reqs.set(e.requestId, { wall: Date.now(), url: e.request.url, method: e.request.method, type: e.type, t0: e.timestamp, postBytes: e.request.postData?.length ?? 0, headers: e.request.headers })
+    const init = e.initiator?.url || e.initiator?.stack?.callFrames?.[0]?.url || e.initiator?.type
+    reqs.set(e.requestId, { wall: Date.now(), url: e.request.url, method: e.request.method, type: e.type, t0: e.timestamp, postBytes: e.request.postData?.length ?? 0, headers: e.request.headers, init, prio: e.request.initialPriority })
   })
   cdp.on('Network.responseReceived', (e) => {
     const r = reqs.get(e.requestId)
-    if (r) Object.assign(r, { status: e.response.status, fromCache: e.response.fromDiskCache || e.response.fromServiceWorker || e.response.fromPrefetchCache, mime: e.response.mimeType })
+    if (r) Object.assign(r, { status: e.response.status, fromCache: e.response.fromDiskCache || e.response.fromServiceWorker || e.response.fromPrefetchCache, fromMemory: e.response.fromMemoryCache, mime: e.response.mimeType, ttfbT: e.timestamp, proto: e.response.protocol })
   })
   cdp.on('Network.requestServedFromCache', (e) => {
     const r = reqs.get(e.requestId)
@@ -155,7 +170,17 @@ export async function trafficRecorder(page) {
   cdp.on('Network.dataReceived', (e) => (rx.bytes += e.encodedDataLength || e.dataLength || 0))
   const ws = []
   cdp.on('Network.webSocketCreated', (e) => ws.push({ url: e.url, frames: 0, bytes: 0 }))
+  const frames = []
+  const frame = (dir, e) => {
+    let type = '?'
+    try {
+      type = JSON.parse(e.response.payloadData).MessageType
+    } catch {}
+    frames.push({ dir, type, bytes: e.response.payloadData.length, wall: Date.now() })
+  }
+  cdp.on('Network.webSocketFrameReceived', (e) => frame('in', e))
   cdp.on('Network.webSocketFrameSent', (e) => {
+    frame('out', e)
     const w = ws.at(-1)
     if (w) {
       w.frames++
@@ -168,6 +193,7 @@ export async function trafficRecorder(page) {
     all: () => [...reqs.values()],
     finished: () => done.slice(),
     ws,
+    frames,
     reset: () => (reqs.clear(), (done.length = 0)),
     /** resolves when no request has been in flight for `quietMs`; returns the time of the last finish */
     async quiet(quietMs = 1000, maxMs = 30000) {
@@ -236,7 +262,7 @@ export function startSampler(rootPid, label, intervalMs = 1000) {
   }
 }
 
-export function readCsv(file) {
+function readCsv(file) {
   if (!existsSync(file)) return []
   const [head, ...lines] = readFileSync(file, 'utf8').trim().split(/\r?\n/)
   const keys = head.split(',')

@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APP_BUILD, formatBuild } from '../../lib/buildInfo'
-import { CLIENT_NAME, CLIENT_VERSION, useSession } from '../../api/session'
+import { APP_BUILD, APP_NAME, formatBuild } from '../../lib/buildInfo'
+import { CLIENT_VERSION, useSession } from '../../api/session'
 import { nav, useNav } from '../../app/nav'
-import { Dialog, TextButton } from '../../ui'
-import { ClickPreference } from './ClickPreference'
-import { UPSTREAM, upstreamLabel } from './debugInfo'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
+import { UPSTREAM, upstreamLabel } from '../../api/debugInfo'
 import styles from './InstalledVersionPreference.module.css'
+import { WebButton } from '../../ui/web/WebButton'
+import { WebDialog } from '../../ui/web/WebDialog'
 
 const JELLYFIN_URL = 'https://jellyfin.org'
 
@@ -20,10 +21,11 @@ export function InstalledVersionPreference({ id, title }: { id: string; title: s
   const go = useNav()
   const session = useSession()
   const [open, setOpen] = useState(false)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const text = useRef<HTMLParagraphElement>(null)
   const upstream = upstreamLabel()
   const build = formatBuild(APP_BUILD, i18n.language)
-  const summary = [CLIENT_VERSION, build, upstream ? t('web_based_on', { p1: upstream }) : null].filter(Boolean).join(' · ')
+  // the name leads (upstream shows the version alone): the About list is where a person looks for what the app is
+  const summary = [`${APP_NAME} ${CLIENT_VERSION}`, build, upstream ? t('web_based_on', { p1: upstream }) : null].filter(Boolean).join(' · ')
   const commitUrl = UPSTREAM.commit ? `${UPSTREAM.repository}/commit/${UPSTREAM.commit}` : UPSTREAM.repository
   return (
     <>
@@ -34,17 +36,44 @@ export function InstalledVersionPreference({ id, title }: { id: string; title: s
         onClick={() => setOpen(true)}
         onLongClick={() => go.debug()}
       />
-      {/* ScrollableDialog focuses its list, not an entry in it: Up / Down scroll the text */}
-      <Dialog
+      {/* ScrollableDialog focuses the dialog, not an entry in it: Up / Down scroll the text (Dialog.tsx) */}
+      <WebDialog
         open={open}
         onClose={() => setOpen(false)}
-        variant="scrollable"
-        className={styles.dialog}
+        title={`${APP_NAME} ${CLIENT_VERSION}`}
         label={title}
-        initialFocus={() => heading.current?.closest<HTMLElement>('[role="dialog"]')}
+        size="wide"
+        initialFocus={() => text.current?.closest<HTMLElement>('[role="dialog"]')}
+        buttons={
+          <>
+            <WebButton
+              kind="text"
+              to={nav.license()}
+              onClick={(e) => {
+                e.preventDefault()
+                setOpen(false)
+                go.license()
+              }}
+            >
+              {t('license_info')}
+            </WebButton>
+            <WebButton
+              kind="text"
+              to={nav.debug()}
+              onClick={(e) => {
+                e.preventDefault()
+                setOpen(false)
+                go.debug()
+              }}
+            >
+              {t('show_debug_info')}
+            </WebButton>
+          </>
+        }
       >
-        <h2 ref={heading} className={styles.heading}>{`${CLIENT_NAME} ${CLIENT_VERSION}`}</h2>
-        <p className={styles.text}>{t('web_about_description')}</p>
+        <p ref={text} className={styles.text}>
+          {t('web_about_description')}
+        </p>
         <dl className={styles.facts}>
           <dt>{t('web_release')}</dt>
           <dd>{build}</dd>
@@ -79,23 +108,7 @@ export function InstalledVersionPreference({ id, title }: { id: string; title: s
             Jellyfin
           </a>
         </div>
-        <div className={styles.buttons}>
-          <TextButton href={nav.license()} onClick={(e) => {
-              e.preventDefault()
-              setOpen(false)
-              go.license()
-            }}>
-            {t('license_info')}
-          </TextButton>
-          <TextButton href={nav.debug()} onClick={(e) => {
-              e.preventDefault()
-              setOpen(false)
-              go.debug()
-            }}>
-            {t('show_debug_info')}
-          </TextButton>
-        </div>
-      </Dialog>
+      </WebDialog>
     </>
   )
 }

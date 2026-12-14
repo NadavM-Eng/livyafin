@@ -1,7 +1,6 @@
-// Tests of the quick-action registry rules: defaults, unknown ids dropped, order kept, availability by shipped subject.
+// Tests of the quick-action registry rules: defaults, unknown ids dropped, order kept.
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_QUICK_ACTIONS, QUICK_ACTIONS, isActionAvailable, quickActionById, resolveQuickActions } from './quickActions'
-import { SUBJECTS } from './subjects'
+import { DEFAULT_QUICK_ACTIONS, QUICK_ACTIONS, quickActionById, resolveQuickActions } from './quickActions'
 
 describe('resolveQuickActions', () => {
   it('gives the default set when nothing was saved', () => {
@@ -25,11 +24,5 @@ describe('registry', () => {
     expect(quickActionById('restart')).toMatchObject({ kind: 'danger', confirm: expect.anything() })
     expect(quickActionById('shutdown')).toMatchObject({ kind: 'danger', confirm: expect.anything() })
     expect(quickActionById('shutdown')?.confirm?.typed).toBeUndefined()
-  })
-  it('Add user is unavailable until the Users subject ships', () => {
-    const add = quickActionById('addUser')!
-    expect(isActionAvailable(add, SUBJECTS.map((s) => (s.id === 'users' ? { ...s, shipped: false } : s)))).toBe(false)
-    expect(isActionAvailable(add, SUBJECTS.map((s) => (s.id === 'users' ? { ...s, shipped: true } : s)))).toBe(true)
-    expect(isActionAvailable(quickActionById('scan')!, SUBJECTS)).toBe(true)
   })
 })

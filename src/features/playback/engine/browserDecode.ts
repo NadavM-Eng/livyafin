@@ -2,7 +2,7 @@
 // plain <video> element: Matroska the element cannot open, AC-3 / E-AC-3 sound it cannot decode, or an audio track
 // other than the first where the element cannot switch tracks. Pure: unit-tested.
 import type { MediaSourceInfo, MediaStream } from '@jellyfin/sdk/lib/generated-client/models'
-import type { Capabilities } from './capabilities'
+import type { Capabilities } from '../../../api/playback/capabilities'
 
 /** What the library backend needs to open the file on the chosen track. */
 export interface BrowserDecodePlan {

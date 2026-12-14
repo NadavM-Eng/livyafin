@@ -1,5 +1,5 @@
 // Pure rules of the admin Live TV page: which tuner a channel comes from, each tuner's channel count and state, each guide provider's name and mapped count, channels without a guide, the channel-mapping draft, categories and guide days.
-import type { ChannelMappingOptionsDto, FileSystemEntryInfo, ListingsProviderInfo, NameIdPair, NameValuePair, TunerHostInfo } from '@jellyfin/sdk/lib/generated-client/models'
+import type { ChannelMappingOptionsDto, ListingsProviderInfo, NameIdPair, NameValuePair, TunerHostInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import { jellyfinMd5Guid } from './md5'
 
 export const TUNER_HDHOMERUN = 'hdhomerun'
@@ -296,12 +296,3 @@ export function newTuner(type: string): TunerHostInfo {
   }
 }
 
-export type FileEntry = { name: string; path: string; folder: boolean }
-
-/** A folder's listing for the file picker: folders first, then files, each by name. */
-export function fileChoices(list: readonly FileSystemEntryInfo[]): FileEntry[] {
-  return list
-    .filter((e) => e.Path)
-    .map((e) => ({ name: e.Name || (e.Path as string), path: e.Path as string, folder: e.Type !== 'File' }))
-    .sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
-}

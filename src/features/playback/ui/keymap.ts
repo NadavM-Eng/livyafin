@@ -15,8 +15,6 @@ export type Shortcut =
   | 'pip'
   | 'mute'
   | 'debug'
-  | 'subtitle-delay-down'
-  | 'subtitle-delay-up'
   | 'speed-down'
   | 'speed-up'
   | 'help'
@@ -82,10 +80,6 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
     case 'i':
     case 'I':
       return 'debug'
-    case '[':
-      return 'subtitle-delay-down'
-    case ']':
-      return 'subtitle-delay-up'
     case '<':
       return 'speed-down'
     case '>':
@@ -124,7 +118,6 @@ export const SHORTCUT_SHEET: ReadonlyArray<{ keys: string[]; label: string }> = 
   { keys: ['A'], label: 'web_shortcut_audio' },
   { keys: ['H'], label: 'chapters' },
   { keys: ['Q'], label: 'queue' },
-  { keys: ['[', ']'], label: 'web_shortcut_subtitle_delay' },
   { keys: ['<', '>'], label: 'web_shortcut_speed' },
   { keys: ['S'], label: 'web_shortcut_skip_segment' },
   { keys: ['M'], label: 'web_playback_mute' },

@@ -1,7 +1,7 @@
-// One solid tile of design D: an icon and a big number on one line, a caption under it; a link to a panel (which flashes when reached), a route, a button, a filter that stays pressed, or a plain figure.
+// One solid tile of design D: an icon and a big number on one line, a caption under it; a link to a panel (which flashes when reached), a button, a filter that stays pressed, or a plain figure.
 import clsx from 'clsx'
 import type { MouseEvent, ReactNode } from 'react'
-import { Link } from 'react-router'
+import { GLYPHS, type GlyphName } from '../../../ui/web/glyphs'
 import styles from './StatTile.module.css'
 
 export type StatTileProps = {
@@ -16,8 +16,6 @@ export type StatTileProps = {
   title?: string
   /** An anchor on this page (scrolls there smoothly). */
   anchor?: string
-  /** A route. */
-  to?: string
   /** A button: opens a dialog, or, with `pressed`, filters the page (and shows whether that filter is on). */
   onClick?: () => void
   pressed?: boolean
@@ -53,11 +51,11 @@ function Go({ down }: { down?: boolean }) {
   )
 }
 
-export function StatTile({ problem, icon, value, caption, title, anchor, to, onClick, pressed, name }: StatTileProps) {
+export function StatTile({ problem, icon, value, caption, title, anchor, onClick, pressed, name }: StatTileProps) {
   const filter = onClick && pressed !== undefined
   const body = (
     <>
-      {(anchor || to || onClick) && <Go down={!!anchor || !!filter} />}
+      {(anchor || onClick) && <Go down={!!anchor || !!filter} />}
       <span className={styles.top}>
         {icon}
         <span className={styles.number} data-tile-number>
@@ -67,18 +65,12 @@ export function StatTile({ problem, icon, value, caption, title, anchor, to, onC
       <span className={styles.caption}>{caption}</span>
     </>
   )
-  const common = { className: clsx(styles.tile, !anchor && !to && !onClick && styles.still), 'data-problem': problem || undefined, 'data-tip': title, 'data-admin-figure': name }
+  const common = { className: clsx(styles.tile, !anchor && !onClick && styles.still), 'data-problem': problem || undefined, 'data-tip': title, 'data-admin-figure': name }
   if (anchor)
     return (
       <a {...common} href={`#${anchor}`} onClick={(e) => jump(e, anchor)} data-focusable>
         {body}
       </a>
-    )
-  if (to)
-    return (
-      <Link {...common} to={to} data-focusable>
-        {body}
-      </Link>
     )
   if (onClick && filter)
     return (
@@ -104,11 +96,11 @@ export function StatTiles({ label, children }: { label: string; children: ReactN
   )
 }
 
-/** A 44dp stroke icon as drawn in design D (paths in a 24 grid). */
-export function TileIcon({ children }: { children: ReactNode }) {
+/** A 44dp stroke icon as drawn in design D. */
+export function TileIcon({ name }: { name: GlyphName }) {
   return (
     <svg className={styles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
+      {GLYPHS[name]}
     </svg>
   )
 }

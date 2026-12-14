@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PREFERENCE_DEFAULTS, PREFERENCE_META, type PreferenceMeta } from '../../stores/preferences'
+import { PREFERENCE_DEFAULTS, type PreferenceMeta } from '../../stores/preferences'
+import { PREFERENCE_META } from '../../stores/preferencesMeta.gen'
 import { filterLanguages, languageOptions, optionLabel, PREFER_ANY_LANGUAGE, selectedLanguage } from './languageOptions'
-import { pinCharForKey } from './pinKeys'
 import {
   buildScreen,
   destinationPath,
@@ -14,10 +14,10 @@ import {
   sliderSpec,
   sliderSummary,
   validate,
+  valueWords,
   type Translate,
   type VisibilityContext,
-} from './prefModel'
-import { rgba } from './subtitleStyle'
+} from '../common/prefModel'
 
 const meta = (id: string): PreferenceMeta => PREFERENCE_META.find((m) => m.id === id)!
 const t = ((key: string, o?: Record<string, unknown>) => (o ? `${key}:${JSON.stringify(o)}` : key)) as unknown as Translate
@@ -46,7 +46,7 @@ describe('settings screens', () => {
   it('ADVANCED shows the single web backend group inline and gates the experimental link', () => {
     const off = ids('ADVANCED')
     expect(off.find((g) => g.startsWith('player_backend'))).toBe(
-      'player_backend: DownMixStereo,Ac3Supported,AssSubtitleMode,DirectPlayPgs,DecodeAv1,HdrFormatSettings',
+      'player_backend: DownMixStereo,Ac3Supported,AssSubtitleMode,DirectPlayPgs,HdrFormatSettings',
     )
     expect(off.some((g) => g.startsWith('updates'))).toBe(false)
     expect(off.at(-1)).toBe('more: QuickConnect,SendAppLogs,DebugLogging,ClearImageCache,ExperimentalEnable,OssLicenseInfo')
@@ -133,6 +133,13 @@ describe('choices, switches, validation', () => {
     expect(rowSummary(meta('PlaybackDebugInfo'), true, t)).toBe('show')
   })
 
+  it('words a value as its row shows it: a list by its names, nothing for an empty list', () => {
+    expect(valueWords(meta('DisplayTogglesPref'), ['OFFICIAL_RATING', 'CRITIC_RATING'], t)).toBe('official_rating, critic_rating')
+    expect(valueWords(meta('DisplayTogglesPref'), [], t)).toBeNull()
+    expect(valueWords(meta('ThemeColors'), 'RED', t)).toBe('red')
+    expect(valueWords(meta('SkipForward'), 30000, t)).toBe('seconds:{"count":30}')
+  })
+
   it('rejects AC3-for-surround when AC3 is off or downmixing', () => {
     const m = meta('PreferAc3ForSurround')
     expect(validate(m, { ...PREFERENCE_DEFAULTS, ac3Supported: false }, true).ok).toBe(false)
@@ -143,18 +150,6 @@ describe('choices, switches, validation', () => {
 })
 
 describe('helpers', () => {
-  it('pin keys', () => {
-    expect(pinCharForKey('ArrowUp')).toBe('U')
-    expect(pinCharForKey('ArrowLeft')).toBe('L')
-    expect(pinCharForKey('7')).toBe('7')
-    expect(pinCharForKey('a')).toBeNull()
-  })
-
-  it('combines subtitle colors with opacity', () => {
-    expect(rgba('#FF0000', 100)).toBe('rgb(255 0 0 / 1.000)')
-    expect(rgba('#000000', 50)).toBe('rgb(0 0 0 / 0.498)')
-  })
-
   it('preferred language options', () => {
     const cultures = [
       { DisplayName: 'English', ThreeLetterISOLanguageName: 'eng', TwoLetterISOLanguageName: 'en' },

@@ -1,30 +1,32 @@
+import { observeResize } from '../../../ui/lib/observeResize'
+import { noHover, prefersReducedMotion } from '../../../lib/media'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
-import { useApi, useSession } from '../../../api/session'
+import { useApi, useUserId } from '../../../api/session'
 import { submitBackdrop } from '../../../app/backdrop'
 import { useNav } from '../../../app/nav'
 import { mayTakeInitialFocus, useCompactLayout, useGoBack } from '../../../app/shell'
 import { getItemPlayback } from '../../../stores/playbackChoices'
-import { useSessionStore } from '../../../stores/session'
 import { usePrefs } from '../../../stores/preferences'
 import { dp } from '../../../theme/scale'
-import { CircularProgress, ErrorMessage, TabRow, TitleOrLogo, contextMenuPoint, lastInput, useLongPress } from '../../../ui'
+import { CircularProgress, ErrorMessage, TabRow, TitleOrLogo, contextMenuPoint, lastInput, menuFrom, useLongPress } from '../../../ui'
 import { formatSeasonNumber } from '../../../lib/format'
 import { resumeMs } from '../../common/itemMenu'
-import { logoUrl } from '../../common/logo'
 import { useItemActions } from '../../common/useItemActions'
 import { useItemContextMenu } from '../../common/useItemContextMenu'
 import { useTranslate } from '../../common/useTranslate'
 import { DetailPlayButtons } from '../common/DetailPlayButtons'
 import { ExtrasRow } from '../common/ExtrasRow'
 import { PeopleRow } from '../common/PeopleRow'
-import { useChosenStreams, useSpecialFeatures } from '../common/detailQueries'
+import { useChosenStreams } from '../../common/useChosenStreams'
+import { useSpecialFeatures } from '../../common/specialFeatures'
 import { groupExtras } from '../common/extras'
-import { openItemDialog } from '../common/itemDialogs'
-import { mediaInfoOf } from '../common/mediaInfo'
-import { hasSavedChoices } from '../common/streams'
-import { useThemeSong } from '../common/themeMusic'
+import { openItemDialog } from '../../common/itemDialogs'
+import { mediaInfoOf } from '../../common/mediaInfo'
+import { detailMenuOptions, useLogoUrl } from '../common/detailShared'
+import { hasSavedChoices } from '../../common/streams'
+import { useThemeSong } from '../../common/themeMusic'
 import { useCanDelete } from '../common/useDetailActions'
 import { EpisodeStrip, type EpisodeStripHandle } from './EpisodeStrip'
 import { EPISODE_CARD_HEIGHT } from './stripLayout'
@@ -65,13 +67,13 @@ export function SeriesOverview({
   const { t } = useTranslate()
   const api = useApi()
   const qc = useQueryClient()
-  const userId = useSession()?.user.id
+  const userId = useUserId()
   const go = useNav()
   const goBack = useGoBack()
   const compact = useCompactLayout()
   const actions = useItemActions()
   const showLogos = usePrefs('showLogos')
-  const baseUrl = useSessionStore((s) => s.current?.api.basePath ?? null)
+  const logo = useLogoUrl(series)
   const id = series.Id ?? ''
   const menu = useItemContextMenu()
   const seasonsQ = useSeasons(id)
@@ -111,13 +113,13 @@ export function SeriesOverview({
     apply()
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule)
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
-    ro?.observe(el)
+    // apply, not schedule: observeResize already waits a frame
+    const stop = observeResize(el, apply)
     return () => {
       cancelAnimationFrame(raf)
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
-      ro?.disconnect()
+      stop()
     }
   }, [])
 
@@ -204,7 +206,7 @@ export function SeriesOverview({
   const arrived = useRef(false)
   useEffect(() => {
     if (arrived.current || !pos || total == null || total === 0) return
-    if (matchMedia('(hover: none)').matches) {
+    if (noHover()) {
       arrived.current = true
       return
     }
@@ -254,7 +256,7 @@ export function SeriesOverview({
     const move = arrowMove.current
     const top = topBox.current
     if (!move || !top || !(target instanceof HTMLElement) || !root.current?.contains(target)) return
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = prefersReducedMotion()
     let frames: number
     if (!top.contains(target)) frames = reduced ? 2 : Infinity
     else if (reduced && move.key === 'ArrowDown' && move.fromStrip && target.closest(`.${styles.footer}`)) frames = 1
@@ -300,10 +302,11 @@ export function SeriesOverview({
   const onTabContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab-key]')
     const season = tab ? seasons?.[Number(tab.dataset.tabKey)] : undefined
-    if (!season) return
+    if (!tab || !season) return
     e.preventDefault()
-    // Web addition: the season's item menu (Play, Shuffle, watched, favorite, …) on its tab.
-    menu.open(season, contextMenuPoint(e), { showGoTo: false, showStreamChoices: false })
+    // Web addition: the season's item menu (Play, Shuffle, watched, favorite, …) on its tab; the Menu key drops it
+    // from the tab, as from a card (owner, d14).
+    menu.open(season, contextMenuPoint(e) ?? menuFrom(tab), { showGoTo: false, showStreamChoices: false })
   }
 
   // Touch long-press on a season tab opens the same menu (iOS Safari sends no contextmenu for touch).
@@ -321,7 +324,6 @@ export function SeriesOverview({
   }
 
   const play = (ep: BaseItemDto, ms = resumeMs(ep)) => go.play(ep.Id ?? '', { t: ms })
-  const logo = logoUrl(baseUrl, series, Math.round(dp(60) * (window.devicePixelRatio || 1)))
   const tabs = (seasons ?? []).map((s, i) => ({ key: String(i), label: s.Name ?? (s.IndexNumber != null ? formatSeasonNumber(t, s.IndexNumber) : '') }))
 
   const header = (
@@ -421,20 +423,13 @@ export function SeriesOverview({
             onConfirmDelete={() => void actions.deleteItem(focused)}
             navigate={(p) => go.to(p)}
             onWatchedToggled={() => pos && strip.current?.focusIndex(Math.min(pos.episode, (total ?? 1) - 1))}
-            onMore={() =>
-              menu.open(focused, null, {
-                showGoTo: false,
-                showStreamChoices: true,
-                chosenSourceId: chosen?.source.Id,
-                canClearChosenStreams: hasSavedChoices(chosen),
-              })
-            }
+            onMore={(button) => menu.open(focused, menuFrom(button), detailMenuOptions(chosen))}
           />
         )}
       </div>
       <div key={people.length > 0 ? 'people' : 'none'} className={styles.people}>
-        <PeopleRow people={castAndCrew} favorites={undefined} withMenu={false} title={t('cast_and_crew')} focusPrefix="cast" restoreKey={`series-cast:${focusedId}`} />
-        <PeopleRow people={guestStars} favorites={undefined} withMenu={false} title={t('guest_stars')} focusPrefix="guests" restoreKey={`series-guests:${focusedId}`} />
+        <PeopleRow people={castAndCrew} withMenu={false} title={t('cast_and_crew')} focusPrefix="cast" restoreKey={`series-cast:${focusedId}`} />
+        <PeopleRow people={guestStars} withMenu={false} title={t('guest_stars')} focusPrefix="guests" restoreKey={`series-guests:${focusedId}`} />
       </div>
       <ExtrasRow extras={extras} restoreKey={`series-extras:${pos?.seasonId ?? ''}`} />
       {menu.element}

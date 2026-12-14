@@ -1,0 +1,14 @@
+/* The name, password and picture dialogs' body (the frame is the web kit's dialog): the fields in a column, a note in the quiet colour. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  text-align: start;
+}
+
+.note {
+  composes: w-secondary from global;
+  margin: 0;
+  color: var(--c-on-surface-variant);
+  overflow-wrap: anywhere;
+}

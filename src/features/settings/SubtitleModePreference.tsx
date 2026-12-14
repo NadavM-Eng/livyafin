@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../../api/session'
 import { setPref, usePrefs, type PreferenceMeta } from '../../stores/preferences'
-import { ChoicePreference } from './ChoicePreference'
-import { optionIndex } from './prefModel'
+import { ChoicePreference } from '../../ui/prefs/ChoicePreference'
+import { optionIndex } from '../common/prefModel'
 
 /** Server SubtitlePlaybackMode -> label (UserProfilePreferencesPage.kt `stringRes`). */
 const SERVER_MODE_KEYS: Record<string, string> = {

@@ -1,23 +1,25 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { noHover } from '../../lib/media'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { qk } from '../../api/queryKeys'
 import { useApi } from '../../api/session'
 import { clearBackdrop } from '../../app/backdrop'
 import { nav, type ItemGridState } from '../../app/nav'
 import { useDp } from '../../theme/scale'
-import { Button, CardGrid, ErrorMessage, GridCard, LoadingPage, observeResize, type CardGridHandle } from '../../ui'
+import { Button, CardGrid, ErrorMessage, GridCard, LoadingPage, type CardGridHandle } from '../../ui'
 import { gridCardProps, useCardContext } from '../common/cardAdapters'
-import { isPlayKeyType } from '../common/itemKinds'
+import { isPlayKey, isPlayKeyType } from '../common/itemKinds'
 import { resumeMs } from '../common/itemMenu'
 import { useLinkClick } from '../common/links'
 import { useItemContextMenu } from '../common/useItemContextMenu'
 import { useTranslate } from '../common/useTranslate'
-import { aspectValue, contentScaleFit } from '../common/viewOptions'
-import styles from './components/LibraryGrid.module.css'
-import { FullHeightPage } from './components/TabbedPage'
-import { fetchGridPage, isGridRequestKind, type GridQuery, type GridRequestParams } from './data/gridRequestKinds'
-import { usePagedItems } from './data/usePagedItems'
-import { gridContentWidthPx, webColumns } from './model/gridColumns'
+import { aspectValue, contentScaleFit } from '../../lib/library/viewOptions'
+import styles from '../common/library/LibraryGrid.module.css'
+import { FullHeightPage } from '../common/library/TabbedPage'
+import { useGridWidth } from '../common/library/useGridWidth'
+import { fetchGridPage, isGridRequestKind, type GridQuery, type GridRequestParams } from '../../api/library/gridRequestKinds'
+import { usePagedItems } from '../../api/library/usePagedItems'
+import { webColumns } from '../../lib/library/gridColumns'
 import page from './ItemGridPage.module.css'
 
 function readState(state: unknown): { s: ItemGridState; q: GridQuery; p: GridRequestParams } | null {
@@ -67,16 +69,9 @@ function Grid({ s, q, p }: { s: ItemGridState; q: GridQuery; p: GridRequestParam
   })
   const ratio = aspectValue(p.aspectRatio)
   const spacing = p.spacing ?? 16
-  const scroller = useRef<HTMLDivElement | null>(null)
   const grid = useRef<CardGridHandle>(null)
-  const [width, setWidth] = useState(0)
   const loaded = paged.status === 'success'
-  useLayoutEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    setWidth(gridContentWidthPx(el))
-    return observeResize(el, () => setWidth(gridContentWidthPx(el)))
-  }, [loaded])
+  const { scroller, width } = useGridWidth(loaded)
   const columns = webColumns(width / dp(1), p.columns ?? 6, spacing)
   const title = s.titleIsKey ? t(s.title) : s.title
   const [position, setPosition] = useState(-1)
@@ -89,11 +84,11 @@ function Grid({ s, q, p }: { s: ItemGridState; q: GridQuery; p: GridRequestParam
     if (navType === 'POP') return
     const index = Math.min(Math.max(0, s.initialPosition ?? 0), paged.total - 1)
     setPosition(index)
-    requestAnimationFrame(() => grid.current?.scrollToIndex(index, { focus: !matchMedia('(hover: none)').matches }))
+    requestAnimationFrame(() => grid.current?.scrollToIndex(index, { focus: !noHover() }))
   }, [loaded, paged.total, width, navType, s.initialPosition])
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'MediaPlayPause' && e.key !== 'MediaPlay' && !(e.key === ' ' && !e.ctrlKey && !e.altKey && !e.metaKey)) return
+    if (!isPlayKey(e, true)) return
     const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-index]')
     if (!cell) return
     e.preventDefault()

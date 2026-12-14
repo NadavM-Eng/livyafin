@@ -3,17 +3,21 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { mayTakeInitialFocus } from '../../app/shell'
 import { useScrollRestore } from '../../app/useScrollRestore'
-import { useDiscoverRow, useGenreSlider, type DiscoverGenre, type DiscoverItem, type DiscoverRowKind } from '../../api/seerr'
+import { useDiscoverRow, useGenreSlider, type DiscoverGenre, type DiscoverItem, type DiscoverRequestType } from '../../api/seerr'
+import { isolate } from '../../lib/bidi'
 import { DiscoverGenreRow } from './DiscoverGenreRow'
 import { DiscoverHeader, type DiscoverFocus } from './DiscoverHeader'
 import { DiscoverRow } from './DiscoverRow'
 import { submitDiscoverBackdrop } from './backdropStore'
-import { discoverMoreHref, itemDestinationHref } from './links'
-import { isolate } from './seerrText'
+import { discoverMoreHref, itemDestinationHref } from '../common/requests/links'
 import styles from './SeerrDiscoverTab.module.css'
-import { TV_LAYOUT_QUERY, useFillViewport, useMediaQuery } from './useFillViewport'
+import { scrollBehavior, useMediaQuery } from '../../lib/media'
+import { useFitViewport } from '../common/library/fitViewport'
 
-type RowDef = { kind: DiscoverRowKind; titleKey: string }
+type RowDef = { kind: DiscoverRequestType; titleKey: string }
+
+/** TV-style layout (fixed header, inner scroller) only where there is a pointer to hover and room for it. */
+const TV_LAYOUT_QUERY = '(hover: hover) and (min-height: 560px) and (min-width: 700px)'
 
 /** Last focused card per history entry, so Back returns focus where it was (upstream rememberPosition). */
 const lastFocus = new Map<string, { row: string; index: string | null }>()
@@ -37,7 +41,7 @@ export function SeerrDiscoverTab() {
   const [focus, setFocus] = useState<DiscoverFocus>(null)
   const tvLayout = useMediaQuery(TV_LAYOUT_QUERY)
   const layoutRef = useRef<HTMLDivElement>(null)
-  const height = useFillViewport(layoutRef, tvLayout)
+  useFitViewport(layoutRef, tvLayout, 200)
   const scrollRef = useScrollRestore<HTMLDivElement>('discover-rows')
 
   const trending = useDiscoverRow('TRENDING')
@@ -104,12 +108,11 @@ export function SeerrDiscoverTab() {
     })
     if (target.matches(':focus-visible')) {
       const rowEl = e.currentTarget
-      const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
       // After the arrow-key navigator's own scrollIntoView('nearest'), which would cancel a smooth scroll.
       requestAnimationFrame(() =>
         rowEl.scrollIntoView({
           block: 'start',
-          behavior: smooth ? 'smooth' : 'auto',
+          behavior: scrollBehavior(),
         }),
       )
     }
@@ -154,7 +157,6 @@ export function SeerrDiscoverTab() {
     <div
       ref={layoutRef}
       className={styles.layout}
-      style={height != null ? { height } : undefined}
       data-tv-layout={tvLayout || undefined}
     >
       {tvLayout && <DiscoverHeader focus={focus} />}

@@ -4,7 +4,7 @@ import { formatAudioCodec, formatVideoRange, resolutionString } from '../../lib/
 import { usePrefs } from '../../stores/preferences'
 import { Button, DrawableIcon, ExpandableButton, FaIcon, OverviewText, QuickDetails, StreamChip, focusFromScript } from '../../ui'
 import { quickDetailsFor } from '../common/itemText'
-import { languageName } from '../playback/ui/text'
+import { languageName } from '../../lib/language'
 import { useTranslate } from '../common/useTranslate'
 import styles from './ImageOverlay.module.css'
 
@@ -103,7 +103,7 @@ export function ImageOverlay(p: ImageOverlayProps) {
 
 /** `VideoStreamDetails` for the first media source: resolution + range, codec, audio. */
 function VideoStreamChips({ item }: { item: BaseItemDto }) {
-  const { t } = useTranslate()
+  const { t, locale } = useTranslate()
   const source = item.MediaSources?.[0]
   const streams: MediaStream[] = source?.MediaStreams ?? []
   const video = streams.find((s) => s.Type === 'Video')
@@ -118,7 +118,7 @@ function VideoStreamChips({ item }: { item: BaseItemDto }) {
   const audioText =
     audioCount === 0 || !audio
       ? t('none')
-      : [languageName(t, audio.Language), formatAudioCodec(t, audio.Codec, audio.Profile), audio.ChannelLayout].filter(Boolean).join(' ')
+      : [languageName(t, audio.Language, locale), formatAudioCodec(t, audio.Codec, audio.Profile), audio.ChannelLayout].filter(Boolean).join(' ')
   return (
     <>
       {res && <StreamChip text={res} />}

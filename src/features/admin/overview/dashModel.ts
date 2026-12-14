@@ -1,5 +1,4 @@
-// Small pure helpers of the Overview's charts and Now playing rows: the donut's ring segments, the date axis, weekday names, a stream's title and kind, the compact order.
-import type { TFunction } from 'i18next'
+// Small pure helpers of the Overview's charts and Now playing rows: the donut's ring segments, the date axis, weekday names, a stream's kind, the compact order.
 import type { NowPlayingRow } from '../api/nowPlaying'
 
 /** The donut's slices: path data for one ring segment from `a0` to `a1` (radians, 0 = top, clockwise). */
@@ -21,22 +20,6 @@ export function weekdayNames(locale: string, style: 'short' | 'long' = 'short'):
   const fmt = new Intl.DateTimeFormat(locale, { weekday: style, timeZone: 'UTC' })
   // 2024-01-01 was a Monday
   return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2024, 0, 1 + i))))
-}
-
-/** What is playing, split for the row: the title (a series or album for an episode or track) and the short detail after it. */
-export function streamTitle(row: NowPlayingRow, t: TFunction): { title: string; detail: string } {
-  const title = row.parentName ?? row.name ?? t('web_admin_overview_unknown_item')
-  const detail =
-    row.seasonNumber != null && row.episodeNumber != null
-      ? t('web_admin_overview_episode_short', { p1: row.seasonNumber, p2: row.episodeNumber })
-      : row.parentName
-        ? (row.name ?? '')
-        : row.itemType === 'Movie'
-          ? t('web_admin_overview_film')
-          : row.year != null
-            ? String(row.year)
-            : ''
-  return { title, detail }
 }
 
 export type StreamKind = 'transcode' | 'direct' | 'paused'

@@ -8,7 +8,20 @@
 # it is built from the working tree and does not change with a release. A running exe is not replaced in place: the
 # new one is put next to it and takes over at its next start (Quit and start it again, or sign in again).
 # Then: install-autostart.ps1 -Launcher App (start at sign-in), or run the exe by hand (it starts the server).
-param()
+#
+# The download (package-release.ps1) builds the same sources with other values; without parameters nothing changes:
+#   -AppName <text>  the name in Task Manager, the tray, the menu and the windows (default "Wholphin Web")
+#   -ExeName <name>  the file name without .exe (default WholphinWeb)
+#   -Icon <png>      a square PNG the icon is made from, 256 px or larger (default public\icons\icon-512.png)
+#   -Portable        the download's layout and extras (Program.cs, TrayApp.cs: Build.Portable)
+#   -OutDir <dir>    write only <ExeName>.exe there; dev\native\bin\ and the supervisor copies are left alone
+param(
+  [ValidatePattern('^[A-Za-z0-9 ._-]+$')] [string]$AppName = 'Wholphin Web',
+  [ValidatePattern('^[A-Za-z0-9._-]+$')] [string]$ExeName = 'WholphinWeb',
+  [string]$Icon,
+  [switch]$Portable,
+  [string]$OutDir
+)
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -16,7 +29,7 @@ if (-not (Test-Path -LiteralPath $csc)) { $csc = Join-Path $env:WINDIR 'Microsof
 if (-not (Test-Path -LiteralPath $csc)) { throw 'The C# compiler of the .NET Framework 4 (csc.exe) was not found under %WINDIR%\Microsoft.NET' }
 $fx = Split-Path -Parent $csc
 $src = Join-Path $PSScriptRoot 'launcher'
-$png = Join-Path $script:RepoRoot 'public\icons\icon-512.png'
+$png = $(if ($Icon) { (Resolve-Path -LiteralPath $Icon).Path } else { Join-Path $script:RepoRoot 'public\icons\icon-512.png' })
 
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
@@ -109,40 +122,56 @@ $numeric = (($version -split '[^0-9]+' | Where-Object { $_ } | Select-Object -Fi
 $commit = (& git -C $script:RepoRoot rev-parse --short HEAD) | Select-Object -First 1
 $dirty = [bool](& git -C $script:RepoRoot status --porcelain --untracked-files=no -- tools/windows/launcher)
 
-$work = Join-Path $script:NativeDir "work\package-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$workRoot = $(if ($OutDir) { [IO.Path]::GetFullPath($OutDir) } else { Join-Path $script:NativeDir 'work' })
+$work = Join-Path $workRoot "package-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 try {
-  $ico = Join-Path $work 'WholphinWeb.ico'
+  $ico = Join-Path $work "$ExeName.ico"
   [WholphinIcoWriter]::Write($png, $ico, [int[]]@(16, 20, 24, 32, 40, 48, 64, 256))
 
   $info = Join-Path $work 'AssemblyInfo.cs'
   $informational = "$version+$commit$(if ($dirty) { '.dirty' })"
   [IO.File]::WriteAllText($info, @"
-// Version resource of WholphinWeb.exe, written by tools/windows/package.ps1.
+// Version resource and build values of $ExeName.exe, written by tools/windows/package.ps1.
 using System.Reflection;
-[assembly: AssemblyTitle("Wholphin Web")]
-[assembly: AssemblyProduct("Wholphin Web")]
-[assembly: AssemblyDescription("Wholphin Web server for Windows (tray app)")]
-[assembly: AssemblyCompany("Wholphin Web")]
+[assembly: AssemblyTitle("$AppName")]
+[assembly: AssemblyProduct("$AppName")]
+[assembly: AssemblyDescription("$AppName server for Windows (tray app)")]
+[assembly: AssemblyCompany("$AppName")]
 [assembly: AssemblyCopyright("GPL-2.0-only")]
 [assembly: AssemblyVersion("$numeric.0")]
 [assembly: AssemblyFileVersion("$numeric.0")]
 [assembly: AssemblyInformationalVersion("$informational")]
+
+namespace WholphinWeb
+{
+    static class Build
+    {
+        public const string AppName = "$AppName";
+        // static readonly, not const: the compiler would call the other branch unreachable
+        public static readonly bool Portable = $(if ($Portable) { 'true' } else { 'false' });
+    }
+}
 "@)
 
-  $out = Join-Path $work 'WholphinWeb.exe'
+  $out = Join-Path $work "$ExeName.exe"
   $sources = @(Get-ChildItem -LiteralPath $src -Filter '*.cs' | ForEach-Object { $_.FullName }) + $info
   $cscArgs = @('/nologo', '/target:winexe', '/optimize+', '/platform:anycpu', '/codepage:65001', '/warn:4',
     "/out:$out", "/win32icon:$ico", "/win32manifest:$(Join-Path $src 'app.manifest')", "/resource:$ico,WholphinWeb.app.ico")
   foreach ($r in 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll', 'System.Web.Extensions.dll') { $cscArgs += "/reference:$(Join-Path $fx $r)" }
   $cscArgs += $sources
-  Write-Host "Compiling WholphinWeb.exe ($informational) with $csc"
+  Write-Host "Compiling $ExeName.exe ($informational) with $csc"
   $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   try { $msgs = & $csc @cscArgs 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $eap }
   # The .NET Framework compiler always notes that it only knows C# 5; that note is not a problem.
   $msgs | Where-Object { $_ -and $_ -notmatch 'only supports language versions up to C# 5|go\.microsoft\.com/fwlink/\?LinkID=533240|^\s*$|This compiler is provided as part of' } | ForEach-Object { Write-Host "  $_" }
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $out)) { throw "csc failed (exit $LASTEXITCODE)" }
 
+  if ($OutDir) {
+    Copy-Item -LiteralPath $out -Destination (Join-Path $workRoot "$ExeName.exe") -Force
+    Write-Host "Built $(Join-Path $workRoot "$ExeName.exe")"
+    return
+  }
   Install-SupervisorCopy
   $dest = $script:TrayExe
   if ((Test-Path -LiteralPath $dest) -and (Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $out).Hash) {
@@ -167,7 +196,6 @@ using System.Reflection;
   Get-ChildItem -LiteralPath $script:BinDir -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'WholphinWeb.exe.old-*' -or $_.Name -like 'WholphinWeb.exe~RF*.TMP' } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
 } finally {
   if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
-  $workRoot = Join-Path $script:NativeDir 'work'
-  if ((Test-Path -LiteralPath $workRoot) -and -not (Get-ChildItem -LiteralPath $workRoot -Force)) { Remove-Item -LiteralPath $workRoot }
+  if (-not $OutDir -and (Test-Path -LiteralPath $workRoot) -and -not (Get-ChildItem -LiteralPath $workRoot -Force)) { Remove-Item -LiteralPath $workRoot }
 }
 Write-Host 'Start it: run the exe (it starts the server of the configured port), or install-autostart.ps1 -Launcher App for sign-in.'

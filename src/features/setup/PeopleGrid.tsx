@@ -1,4 +1,5 @@
 // The grid of circles on "Who's watching?": as many columns as fit (at most --cols-max), centred, with the password panel opening under the chosen circle's row and its notch pointing at that circle.
+import { observeResize } from '../../ui/lib/observeResize'
 import clsx from 'clsx'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import styles from './PeopleGrid.module.css'
@@ -38,10 +39,7 @@ export function PeopleGrid({ cells, selected, panel, few }: PeopleGridProps) {
       setBoxWidth(width)
     }
     measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(box)
-    return () => ro.disconnect()
+    return observeResize(box, measure)
   }, [few])
 
   const columns = Math.max(1, Math.min(fit || cells.length, cells.length))

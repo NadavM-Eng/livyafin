@@ -1,9 +1,10 @@
 // Music stream URL (MusicService.convert, W/services/MusicService.kt:298-343). Upstream requests
 // `GET /Audio/{id}/universal?container=<supportedAudioCodecs>` and lets ExoPlayer decode almost anything. A
-// browser decodes far fewer formats, so the container list is built from runtime capability detection
-// (src/features/playback/engine/capabilities.ts) in Jellyfin's `container|codec` form, and the server is told
+// browser decodes far fewer formats, so the container list is built from what the browser says it plays
+// (audioFileSupport, src/api/playback/capabilities.ts) in Jellyfin's `container|codec` form, and the server is told
 // how to transcode the rest: progressive MP3 over HTTP (every browser plays it).
 import type { AudioItem } from '../../../stores/musicQueue'
+import { msToTicks } from '../../../lib/format'
 
 /** The browser's audio decoding support (subset of the engine's `Capabilities.audio` plus WAV). */
 export type AudioSupport = {
@@ -77,7 +78,7 @@ export function universalAudioUrl(r: StreamRequest): string {
   q.set('playSessionId', r.playSessionId)
   q.set('enableRedirection', 'true')
   q.set('enableRemoteMedia', 'false')
-  if (r.startMs && r.startMs > 0) q.set('startTimeTicks', String(Math.round(r.startMs * 10_000)))
+  if (r.startMs && r.startMs > 0) q.set('startTimeTicks', String(msToTicks(r.startMs)))
   if (r.token) q.set('ApiKey', r.token)
   return `${r.baseUrl.replace(/\/+$/, '')}/Audio/${encodeURIComponent(r.itemId)}/universal?${q}`
 }

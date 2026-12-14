@@ -1,11 +1,12 @@
 // The "Someone wants to sign in as you" card: who asks in closed words, the typed code goes to Jellyfin with this session's own id, three wrong codes close it as Not me, and it leaves at expiry.
+// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { QcPendingRequest } from '../../api/qcPopup/types'
 import i18next from 'i18next'
 import { initI18n } from '../../i18n'
 import { QcRequestCard } from './QcRequestCard'
-import { qcAskedAgo, qcDeviceLabel, qcTimeLeft } from './qcPopupText'
+import { qcAskedAgo, qcDeviceLabel, qcTimeLeft } from '../../api/qcPopup/qcPopupText'
 
 const authorize = vi.fn()
 const settle = vi.fn()

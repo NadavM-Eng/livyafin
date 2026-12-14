@@ -1,4 +1,5 @@
 {
+  "web_admin_kit_cancel": "ביטול",
   "web_admin_kit_saving_one": "שמירת שינוי אחד…",
   "web_admin_kit_saving_two": "שמירת שני שינויים…",
   "web_admin_kit_saving_other": "שמירת {{count}} שינויים…",
@@ -27,7 +28,5 @@
   "web_admin_kit_fields_need_fixing_one": "שדה אחד דורש תיקון",
   "web_admin_kit_fields_need_fixing_two": "שני שדות דורשים תיקון",
   "web_admin_kit_fields_need_fixing_other": "{{count}} שדות דורשים תיקון",
-  "web_admin_kit_fields_need_fixing_tail": "לפני השמירה",
-  "web_admin_kit_show_password": "הצגת הסיסמה",
-  "web_admin_kit_hide_password": "הסתרת הסיסמה"
+  "web_admin_kit_fields_need_fixing_tail": "לפני השמירה"
 }

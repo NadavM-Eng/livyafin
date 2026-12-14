@@ -19,6 +19,16 @@ div.fit {
   max-height: calc(100% - 64px);
 }
 
+/* the same in the web kit's frame (after a mouse or the keyboard): its 480 frame shrinks to the longest row (wider
+   screens only; a phone's sheet takes the width) */
+@media (min-width: 600px) {
+  .webFit :global([data-web-dialog]) {
+    inline-size: max-content;
+    min-inline-size: min(240px, 100%);
+    max-inline-size: min(440px, calc(100vw - 32px));
+  }
+}
+
 .column {
   display: flex;
   flex-direction: column;

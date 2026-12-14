@@ -12,20 +12,13 @@ import type { Api } from '@jellyfin/sdk'
 import type { UserDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getUserApi } from '@jellyfin/sdk/lib/utils/api/user-api'
 import { normalizeId, sameId } from '../../../lib/ids'
-import { readJson, readString, removeKey, writeJson, writeString } from '../../../lib/storage'
+import { readJson, readString, writeJson, writeString } from '../../../lib/storage'
 import { qk } from '../../../api/queryKeys'
 import { queryClient } from '../../../api/queryClient'
 import { getDisplayPreferences, getWholphinDisplayPreferences, updateDisplayPreferences } from '../../common/displayPreferences'
 import { hasTvAccess, type Library } from '../../common/libraries'
-import {
-  decodeHomePageSettings,
-  encodeHomePageSettings,
-  LIVE_TV_VIEW_OPTIONS,
-  SUPPORTED_HOME_PAGE_SETTINGS_VERSION,
-  viewOptions,
-  type HomePageSettings,
-  type HomeRowConfig,
-} from './homeRowConfig'
+import { decodeHomePageSettings, encodeHomePageSettings, SUPPORTED_HOME_PAGE_SETTINGS_VERSION, type HomePageSettings, type HomeRowConfig } from './homeRowConfig'
+import { LIVE_TV_VIEW_OPTIONS, viewOptions } from '../../common/rowViewOptions'
 import { createDefaultRows, viewOptionsForCollectionType } from './homeRowPresets'
 
 export type HomeSettingsSource = 'UNSET' | 'LOCAL' | 'SERVER_PROFILE' | 'PLUGIN' | 'DEFAULT' | 'WEB_CONFIG'
@@ -55,10 +48,6 @@ export function loadLocal(serverId: string, userId: string): HomePageSettings | 
 
 export function saveLocal(serverId: string, userId: string, settings: HomePageSettings): void {
   writeString(LOCAL_PREFIX + userPart(serverId, userId), encodeHomePageSettings(settings))
-}
-
-export function clearLocal(serverId: string, userId: string): void {
-  removeKey(LOCAL_PREFIX + userPart(serverId, userId))
 }
 
 export function getSource(serverId: string, userId: string): HomeSettingsSource {

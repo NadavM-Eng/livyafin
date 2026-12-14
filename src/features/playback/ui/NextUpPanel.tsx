@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useItemImageUrl } from '../../../api/images'
-import { DOT, formatDuration, formatTimeOfDay, ticksToMs } from '../../../lib/format'
+import { DOT, formatDuration, formatTimeOfDay, plainT, ticksToMs } from '../../../lib/format'
 import { CardFrame, CardImage, DrawableIcon, TextButton } from '../../../ui'
 import { getPlaybackEngine, usePlaybackStore } from '../engine'
 import styles from './NextUpPanel.module.css'
-import { episodeLine, plainT } from './text'
+import { episodeLine } from './text'
+import { useNow } from '../../../lib/useNow'
 
 /** `AspectRatios.MIN` (portrait posters): the card is never narrower than this. */
 const MIN_ASPECT = 2 / 3
@@ -24,11 +25,7 @@ export function NextUpPanel({ onPlay }: { onPlay: () => void }) {
   const item = nextUp?.item ?? null
   const card = useRef<HTMLDivElement>(null)
   const src = useItemImageUrl(item, 'Primary', { height: 240, useSeriesForPrimary: false })
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [])
+  const now = useNow(1000)
   useEffect(() => {
     card.current?.querySelector<HTMLElement>('[data-card-surface]')?.focus({ preventScroll: true })
   }, [item?.Id])

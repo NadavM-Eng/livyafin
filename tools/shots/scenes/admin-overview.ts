@@ -1,6 +1,7 @@
 // Screenshot scenes of the admin panel's Overview (/admin, design D); the widths, phone and RTL variants come from the run's flags.
-import type { Page, Route } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import type { Scene } from '../types.ts'
+import { adminScene, hex } from './adminScene.ts'
 
 // Acceptance set (docs/spec/admin/build-plan.md 3.8), against the admin panel's own server (8098):
 //   TESTSRV_INSTANCE=admin npm run shots -- --as admin --scene 'admin-overview*' --theme PURPLE --viewport admin,phone,narrow
@@ -15,7 +16,6 @@ const DAY = 86_400_000
 const REMOTE = { SupportsRemoteControl: true, SupportedCommands: ['DisplayMessage'] }
 const PLUGIN_ID = '5c53438191a343cb907a35aa02eb9d2c'
 
-const hex = (n: number, len = 31) => n.toString(16).padStart(len, '0').slice(-len)
 /** A fake id whose first hex digit names its library (0..f), so the item lookups can answer from the id alone. */
 const itemId = (lib: number, n: number) => `${lib.toString(16)}${hex(n)}`
 const libraryId = (lib: number) => `f${hex(lib + 1)}`
@@ -206,7 +206,6 @@ function generate(fill: Fill, now: number) {
   return { rows, log }
 }
 
-const json = (route: Route, body: unknown) => route.fulfill({ json: body })
 
 /** Answers every read of the Overview from `fill`, keeps the socket down, and reloads so the first paint has it. */
 async function fillPage(page: Page, fill: Fill) {
@@ -215,23 +214,23 @@ async function fillPage(page: Page, fill: Fill) {
   const { rows, log } = generate(fill, now)
   const libraries = fill.libraries.map((l, i) => ({ Name: l.name, ItemId: libraryId(i), CollectionType: l.name === 'Music' ? 'music' : 'movies', Locations: [] }))
   await page.routeWebSocket(/\/socket/, (ws) => ws.close())
-  await page.route(/\/ScheduledTasks(\?|$)/, (r) => json(r, fill.tasks))
-  await page.route(/\/Sessions(\?|$)/, (r) => json(r, fill.sessions(now)))
+  await page.route(/\/ScheduledTasks(\?|$)/, (r) => r.fulfill({ json: fill.tasks }))
+  await page.route(/\/Sessions(\?|$)/, (r) => r.fulfill({ json: fill.sessions(now) }))
   await page.route(/\/Plugins(\?|$)/, async (r) => {
     const res = await r.fetch()
     const list = ((await res.json()) as { Id?: string }[]).filter((p) => p.Id?.replace(/-/g, '') !== PLUGIN_ID)
     await r.fulfill({ response: res, json: fill.noPlugin ? list : [...list, { Name: 'Playback Reporting', Version: '17.0.0.0', Id: PLUGIN_ID, Status: 'Active' }] })
   })
-  await page.route(/\/System\/Configuration\/playback_reporting/, (r) => json(r, { MaxDataAge: 3, BackupPath: '', MaxBackupFiles: 5 }))
+  await page.route(/\/System\/Configuration\/playback_reporting/, (r) => r.fulfill({ json: { MaxDataAge: 3, BackupPath: '', MaxBackupFiles: 5 } }))
   await page.route(/\/System\/Configuration(\?|$)/, async (r) => {
     const res = await r.fetch()
     await r.fulfill({ response: res, json: { ...((await res.json()) as object), ActivityLogRetentionDays: 90 } })
   })
   await page.route(/\/user_usage_stats\/submit_custom_query/, (r) => {
     const sql = String((r.request().postDataJSON() as { CustomQueryString?: string }).CustomQueryString ?? '')
-    if (/localtime/.test(sql)) return json(r, { colums: ['x'], results: [['0']], message: '' })
+    if (/localtime/.test(sql)) return r.fulfill({ json: { colums: ['x'], results: [['0']], message: '' } })
     const since = /'([^']+)'/.exec(sql)?.[1] ?? ''
-    return json(r, { colums: [], results: rows.filter((row) => row[0]! >= since), message: '' })
+    return r.fulfill({ json: { colums: [], results: rows.filter((row) => row[0]! >= since), message: '' } })
   })
   await page.route(/\/System\/ActivityLog\/Entries/, (r) => {
     const u = new URL(r.request().url())
@@ -241,10 +240,10 @@ async function fillPage(page: Page, fill: Fill) {
     const hasUser = u.searchParams.get('hasUserId')
     let items = min ? log.filter((e) => String(e.Date) >= min) : log
     if (hasUser === 'false') items = items.filter((e) => /^0+$/.test(String(e.UserId)))
-    return json(r, { Items: items.slice(start, start + limit), TotalRecordCount: items.length, StartIndex: start })
+    return r.fulfill({ json: { Items: items.slice(start, start + limit), TotalRecordCount: items.length, StartIndex: start } })
   })
-  await page.route(/\/Library\/VirtualFolders(\?|$)/, (r) => json(r, libraries))
-  await page.route(/\/Users(\?|$)/, (r) => json(r, fill.people.map((name, i) => ({ Name: name, Id: `c${hex(i)}` }))))
+  await page.route(/\/Library\/VirtualFolders(\?|$)/, (r) => r.fulfill({ json: libraries }))
+  await page.route(/\/Users(\?|$)/, (r) => r.fulfill({ json: fill.people.map((name, i) => ({ Name: name, Id: `c${hex(i)}` })) }))
   await page.route(/\/Items\?/, (r) => {
     const u = new URL(r.request().url())
     const ids = u.searchParams.getAll('ids').join(',')
@@ -252,7 +251,7 @@ async function fillPage(page: Page, fill: Fill) {
     if (!ids || !parent) return r.fallback()
     const lib = libraries.findIndex((l) => l.ItemId === parent)
     const found = ids.split(',').filter((id) => parseInt(id[0]!, 16) === lib)
-    return json(r, { Items: found.map((Id) => ({ Id })), TotalRecordCount: found.length })
+    return r.fulfill({ json: { Items: found.map((Id) => ({ Id })), TotalRecordCount: found.length } })
   })
   // a pending restart too, so the top bar shows "Restart needed" as in design D
   await page.route(/\/System\/Info(\?|$)/, async (route) => {
@@ -263,13 +262,13 @@ async function fillPage(page: Page, fill: Fill) {
   // volumes as in design D: name, free space and how full (used = free x p / (100 - p))
   const vols: [number, number][] = [[156.84, 95], [410, 89], [1190, 71], [2150, 52], [968, 48], [717, 23], [3480, 15]]
   await page.route(/\/System\/Info\/Storage/, (r) =>
-    json(r, {
+    r.fulfill({ json: {
       Libraries: fill.libraries.slice(0, fill === busy ? 7 : 4).map((l, i) => {
         const [freeGiB, pct] = vols[fill === busy ? i : [0, 2, 4, 5][i]!]!
         const free = freeGiB * 2 ** 30
         return { Id: libraryId(i), Name: l.name, Folders: [{ Path: `/media/${l.name}`, FreeSpace: free, UsedSpace: (free * pct) / (100 - pct), DeviceId: `dev${i}` }] }
       }),
-    }),
+    } }),
   )
   await page.reload()
   await page.locator('[data-admin-session]').first().waitFor()
@@ -343,10 +342,10 @@ async function openSelect(page: Page) {
 async function restartReason(page: Page) {
   await fillQuiet(page)
   await page.route(/\/Plugins(\?|$)/, (r) =>
-    json(r, [
+    r.fulfill({ json: [
       { Name: 'Playback Reporting', Version: '17.0.0.0', Id: PLUGIN_ID, Status: 'Active' },
       { Name: 'Invented Subtitles', Version: '3.1.0.0', Id: 'f00d0000000000000000000000000001', Status: 'Restart' },
-    ]),
+    ] }),
   )
   await page.reload()
   await page.locator('[data-admin-restart-reason]').waitFor()
@@ -383,7 +382,7 @@ async function windowsVolumes(page: Page) {
   const GiB = 2 ** 30
   const folder = (Path: string, free: number, used: number, DeviceId: string | null) => ({ Path, FreeSpace: free * GiB, UsedSpace: used * GiB, DeviceId })
   await page.route(/\/System\/Info\/Storage/, (r) =>
-    json(r, {
+    r.fulfill({ json: {
       ProgramDataFolder: folder('C:\\ProgramData\\Jellyfin\\Server', 180, 296, 'c'),
       Libraries: [
         { Id: libraryId(0), Name: 'Films', Folders: [folder('Z:\\Media\\Films', 610, 3110, 'd')] },
@@ -392,22 +391,13 @@ async function windowsVolumes(page: Page) {
         { Id: libraryId(3), Name: 'Music', Folders: [folder('Y:\\Music', 1450, 410, 'e')] },
         { Id: 'a0000000000000000000000000000099', Name: 'Archive', Folders: [folder('\\\\nas\\archive', 0, 0, null)] },
       ],
-    }),
+    } }),
   )
   await page.reload()
   await page.locator('[data-admin-disk-unmeasured]').waitFor()
 }
 
-const scene = (name: string, prepare?: (page: Page) => Promise<void>, fullPage = true): Scene => ({
-  name,
-  group: 'admin',
-  path: '/admin',
-  adminOnly: true,
-  servers: ['test'],
-  waitFor: 'h1',
-  ...(prepare ? { prepare } : {}),
-  fullPage,
-})
+const scene = (name: string, prepare?: (page: Page) => Promise<void>, fullPage = true) => adminScene(name, '/admin', prepare, fullPage)
 
 export const adminOverviewScenes: Scene[] = [
   // the server as it is (its own plugin list and history)

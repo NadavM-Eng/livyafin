@@ -13,7 +13,8 @@ import {
   MaterialIcon,
   ServerCircleCard,
   type DialogEntry,
-  type MenuPoint,
+  menuFrom,
+  type MenuAt,
   type ServerStatus,
 } from '../../ui'
 import { AddServerDialog } from './AddServerDialog'
@@ -49,7 +50,7 @@ export default function ServerListPage() {
   const { get, probe } = useServerProbes(servers)
   const [focusedIndex, setFocusedIndex] = useState(0)
   const [showAdd, setShowAdd] = useState(false)
-  const [menu, setMenu] = useState<{ server: SavedServer; point: MenuPoint | null } | null>(null)
+  const [menu, setMenu] = useState<{ server: SavedServer; point: MenuAt | null } | null>(null)
   const row = useRef<HTMLDivElement>(null)
   const preset = !!getAppConfig().serverUrl
 
@@ -115,12 +116,7 @@ export default function ServerListPage() {
 
   return (
     <>
-      <SetupFrame
-        title={t('select_server')}
-        subtitle={null}
-        message={message}
-        animateMessage
-        dimmed={showAdd || menu?.point === null}>
+      <SetupFrame title={t('select_server')} message={message} dimmed={showAdd || menu?.point === null}>
         <div ref={row} className={styles.circles} data-focus-group>
           {servers.map((s, i) => {
             const p = get(s.id)
@@ -138,11 +134,12 @@ export default function ServerListPage() {
                   statusLabel={p.connection.kind === 'error' ? p.connection.message : undefined}
                   isCurrent={s.id === recentServerId}
                   onClick={() => onCardClick(s)}
+                  // on a PC at the pointer or dropped from the button; after a finger, the centered window (owner, d15)
                   onContextMenu={(e) => {
                     e.preventDefault()
-                    setMenu({ server: s, point: contextMenuPoint(e) })
+                    setMenu({ server: s, point: contextMenuPoint(e) ?? menuFrom(e.currentTarget) })
                   }}
-                  onMore={() => setMenu({ server: s, point: null })}
+                  onMore={(button) => setMenu({ server: s, point: menuFrom(button) })}
                   moreLabel={t('more')}
                   surfaceProps={{ 'data-testid': 'server-card', 'data-server-url': s.url }}
                 />

@@ -1,6 +1,6 @@
 // Administrator access to the throwaway Jellyfin for @admin tests: snapshots configuration sections and restores them,
 // tracks the objects a test creates (`wholphin-e2e-*`) and removes them in teardown. Refuses every server but the throwaway one.
-import { authHeader } from './api'
+import { authHeader, signInAs } from './api'
 import { assertThrowaway, e2eDeviceId, testServerAdmin, testServerEnv } from './env'
 
 /** Name prefix of every object an admin test creates; the sweep (sweep.ts) deletes leftovers by it. */
@@ -37,15 +37,9 @@ export class AdminApi {
     const baseUrl = assertThrowaway(testServerEnv().url)
     const admin = testServerAdmin()
     if (!admin) throw new Error('e2e admin: TESTSRV_ADMIN_USER / TESTSRV_ADMIN_PASSWORD are missing from .env.local (run `npm run ts:up`).')
-    const res = await fetch(`${baseUrl}/Users/AuthenticateByName`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: authHeader(deviceId) },
-      body: JSON.stringify({ Username: admin.user, Pw: admin.password }),
-      signal: AbortSignal.timeout(15_000),
-    })
-    if (!res.ok) throw new Error(`e2e admin: administrator sign-in failed (HTTP ${res.status})`)
-    const body = (await res.json()) as { AccessToken: string; User: { Id: string } }
-    return new AdminApi(baseUrl, body.User.Id, body.AccessToken, deviceId)
+    const { status, session } = await signInAs(baseUrl, deviceId, admin.user, admin.password)
+    if (!session) throw new Error(`e2e admin: administrator sign-in failed (HTTP ${status})`)
+    return new AdminApi(baseUrl, session.userId, session.token, deviceId)
   }
 
   async request<T = unknown>(method: 'GET' | 'POST' | 'DELETE', path: string, opts: { query?: Query; body?: unknown } = {}): Promise<T> {
@@ -63,6 +57,11 @@ export class AdminApi {
     })
     if (!res.ok) throw new Error(`e2e admin: ${method} ${path} -> HTTP ${res.status}`)
     return ((res.headers.get('content-type') ?? '').includes('json') ? await res.json() : null) as T
+  }
+
+  /** The administrator's own Authorization header, for our server's admin routes (the dev stack's). */
+  get authorization(): string {
+    return authHeader(this.deviceId, this.token)
   }
 
   /** A fresh name for a test object: `wholphin-e2e-<what>-<random>`. */
@@ -93,28 +92,6 @@ export class AdminApi {
     const created = await this.request<{ Id: string }>('POST', '/Users/New', { body: { Name: name, Password: `Pw-${Math.random().toString(36).slice(2)}-Aa1` } })
     this.track(`user ${name}`, async () => void (await this.request('DELETE', `/Users/${created.Id}`)))
     return { id: created.Id, name }
-  }
-
-  /** Creates an empty virtual folder (no paths, no scan) named `wholphin-e2e-<what>-…`; removed in teardown. */
-  async createLibrary(what: string, collectionType: string = 'movies'): Promise<{ name: string }> {
-    const name = this.name(what)
-    await this.request('POST', '/Library/VirtualFolders', {
-      query: { name, collectionType, refreshLibrary: false },
-      body: { LibraryOptions: { PathInfos: [], EnableRealtimeMonitor: false } },
-    })
-    this.track(`library ${name}`, async () => void (await this.request('DELETE', '/Library/VirtualFolders', { query: { name, refreshLibrary: false } })))
-    return { name }
-  }
-
-  /** Creates an API key for an app named `wholphin-e2e-<what>-…`; revoked in teardown. Returns the app name. */
-  async createApiKey(what: string): Promise<{ app: string }> {
-    const app = this.name(what)
-    await this.request('POST', '/Auth/Keys', { query: { app } })
-    this.track(`api key ${app}`, async () => {
-      const list = await this.request<{ Items?: { AccessToken: string; AppName: string }[] }>('GET', '/Auth/Keys')
-      for (const k of list.Items ?? []) if (k.AppName === app) await this.request('DELETE', `/Auth/Keys/${k.AccessToken}`)
-    })
-    return { app }
   }
 
   /** Runs every clean-up step and restores every snapshot. A failing step does not stop the others; failures are thrown together at the end. */

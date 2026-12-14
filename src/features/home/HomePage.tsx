@@ -4,15 +4,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { submitBackdrop } from '../../app/backdrop'
 import { nav } from '../../app/nav'
-import { focusDrawerEntry, mayTakeInitialFocus } from '../../app/shell/shellFocus'
+import { focusDrawerEntry, focusOnArrival } from '../../app/shell/shellFocus'
 import { useShellStore } from '../../app/shell/shellStore'
 import { useScrollRestore } from '../../app/useScrollRestore'
 import { usePrefs } from '../../stores/preferences'
 import { CircularProgress, ErrorMessage, LoadingPage } from '../../ui'
-import { useFitViewport } from '../browse/components/fitViewport'
+import { useFitViewport } from '../common/library/fitViewport'
 import { useCardContext } from '../common/cardAdapters'
 import { invalidateAllDatePlayed } from '../common/datePlayed'
-import { isPlayKeyType } from '../common/itemKinds'
+import { isPlayKey, isPlayKeyType } from '../common/itemKinds'
 import { resumeMs } from '../common/itemMenu'
 import { useLibraries } from '../common/libraries'
 import { useQuietRefreshing } from '../common/liveUpdates'
@@ -20,11 +20,11 @@ import { useItemContextMenu } from '../common/useItemContextMenu'
 import { useTranslate } from '../common/useTranslate'
 import { homeRowsKey, useHomeRows, useHomeSettings, type HomeRowState } from './data/useHomeData'
 import { loadEntryState, saveEntryState } from './entryState'
-import { POS_ATTR } from './homeCardLayout'
-import { HomeHeader } from './HomeHeader'
+import { POS_ATTR } from '../common/homeCardLayout'
+import { HomeHeader } from '../common/HomeHeader'
 import styles from './HomePage.module.css'
 import { HomeRowView } from './HomeRowView'
-import { parsePos, ROW_ATTR, useHomeFocus, type HomePos } from './useHomeFocus'
+import { parsePos, ROW_ATTR, useHomeFocus, type HomePos } from '../common/useHomeFocus'
 
 function itemAt(rows: HomeRowState[], pos: HomePos | null): BaseItemDto | null {
   if (!pos) return null
@@ -185,12 +185,7 @@ export default function HomePage() {
     if (autoFocused.current || restored || !firstRowLoaded) return
     autoFocused.current = true
     // Never steal focus (drawer, shell restore), and touch-only devices have no focus to show.
-    if (matchMedia('(hover: none)').matches) return
-    requestAnimationFrame(() => {
-      if (!mayTakeInitialFocus()) return
-      const el = list.current?.querySelector<HTMLElement>('[data-focus-default]')
-      el?.focus({ preventScroll: true })
-    })
+    focusOnArrival(() => list.current?.querySelector<HTMLElement>('[data-focus-default]'))
   }, [restored, firstRowLoaded])
 
   const onRowFocus = (e: FocusEvent<HTMLDivElement>) => {
@@ -244,7 +239,7 @@ export default function HomePage() {
   // ---- media Play key on a focused playable card ----
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key.startsWith('Arrow')) return onArrowKey(e)
-    if (e.key !== 'MediaPlayPause' && e.key !== 'MediaPlay') return
+    if (!isPlayKey(e, false)) return
     const p = parsePos((e.target as HTMLElement).closest(`[${POS_ATTR}]`)?.getAttribute(POS_ATTR))
     const item = itemAt(rows, p)
     if (item?.Id && isPlayKeyType(item.Type)) {

@@ -1,21 +1,11 @@
 // Scene context: screenshots + manifest, navigation helpers, test-server API (read-only, test user only).
 import crypto from 'node:crypto';
-import { OUT, PKG, ROOT, adbShell, fs, path, sleep } from './common.mjs';
+import { OUT, PKG, sh, fs, path, sleep } from './common.mjs';
 import * as ui from './adbui.mjs';
+import { readEnvLocal } from '../lib/env.ts';
 
 export const SERVER_URL_IN_EMULATOR = 'http://10.0.2.2:8097';
 const HOST = 'http://localhost:8097';
-
-function loadEnv() {
-  const env = {};
-  try {
-    for (const line of fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/)) {
-      const m = line.match(/^\s*(TESTSRV_[A-Z_]+)\s*=\s*(.*)\s*$/);
-      if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
-    }
-  } catch { /* none */ }
-  return env;
-}
 
 const AUTH_HDR = (token) =>
   `MediaBrowser Client="refshots", Device="refshots", DeviceId="refshots-host", Version="1.0"${token ? `, Token="${token}"` : ''}`;
@@ -23,7 +13,7 @@ const AUTH_HDR = (token) =>
 export class Skip extends Error {}
 
 export async function makeCtx({ manifest, save }) {
-  const env = loadEnv();
+  const env = readEnvLocal();
   const cfg = { user: env.TESTSRV_USER, pass: env.TESTSRV_PASSWORD };
   let session = null; // { token, userId }
 
@@ -54,7 +44,7 @@ export async function makeCtx({ manifest, save }) {
 
   const ctx = {
     manifest, env, cfg,
-    appVersion: (adbShell(`dumpsys package ${PKG} | grep versionName`).match(/versionName=(\S+)/) || [])[1] || null,
+    appVersion: (sh(`dumpsys package ${PKG} | grep versionName`, { allowFail: true }).match(/versionName=(\S+)/) || [])[1] || null,
     scene: null, nn: '00', shots: 0,
     ui,
     get, login,

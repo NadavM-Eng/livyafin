@@ -1,3 +1,4 @@
+import { observeResize } from '../../../ui/lib/observeResize'
 import clsx from 'clsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ELLIPSIS, middleEllipsize } from './middleEllipsis'
@@ -35,11 +36,10 @@ export function MiddleEllipsisText({ text, className }: { text: string; classNam
       setShown(middleEllipsize(text, avail, span(text.length, text.length + ELLIPSIS.length), (s, e) => span(offsets[s], offsets[e])))
     }
     fit()
-    const ro = new ResizeObserver(fit)
-    ro.observe(el)
+    const stop = observeResize(el, fit)
     // the widths change when the web font arrives
     void document.fonts?.ready.then(fit)
-    return () => ro.disconnect()
+    return stop
   }, [text])
 
   return (

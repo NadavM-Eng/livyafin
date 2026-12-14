@@ -5,24 +5,26 @@ import { useTranslation } from 'react-i18next'
 import { dispatchPower } from '../api/liveStore'
 import { useBackupDetails, useBackups, useCreateBackup, useRestoreBackup } from '../api/maintenance'
 import { useStorage } from '../api/queries'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
 import { isForbiddenError } from '../shell/gate'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminConfirm } from '../ui/AdminConfirm'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebButton } from '../../../ui/web/WebButton'
+import { Confirm } from '../../../ui/web/Confirm'
+import { WebDialog } from '../../../ui/web/WebDialog'
 import { AdminForbidden } from '../ui/AdminForbidden'
 import { adminBytes } from '../ui/bytes'
-import { CheckBox } from '../ui/CheckBox'
+import { CheckBox } from '../../../ui/web/CheckBox'
 import { ColumnsMenu } from '../ui/ColumnsMenu'
 import { DataTable, useDataTable, useSortedRows, type TableColumn } from '../ui/DataTable'
-import { FormRow, RowValue } from '../ui/FormRow'
-import { LineIcon } from '../ui/LineIcon'
+import { FormRow, RowValue } from '../../../ui/web/FormRow'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { closeNotice, notice } from '../ui/notices'
 import { DashPage } from '../ui/PageBar'
 import { Panel } from '../ui/Panel'
-import devices from '../devices/Devices.module.css'
+import tableCss from '../ui/tableTools.module.css'
 import { MaintenanceBar } from './MaintenanceBar'
 import styles from './Maintenance.module.css'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { blockState } from '../ui/blockState'
+import { capitalize } from '../../../lib/relativeTime'
 
 interface BackupRow {
   path: string
@@ -53,7 +55,7 @@ export default function BackupsPage() {
   const made = useMemo(() => new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), [lang])
   const partsText = (parts: readonly string[]) => {
     const words = parts.map((p) => t(`web_admin_maint_part_${p.toLowerCase()}`).toLocaleLowerCase(lang))
-    return words.map((w, i) => (i === 0 ? w.charAt(0).toLocaleUpperCase(lang) + w.slice(1) : w)).join(', ')
+    return words.map((w, i) => (i === 0 ? capitalize(w, lang) : w)).join(', ')
   }
   const rows = useMemo(() => (backups.data ?? []).map(toRow), [backups.data])
   const columns = useMemo(
@@ -78,11 +80,11 @@ export default function BackupsPage() {
         fixed: true,
         align: 'end',
         cell: (r) => (
-          <span className={devices.rowActions}>
-            <button type="button" className={devices.rowAction} onClick={() => setDetails(r.path)} data-focusable data-admin-backup-action="details">
+          <span className={tableCss.rowActions}>
+            <button type="button" className={tableCss.rowAction} onClick={() => setDetails(r.path)} data-focusable data-admin-backup-action="details">
               {t('web_admin_maint_details')}
             </button>
-            <button type="button" className={`${devices.rowAction} ${devices.danger}`} onClick={() => setRestoring(r)} data-focusable data-admin-backup-action="restore">
+            <button type="button" className={`${tableCss.rowAction} ${tableCss.danger}`} onClick={() => setRestoring(r)} data-focusable data-admin-backup-action="restore">
               {t('web_admin_maint_restore')}
             </button>
           </span>
@@ -114,10 +116,10 @@ export default function BackupsPage() {
         name="create-backup"
         title={t('web_admin_maint_create_title')}
         end={
-          <AdminButton kind="text" onClick={startBackup} loading={create.isPending} data-admin-action="create-backup">
+          <WebButton kind="text" onClick={startBackup} loading={create.isPending} data-admin-action="create-backup">
             <LineIcon name="plus" />
             {t('web_admin_maint_create')}
-          </AdminButton>
+          </WebButton>
         }
       >
         <div className={styles.parts} role="group" aria-label={t('web_admin_maint_create_title')}>
@@ -132,18 +134,14 @@ export default function BackupsPage() {
         </div>
         <p className={styles.help}>{free != null ? t('web_admin_maint_create_help_free', { p1: adminBytes(free, lang) }) : t('web_admin_maint_create_help')}</p>
       </Panel>
-      <Panel name="backups" title={t('web_admin_maint_backups')} end={<div className={devices.filters}><span className={styles.muted}>{t('web_admin_maint_backup_count', { count: rows.length })}</span><ColumnsMenu table={table} /></div>}>
-        {backups.isError && !backups.data ? (
-          <BlockError onRetry={() => void backups.refetch()} />
-        ) : !backups.data ? (
-          <BlockLoading />
-        ) : rows.length === 0 ? (
+      <Panel name="backups" title={t('web_admin_maint_backups')} end={<div className={tableCss.filters}><span className={styles.muted}>{t('web_admin_maint_backup_count', { count: rows.length })}</span><ColumnsMenu table={table} /></div>}>
+        {blockState(backups) ?? (rows.length === 0 ? (
           <BlockEmpty text={t('web_admin_maint_no_backups')} hint={t('web_admin_maint_no_backups_hint')} />
         ) : (
-          <div className={devices.tableBlock}>
+          <div className={tableCss.tableBlock}>
             <DataTable table={table} rows={sorted} rowKey={(r) => r.path} rowProps={(r) => ({ 'data-admin-backup': r.path })} />
           </div>
-        )}
+        ))}
       </Panel>
       <div className={styles.dangerNote} role="note">
         <LineIcon name="warn" size={18} />
@@ -153,16 +151,16 @@ export default function BackupsPage() {
         </span>
       </div>
 
-      <AdminDialog
+      <WebDialog
         open={details != null}
         onClose={() => setDetails(null)}
         title={t('web_admin_maint_backup_details')}
         icon="info"
         marker="admin-backup-details"
         buttons={
-          <AdminButton kind="primary" onClick={() => setDetails(null)}>
+          <WebButton kind="primary" onClick={() => setDetails(null)}>
             {t('web_admin_close')}
-          </AdminButton>
+          </WebButton>
         }
       >
         {manifest.isError ? (
@@ -190,13 +188,12 @@ export default function BackupsPage() {
             </FormRow>
           </div>
         )}
-      </AdminDialog>
-      <AdminConfirm
+      </WebDialog>
+      <Confirm
         open={restoring != null}
         tone="danger"
         title={t('web_admin_maint_restore_title', { p1: restoring ? made.format(restoring.made) : '' })}
         body={t('web_admin_maint_restore_body')}
-        cancelLabel={t('web_admin_api_cancel')}
         confirmLabel={t('web_admin_maint_restore_confirm')}
         typedConfirm={{ phrase: t('web_admin_maint_restore_phrase'), label: t('web_admin_maint_restore_type', { p1: t('web_admin_maint_restore_phrase') }) }}
         busy={restore.isPending}

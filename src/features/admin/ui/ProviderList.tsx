@@ -1,5 +1,5 @@
 // An ordered list of providers (metadata or image fetchers, subtitle downloaders...): a checkbox to use each, and up/down buttons for the order, as board P-Library draws them.
-import { CheckInput } from './CheckInput'
+import { CheckInput } from '../../../ui/web/CheckInput'
 import styles from './ProviderList.module.css'
 
 export type ProviderItem = { name: string; on: boolean }

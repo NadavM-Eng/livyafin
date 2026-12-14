@@ -1,11 +1,14 @@
+import { scrollBehavior } from '../../lib/media'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import clsx from 'clsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useDp } from '../../theme/scale'
 import { MaterialIcon } from '../icons/MaterialIcon'
 import { installDragScroll } from '../lib/dragScroll'
 import styles from './ItemRow.module.css'
 import { loadScroll, saveScroll } from './scrollMemory'
+import { observeResize } from '../lib/observeResize'
 
 export type ItemRowProps = {
   /** Row title (titleLarge, onBackground, 8dp start padding). */
@@ -23,9 +26,6 @@ export type ItemRowProps = {
   virtualizeAbove?: number
   /** Remember the horizontal scroll offset under this key (restored on remount, e.g. Back). */
   restoreKey?: string
-  /** Accessible names for the pointer-only scroll arrows. */
-  previousLabel?: string
-  nextLabel?: string
   /** Extra content at the end of the title line. */
   titleEnd?: ReactNode
   className?: string
@@ -47,11 +47,10 @@ export function ItemRow({
   contentPadding,
   virtualizeAbove = 30,
   restoreKey,
-  previousLabel = 'Previous',
-  nextLabel = 'Next',
   titleEnd,
   className,
 }: ItemRowProps) {
+  const { t } = useTranslation()
   const scroller = useRef<HTMLDivElement>(null)
   const dp = useDp()
   const [edges, setEdges] = useState({ start: true, end: true })
@@ -108,18 +107,11 @@ export function ItemRow({
       if (restoreKey) saveScroll(restoreKey, Math.abs(el.scrollLeft))
     }
     el.addEventListener('scroll', onScroll, { passive: true })
-    // next frame, not inside the observer callback (Safari: ResizeObserver loop error, see CardGrid)
-    let raf = 0
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(updateEdges)
-    })
-    ro.observe(el)
+    const stopObserving = observeResize(el, updateEdges)
     const stopDrag = installDragScroll(el)
     return () => {
-      cancelAnimationFrame(raf)
       el.removeEventListener('scroll', onScroll)
-      ro.disconnect()
+      stopObserving()
       stopDrag()
     }
   }, [restoreKey, updateEdges])
@@ -127,9 +119,8 @@ export function ItemRow({
   const page = (dir: 1 | -1) => {
     const el = scroller.current
     if (!el) return
-    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
     const sign = getComputedStyle(el).direction === 'rtl' ? -1 : 1
-    el.scrollBy({ left: dir * sign * el.clientWidth * 0.8, behavior: smooth ? 'smooth' : 'auto' })
+    el.scrollBy({ left: dir * sign * el.clientWidth * 0.8, behavior: scrollBehavior() })
   }
 
   let items: ReactNode
@@ -186,7 +177,7 @@ export function ItemRow({
           <button
             type="button"
             tabIndex={-1}
-            aria-label={previousLabel}
+            aria-label={t('web_previous')}
             className={clsx(styles.arrow, styles.prev)}
             onClick={() => page(-1)}
           >
@@ -197,7 +188,7 @@ export function ItemRow({
           <button
             type="button"
             tabIndex={-1}
-            aria-label={nextLabel}
+            aria-label={t('web_next')}
             className={clsx(styles.arrow, styles.next)}
             onClick={() => page(1)}
           >

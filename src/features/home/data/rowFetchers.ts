@@ -1,23 +1,24 @@
 // `HomeDataService.fetchDataForRow` (W/services/HomeDataService.kt:82-700) and
 // `LatestNextUpService` (getResume / getNextUp / buildCombined): the exact requests upstream sends.
 import type { Api } from '@jellyfin/sdk'
-import type { BaseItemDto, BaseItemDtoQueryResult, UserDto } from '@jellyfin/sdk/lib/generated-client/models'
+import type { BaseItemDto, BaseItemDtoQueryResult, ItemFields, UserDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getArtistApi } from '@jellyfin/sdk/lib/utils/api/artist-api'
 import { getGenreApi } from '@jellyfin/sdk/lib/utils/api/genre-api'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
-import { getLiveTvApi } from '@jellyfin/sdk/lib/utils/api/live-tv-api'
 import { getPersonApi } from '@jellyfin/sdk/lib/utils/api/person-api'
 import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
 import { getStudioApi } from '@jellyfin/sdk/lib/utils/api/studio-api'
-import { getItemImageUrl } from '../../../api/images'
+import { getItemImageUrl, imagePx } from '../../../api/images'
 import { nav } from '../../../app/nav'
 import { mapLimited } from '../../common/concurrency'
 import { lastPlayedOf } from '../../common/datePlayed'
 import { getRemovedNextUp, keepInNextUp } from '../../common/displayPreferences'
 import { fetchGenreImages } from '../../common/genreImages'
-import { HOME_ITEM_FIELDS, HOME_ITEM_FIELDS_BOX_SETS, PROGRAM_ITEM_FIELDS, SLIM_ITEM_FIELDS } from '../../common/itemFields'
+import { cardWidthDp } from '../../common/homeCardLayout'
+import { HOME_ITEM_FIELDS, HOME_ITEM_FIELDS_BOX_SETS, PROGRAM_ITEM_FIELDS } from '../../../api/itemFields'
 import { typeNameKey } from '../../common/itemKinds'
-import { findLibrary, kindForCollectionType, type Library } from '../../common/libraries'
+import { findLibrary, type Library } from '../../common/libraries'
+import type { HomeRowViewOptions } from '../../common/rowViewOptions'
 import { getSuggestions, suggestionKindFor } from '../../common/suggestions'
 import type { HomeRowConfig } from '../model/homeRowConfig'
 
@@ -114,10 +115,25 @@ function paging(ctx: RowFetchContext) {
   return ctx.startIndex != null ? { startIndex: ctx.startIndex, enableTotalRecordCount: true } : {}
 }
 
+/**
+ * Width of the genre and studio pictures. Upstream sends no size (Coil scales down on the device); a browser would get the
+ * stored file. The pictures fill the row's 16:9 tile on Home, and up to a quarter of the window in the row's "View more"
+ * grid, so the wider of the two.
+ */
+function tileWidthPx(o: HomeRowViewOptions): number {
+  return Math.max(imagePx(cardWidthDp({ Type: 'Genre' }, o)) ?? 0, imagePx(window.innerWidth / 4, 'css') ?? 0)
+}
+
+/** The Live TV API loads with the first Live TV row, so a Home without one does not download it. */
+const liveTvApi = async (api: Api) => (await import('@jellyfin/sdk/lib/utils/api/live-tv-api')).getLiveTvApi(api)
+
+/** Upstream's SlimItemFields without SortName: only the library grid's letters read it, and these rows have none. */
+const WATCHING_FIELDS: ItemFields[] = ['Overview', 'MediaSourceCount', 'CanDelete']
+
 /** `getResume` (LatestNextUpService.kt:52-74). */
 export async function fetchResume(ctx: RowFetchContext): Promise<BaseItemDto[]> {
   const res = await getLibraryApi(ctx.api).getResumeItems(
-    { userId: ctx.userId, fields: SLIM_ITEM_FIELDS, limit: ctx.limit, mediaTypes: ['Video'], enableTotalRecordCount: false },
+    { userId: ctx.userId, fields: WATCHING_FIELDS, limit: ctx.limit, mediaTypes: ['Video'], enableTotalRecordCount: false },
     { signal: ctx.signal },
   )
   return res.data.Items ?? []
@@ -130,7 +146,7 @@ export async function fetchNextUp(ctx: RowFetchContext): Promise<BaseItemDto[]> 
     getShowApi(ctx.api).getNextUp(
       {
         userId: ctx.userId,
-        fields: SLIM_ITEM_FIELDS,
+        fields: WATCHING_FIELDS,
         imageTypeLimit: 1,
         limit: ctx.limit,
         enableResumable: false,
@@ -206,7 +222,7 @@ export async function fetchHomeRow(c: HomeRowConfig, ctx: RowFetchContext): Prom
       const genres = items(res)
       const images = await fetchGenreImages(
         api,
-        { userId, parentId: c.parentId, genreIds: genres.map((g) => g.Id ?? ''), includeItemTypes: null, useCache: ctx.isRefresh },
+        { userId, parentId: c.parentId, genreIds: genres.map((g) => g.Id ?? ''), includeItemTypes: null, cardWidthPx: tileWidthPx(c.viewOptions), useCache: ctx.isRefresh },
         signal,
       )
       const hrefOverrides: Record<string, string> = {}
@@ -226,10 +242,11 @@ export async function fetchHomeRow(c: HomeRowConfig, ctx: RowFetchContext): Prom
       const studios = items(res)
       const imageOverrides: Record<string, string | null> = {}
       const hrefOverrides: Record<string, string> = {}
+      const fillWidth = tileWidthPx(c.viewOptions)
       for (const s of studios) {
         const id = s.Id ?? ''
         // upstream builds the Thumb URL even without a tag; StudioCard falls back to the name on error
-        imageOverrides[id] = getItemImageUrl(api.basePath, { Id: id, Type: s.Type, ImageTags: { Thumb: s.ImageTags?.Thumb ?? '' } }, 'Thumb')
+        imageOverrides[id] = getItemImageUrl(api.basePath, { Id: id, Type: s.Type, ImageTags: { Thumb: s.ImageTags?.Thumb ?? '' } }, 'Thumb', { fillWidth })
         hrefOverrides[id] = nav.filtered(c.parentId, { parentType: 'Studio', filterId: id, recursive: true })
       }
       return { ...result(title, studios, limit, res.data.TotalRecordCount), imageOverrides, hrefOverrides }
@@ -266,15 +283,15 @@ export async function fetchHomeRow(c: HomeRowConfig, ctx: RowFetchContext): Prom
       const s = c.sort
       const sortBy = s ? (s.sort === 'Random' ? ['SortName' as const, 'Random' as const] : s.sort === 'SortName' ? [s.sort] : [s.sort, 'SortName' as const]) : undefined
       const sortOrder = s ? (s.sort === 'Random' ? ['Ascending' as const, s.direction] : s.sort === 'SortName' ? [s.direction] : [s.direction, 'Ascending' as const]) : undefined
-      // The parent lookup is not caught: a 404 makes the row empty (hidden), as upstream.
-      const [parent, res] = await Promise.all([
-        getLibraryApi(api).getItem({ itemId: c.parentId, userId }, opt),
+      // A library's name is in the library list (web: upstream asks for it). Another folder is asked for, and that
+      // lookup is not caught: a 404 makes the row empty (hidden), as upstream.
+      const [name, res] = await Promise.all([
+        lib ? lib.name : getLibraryApi(api).getItem({ itemId: c.parentId, userId }, opt).then((r) => r.data.Name),
         getLibraryApi(api).getItems(
           { userId, parentId: c.parentId, recursive: c.recursive, sortBy, sortOrder, limit, fields: libraryFields(lib), ...paging(ctx) },
           opt,
         ),
       ])
-      const name = parent.data.Name
       return result(name ? { text: name } : { key: 'collection' }, items(res), limit, res.data.TotalRecordCount)
     }
 
@@ -339,7 +356,7 @@ export async function fetchHomeRow(c: HomeRowConfig, ctx: RowFetchContext): Prom
     }
 
     case 'Recordings': {
-      const res = await getLiveTvApi(api).getRecordings(
+      const res = await (await liveTvApi(api)).getRecordings(
         {
           userId,
           isInProgress: true,
@@ -356,7 +373,7 @@ export async function fetchHomeRow(c: HomeRowConfig, ctx: RowFetchContext): Prom
     }
 
     case 'TvPrograms': {
-      const res = await getLiveTvApi(api).getPrograms(
+      const res = await (await liveTvApi(api)).getPrograms(
         {
           getProgramsDto: {
             UserId: userId,
@@ -378,12 +395,13 @@ export async function fetchHomeRow(c: HomeRowConfig, ctx: RowFetchContext): Prom
     }
 
     case 'TvChannels': {
-      const res = await getLiveTvApi(api).getLiveTvChannels({ userId, fields: HOME_ITEM_FIELDS, limit, enableImages: true, startIndex: ctx.startIndex }, opt)
+      const res = await (await liveTvApi(api)).getLiveTvChannels({ userId, fields: HOME_ITEM_FIELDS, limit, enableImages: true, startIndex: ctx.startIndex }, opt)
       return result(title, items(res), limit, res.data.TotalRecordCount)
     }
 
     case 'Suggestions': {
-      const library = (await getLibraryApi(api).getItem({ itemId: c.parentId }, opt)).data
+      // the library's name and type come from the library list when it is there (web: upstream asks for the item)
+      const library = lib ? { Name: lib.name, CollectionType: lib.collectionType } : (await getLibraryApi(api).getItem({ itemId: c.parentId }, opt)).data
       const sTitle: RowTitle = { key: 'suggestions_for', p1: library.Name ?? '' }
       const kind = suggestionKindFor(library.CollectionType)
       if (!kind) throw new RowError(`Unsupported type ${library.CollectionType ?? 'null'}`)
@@ -455,6 +473,3 @@ export function isPagedRow(c: HomeRowConfig): boolean {
       return false
   }
 }
-
-/** The library kind used for genre / studio filtered pages. */
-export const libraryItemKind = (lib: Library | undefined) => kindForCollectionType(lib?.collectionType)

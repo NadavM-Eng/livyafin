@@ -1,6 +1,5 @@
 import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
-import { getLiveTvApi } from '@jellyfin/sdk/lib/utils/api/live-tv-api'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,11 +13,7 @@ import { toast } from '../toast'
 import { buildDrawerState, builtinItems, librariesFromViews, type DrawerState } from './drawerItems'
 import { useNavPins } from './navPins'
 import { useShellFlags } from './shellFlags'
-
-function httpStatus(err: unknown): number | undefined {
-  const r = (err as { response?: { status?: unknown } } | null)?.response
-  return typeof r?.status === 'number' ? r.status : undefined
-}
+import { httpStatus } from '../../lib/errors'
 
 /**
  * Live TV recording folders (`GET /LiveTv/Recordings/Folders`). One cache entry shared by the drawer, Home's
@@ -30,6 +25,8 @@ export function recordingFoldersQuery(api: Api, userId: string) {
     staleTime: 5 * 60_000,
     queryFn: async ({ signal }: { signal?: AbortSignal }): Promise<BaseItemDto[]> => {
       try {
+        // loaded here, not with the app: only people with Live TV access ask, and the API is 25 request builders
+        const { getLiveTvApi } = await import('@jellyfin/sdk/lib/utils/api/live-tv-api')
         const res = await getLiveTvApi(api).getRecordingFolders({ userId }, { signal })
         return (res.data.Items ?? []).filter((i) => !!i.Id)
       } catch (err) {

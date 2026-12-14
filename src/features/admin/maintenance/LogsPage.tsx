@@ -8,29 +8,31 @@ import { nav } from '../../../app/nav'
 import { useApi } from '../../../api/session'
 import { useLogFiles } from '../api/maintenance'
 import { saveServer, serverKeys, useServerConfig } from '../api/server'
-import { describeAdminError } from '../api/useAdminMutation'
 import { useDraft } from '../api/useDraft'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { useNow } from '../overview/useNow'
+import { useDraftSave } from '../api/useDraftSave'
 import { isForbiddenError } from '../shell/gate'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { AdminForbidden } from '../ui/AdminForbidden'
 import { Badge } from '../ui/Badge'
 import { adminBytes } from '../ui/bytes'
 import { ColumnsMenu } from '../ui/ColumnsMenu'
 import { DataTable, useDataTable, useSortedRows, type TableColumn } from '../ui/DataTable'
-import { FormRow, SwitchRow } from '../ui/FormRow'
-import { notice } from '../ui/notices'
-import { NumberField } from '../ui/NumberField'
+import { FormRow, SwitchRow } from '../../../ui/web/FormRow'
+import { NumberField } from '../../../ui/web/NumberField'
 import { DashPage } from '../ui/PageBar'
 import { Panel, PanelColumns } from '../ui/Panel'
 import { SaveBar } from '../ui/SaveBar'
-import { Select } from '../ui/Select'
-import devices from '../devices/Devices.module.css'
+import { Select } from '../../../ui/web/Select'
+import tableCss from '../ui/tableTools.module.css'
 import { transcodeLogInfo } from './logModel'
 import { MaintenanceBar } from './MaintenanceBar'
 import styles from './Maintenance.module.css'
-import { whenText } from './maintenanceModel'
+import { adminWhen, dayLabel } from '../ui/adminWhen'
+import { useNow } from '../../../lib/useNow'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { blockState } from '../ui/blockState'
+import { formatTimeOfDay } from '../../../lib/format'
+import { useShown } from '../ui/useShown'
 
 const SERVER_SHOWN = 4
 const TRANSCODE_PAGE = 30
@@ -52,13 +54,12 @@ export default function LogsPage() {
   const files = useLogFiles()
   const config = useServerConfig()
   const draft = useDraft<ServerConfiguration>(config.data)
-  const now = useNow()
+  const { saving, error: saveError, save: saveDraft } = useDraftSave(draft)
+  const now = useNow(30_000)
   const go = useNavigate()
   const [allServer, setAllServer] = useState(false)
   const [kind, setKind] = useState('')
-  const [shown, setShown] = useState(FIRST_TRANSCODES)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const shown = useShown(TRANSCODE_PAGE, FIRST_TRANSCODES)
 
   const rows = useMemo(
     () =>
@@ -75,7 +76,6 @@ export default function LogsPage() {
   const filtered = kind ? transcodes.filter((r) => r.kind === kind) : transcodes
 
   const kindLabel = (k: string) => (k === 'Transcode' ? t('web_admin_maint_kind_transcode') : k === 'DirectStream' ? t('web_admin_maint_kind_direct') : k === 'Remux' ? t('web_admin_maint_kind_remux') : k)
-  const time = useMemo(() => new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }), [lang])
   const fileLink = (r: FileRow) => (
     <Link to={nav.admin.logViewer(r.name)} className={`${styles.fileLink} ${styles.mono}`} dir="ltr" data-tip={r.name} data-tip-when="overflow" data-focusable data-admin-log-file={r.name}>
       {r.name}
@@ -84,7 +84,7 @@ export default function LogsPage() {
   const serverColumns = useMemo(
     (): TableColumn<FileRow>[] => [
       { id: 'file', header: t('web_admin_maint_col_file'), width: 300, sortValue: (r) => r.name, cell: fileLink },
-      { id: 'changed', header: t('web_admin_maint_col_changed'), width: 160, sortValue: (r) => r.changed, firstDesc: true, cell: (r) => <span className={styles.muted}>{r.changed ? whenText(r.changed, now, lang, now - r.changed < 2 * 86_400_000 && new Date(r.changed).getDate() === new Date(now).getDate()) : '–'}</span> },
+      { id: 'changed', header: t('web_admin_maint_col_changed'), width: 160, sortValue: (r) => r.changed, firstDesc: true, cell: (r) => <span className={styles.muted}>{adminWhen(r.changed ?? 0, now, lang)}</span> },
       { id: 'size', header: t('web_admin_maint_col_size'), width: 100, align: 'end', sortValue: (r) => r.size, cell: (r) => <span className={styles.muted}>{adminBytes(r.size, lang)}</span> },
     ],
     // fileLink follows the language
@@ -94,14 +94,14 @@ export default function LogsPage() {
   const transcodeColumns = useMemo(
     (): TableColumn<FileRow>[] => [
       { id: 'file', header: t('web_admin_maint_col_file'), width: 470, sortValue: (r) => r.name, cell: fileLink },
-      { id: 'date', header: t('web_admin_maint_col_date'), width: 120, sortValue: (r) => r.at, firstDesc: true, cell: (r) => <span className={styles.muted}>{r.at ? whenText(r.at, now, lang, false) : '–'}</span> },
-      { id: 'time', header: t('web_admin_maint_col_time'), width: 100, sortValue: (r) => (r.at ? new Date(r.at).getHours() * 60 + new Date(r.at).getMinutes() : null), cell: (r) => <span className={styles.muted}>{r.at ? time.format(r.at) : '–'}</span> },
+      { id: 'date', header: t('web_admin_maint_col_date'), width: 120, sortValue: (r) => r.at, firstDesc: true, cell: (r) => <span className={styles.muted}>{r.at ? dayLabel(r.at, now, lang) : '–'}</span> },
+      { id: 'time', header: t('web_admin_maint_col_time'), width: 100, sortValue: (r) => (r.at ? new Date(r.at).getHours() * 60 + new Date(r.at).getMinutes() : null), cell: (r) => <span className={styles.muted}>{r.at ? formatTimeOfDay(new Date(r.at), lang) : '–'}</span> },
       { id: 'kind', header: t('web_admin_maint_col_kind'), width: 150, sortValue: (r) => r.kind, cell: (r) => <Badge tone={r.kind === 'Transcode' ? 'warn' : 'neutral'}>{kindLabel(r.kind ?? '')}</Badge> },
       { id: 'size', header: t('web_admin_maint_col_size'), width: 100, align: 'end', sortValue: (r) => r.size, cell: (r) => <span className={styles.muted}>{adminBytes(r.size, lang)}</span> },
     ],
     // fileLink and kindLabel follow the language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, now, lang, time],
+    [t, now, lang],
   )
   const serverTable = useDataTable('server-logs', t('web_admin_maint_server_logs'), serverColumns, { id: 'changed', desc: true })
   const transcodeTable = useDataTable('transcode-logs', t('web_admin_maint_transcode_logs'), transcodeColumns, { id: 'date', desc: true })
@@ -113,20 +113,11 @@ export default function LogsPage() {
   const c = draft.value
   const changedKeys = new Set(draft.changes.map((ch) => String(ch.path[0])))
   const thresholdBad = c?.EnableSlowResponseWarning !== false && (c?.SlowResponseThresholdMs ?? 500) < 1
-  const save = async () => {
-    setSaving(true)
-    setSaveError(null)
-    try {
+  const save = () =>
+    saveDraft(async () => {
       await saveServer(api, draft.changes, [])
       await qc.invalidateQueries({ queryKey: serverKeys.config() })
-      draft.reset()
-      notice(t('web_admin_server_saved'))
-    } catch (e) {
-      setSaveError(describeAdminError(e))
-    } finally {
-      setSaving(false)
-    }
-  }
+    }, t('web_admin_server_saved'))
   const days = new Set(filtered.map((r) => (r.at ? new Date(r.at).toDateString() : ''))).size
   const rowOpen = (r: FileRow) => ({ 'data-admin-log-row': r.name, onClick: (e: React.MouseEvent) => !(e.target as Element).closest('a, button') && void go(nav.admin.logViewer(r.name)) })
 
@@ -136,25 +127,21 @@ export default function LogsPage() {
       <PanelColumns
         start={
           <Panel name="server-logs" title={t('web_admin_maint_server_logs')} end={<ColumnsMenu table={serverTable} />}>
-            {files.isError && !files.data ? (
-              <BlockError onRetry={() => void files.refetch()} />
-            ) : !files.data ? (
-              <BlockLoading />
-            ) : serverRows.length === 0 ? (
+            {blockState(files) ?? (serverRows.length === 0 ? (
               <BlockEmpty text={t('web_admin_maint_no_logs')} />
             ) : (
-              <div className={devices.tableBlock}>
+              <div className={tableCss.tableBlock}>
                 <DataTable table={serverTable} rows={allServer ? serverSorted : serverSorted.slice(0, SERVER_SHOWN)} rowKey={(r) => r.name} rowProps={rowOpen} />
-                <div className={devices.footer}>
+                <div className={tableCss.footer}>
                   <span>{t('web_admin_maint_files_shown', { p1: Math.min(allServer ? serverRows.length : SERVER_SHOWN, serverRows.length), p2: serverRows.length })}</span>
                   {serverRows.length > SERVER_SHOWN && (
-                    <AdminButton kind="text" onClick={() => setAllServer((v) => !v)} data-admin-more="server-logs">
-                      {allServer ? t('web_admin_maint_show_fewer') : t('web_admin_maint_show_all', { count: serverRows.length })}
-                    </AdminButton>
+                    <WebButton kind="text" onClick={() => setAllServer((v) => !v)} data-admin-more="server-logs">
+                      {allServer ? t('web_admin_kit_show_fewer') : t('web_admin_maint_show_all', { count: serverRows.length })}
+                    </WebButton>
                   )}
                 </div>
               </div>
-            )}
+            ))}
           </Panel>
         }
         end={
@@ -176,8 +163,8 @@ export default function LogsPage() {
         name="transcode-logs"
         title={t('web_admin_maint_transcode_logs')}
         end={
-          <div className={devices.filters}>
-            <Select value={kind} onChange={(v) => (setKind(v), setShown(FIRST_TRANSCODES))} options={[{ value: '', label: t('web_admin_maint_all_kinds') }, ...kinds.map((k) => ({ value: k, label: kindLabel(k) }))]} label={t('web_admin_maint_col_kind')} width={180} name="log-kind" />
+          <div className={tableCss.filters}>
+            <Select value={kind} onChange={(v) => (setKind(v), shown.reset())} options={[{ value: '', label: t('web_admin_maint_all_kinds') }, ...kinds.map((k) => ({ value: k, label: kindLabel(k) }))]} label={t('web_admin_maint_col_kind')} width={180} name="log-kind" />
             <ColumnsMenu table={transcodeTable} />
           </div>
         }
@@ -187,15 +174,11 @@ export default function LogsPage() {
         ) : filtered.length === 0 ? (
           <BlockEmpty text={t('web_admin_maint_no_transcode_logs')} />
         ) : (
-          <div className={devices.tableBlock}>
-            <DataTable table={transcodeTable} rows={transcodeSorted.slice(0, shown)} rowKey={(r) => r.name} rowProps={rowOpen} />
-            <div className={devices.footer}>
-              <span>{t('web_admin_maint_transcodes_shown', { p1: Math.min(shown, filtered.length), p2: filtered.length, count: days })}</span>
-              {shown < filtered.length && (
-                <AdminButton kind="text" onClick={() => setShown((s) => s + TRANSCODE_PAGE)} data-admin-more="transcode-logs">
-                  {t('web_admin_maint_show_more', { count: Math.min(TRANSCODE_PAGE, filtered.length - shown) })}
-                </AdminButton>
-              )}
+          <div className={tableCss.tableBlock}>
+            <DataTable table={transcodeTable} rows={transcodeSorted.slice(0, shown.count)} rowKey={(r) => r.name} rowProps={rowOpen} />
+            <div className={tableCss.footer}>
+              <span>{t('web_admin_maint_transcodes_shown', { p1: Math.min(shown.count, filtered.length), p2: filtered.length, count: days })}</span>
+              {shown.moreButton(filtered.length, (count) => t('web_admin_maint_show_more', { count }), { 'data-admin-more': 'transcode-logs' })}
             </div>
           </div>
         )}
@@ -206,7 +189,6 @@ export default function LogsPage() {
         dirty={draft.dirty}
         changeCount={changedKeys.size}
         names={[...changedKeys].map((k) => t(k === 'EnableSlowResponseWarning' ? 'web_admin_maint_change_slow_warn' : 'web_admin_maint_change_slow_than'))}
-        saving={saving}
         invalidCount={thresholdBad ? 1 : 0}
         onSave={() => void save()}
         onDiscard={draft.reset}

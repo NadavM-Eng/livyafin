@@ -1,8 +1,8 @@
 // The one mark at the end of a calendar line: the group's count and chevron, the green play mark, "Late", or the bell for a request.
 import { useTranslation } from 'react-i18next'
-import { CalIcon } from './CalIcon'
 import type { EndMark } from './calendarEntries'
 import styles from './EntryEndMark.module.css'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type EntryEndMarkProps = {
   mark: EndMark
@@ -18,7 +18,7 @@ export function EntryEndMark({ mark, count, expanded }: EntryEndMarkProps) {
     case 'play':
       return (
         <span className={styles.play} data-end-mark="play">
-          <CalIcon name="play" size={12} />
+          <LineIcon name="playFilled" size={12} />
           <span className={styles.sr}>{t('web_calendar_in_library')}</span>
         </span>
       )
@@ -31,7 +31,7 @@ export function EntryEndMark({ mark, count, expanded }: EntryEndMarkProps) {
     case 'requested':
       return (
         <span className={styles.bell} data-end-mark="requested">
-          <CalIcon name="bell" size={13} />
+          <LineIcon name="bell" size={13} />
           <span className={styles.sr}>{t('web_calendar_requested')}</span>
         </span>
       )
@@ -39,7 +39,7 @@ export function EntryEndMark({ mark, count, expanded }: EntryEndMarkProps) {
       return (
         <span className={styles.group} data-end-mark="group">
           <span dir="ltr">{count}</span>
-          <CalIcon name={expanded ? 'chevronUp' : 'chevronDown'} size={14} />
+          <LineIcon name={expanded ? 'chevronUp' : 'chevronDown'} size={14} />
         </span>
       )
   }

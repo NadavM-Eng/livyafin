@@ -60,6 +60,13 @@ describe('convertString', () => {
     expect(convertString('Tom &amp; Jerry &#x2022; &lt;3')).toBe('Tom & Jerry • <3')
     expect(convertString('Hello <b>bold</b> %1$s')).toBe('Hello bold {{p1}}')
   })
+
+  it("gives the app's own name, translators' spellings included", () => {
+    expect(convertString('Wholphin updated to %1$s')).toBe('Livyafin updated to {{p1}}')
+    expect(convertString('Wholphini vaikeseadistus')).toBe('Livyafini vaikeseadistus')
+    expect(convertString('Privzete nastavitve Wholpin-a')).toBe('Privzete nastavitve Livyafin-a')
+    expect(convertString('Wolphin อัปเดต')).toBe('Livyafin อัปเดต')
+  })
 })
 
 describe('toI18next', () => {
@@ -91,7 +98,7 @@ describe('toI18next', () => {
 
   it('drops zero for English and keeps base-only keys', () => {
     const en = toI18next('en', base, null)
-    expect(en.app_name).toBe('Wholphin')
+    expect(en.app_name).toBe('Livyafin')
     expect(en.empty).toBe('')
     expect(en.items_one).toBe('{{count}} item')
     expect(en.items_other).toBe('{{count}} items')

@@ -1,23 +1,11 @@
+import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
+import { qk } from '../queryKeys'
 import { decodeFilter, discoverQuery, encodeFilter, nextSort, toggleFilterValue, filterOptionsFor } from './filter'
-import { jellyfinIdOf, mergeCredits, type DiscoverItem } from './items'
+import { jellyfinIdOf, mergeCredits, pictureAt, type DiscoverItem } from './items'
+import { invalidateSeerr } from './queries'
 import { canRequestMovies, canRequestTv, hasPermission, requestFlags, SeerrPermission as P } from './permissions'
-import {
-  allEditableSelected,
-  availabilityFrom,
-  badgeFor,
-  canUserCancelRequest,
-  computeRequestSeasons,
-  initialSelectedSeasons,
-  lockedOnSeasonNumbers,
-  pendingOwnRequest,
-  primaryButton,
-  requestServerId,
-  requestToCancel,
-  seriesAvailability,
-  toggleSeason,
-  toggleSelectAll,
-} from './status'
+import { availabilityFrom, canUserCancelRequest, primaryButton, requestServerId, requestToCancel, seriesAvailability } from './status'
 import type { MediaRequest, TvDetails } from './types'
 
 const user = (permissions: number, id = 7) => ({ id, permissions })
@@ -52,7 +40,6 @@ describe('permissions', () => {
       request4kMovieEnabled: false,
       requestTvEnabled: true,
       request4kTvEnabled: true,
-      advanced: false,
     })
   })
 })
@@ -64,15 +51,6 @@ describe('availability and badges', () => {
     expect(availabilityFrom(7)).toBe('DELETED')
     expect(availabilityFrom(undefined)).toBe('UNKNOWN')
     expect(availabilityFrom(42)).toBe('UNKNOWN')
-  })
-  it('badge rules', () => {
-    expect(badgeFor('PENDING')).toBe('pending')
-    expect(badgeFor('PROCESSING')).toBe('pending')
-    expect(badgeFor('PARTIALLY_AVAILABLE')).toBe('partially_available')
-    expect(badgeFor('AVAILABLE')).toBe('available')
-    expect(badgeFor('BLOCKLISTED')).toBeNull()
-    expect(badgeFor('DELETED')).toBeNull()
-    expect(badgeFor('UNKNOWN')).toBeNull()
   })
   it('primary button state machine', () => {
     expect(primaryButton('UNKNOWN', false)).toEqual({
@@ -145,123 +123,7 @@ function tv(over: Partial<TvDetails> = {}): TvDetails {
   }
 }
 
-describe('season model', () => {
-  it('defaults: available seasons locked, others editable, season 0 kept', () => {
-    const s = computeRequestSeasons(tv(), false, 7)
-    expect(s.map((x) => x.seasonNumber)).toEqual([0, 1, 2, 3])
-    expect(s.find((x) => x.seasonNumber === 1)).toMatchObject({
-      availability: 'AVAILABLE',
-      editable: false,
-    })
-    expect(s.find((x) => x.seasonNumber === 2)).toMatchObject({
-      availability: 'UNKNOWN',
-      editable: true,
-    })
-    expect(lockedOnSeasonNumbers(s)).toEqual([1])
-    expect(initialSelectedSeasons(s)).toEqual([])
-  })
-
-  it('mediaInfo seasons raise availability, max wins', () => {
-    const s = computeRequestSeasons(tv({ mediaInfo: { seasons: [{ seasonNumber: 2, status: 4 }] } }), false, 7)
-    expect(s.find((x) => x.seasonNumber === 2)?.availability).toBe('PARTIALLY_AVAILABLE')
-  })
-
-  it('own pending request: pending seasons preselected and editable', () => {
-    const t = tv({
-      mediaInfo: {
-        requests: [
-          req(5, 1, 7, {
-            is4k: false,
-            seasons: [{ seasonNumber: 2, status: 1 }],
-          }),
-        ],
-      },
-    })
-    const s = computeRequestSeasons(t, false, 7)
-    expect(s.find((x) => x.seasonNumber === 2)).toMatchObject({
-      status: 'PENDING',
-      availability: 'PENDING',
-      editable: true,
-    })
-    expect(initialSelectedSeasons(s)).toEqual([2])
-    expect(pendingOwnRequest(t, 7)?.id).toBe(5)
-    expect(pendingOwnRequest(t, 8)).toBeNull()
-  })
-
-  it("someone else's pending request locks the season on", () => {
-    const t = tv({
-      mediaInfo: {
-        requests: [req(5, 1, 99, { seasons: [{ seasonNumber: 3, status: 1 }] })],
-      },
-    })
-    const s = computeRequestSeasons(t, false, 7)
-    expect(s.find((x) => x.seasonNumber === 3)).toMatchObject({
-      editable: false,
-      availability: 'PENDING',
-    })
-    expect(lockedOnSeasonNumbers(s)).toContain(3)
-    // still part of the initial selection (upstream quirk), harmless: PUT is only for own requests
-    expect(initialSelectedSeasons(s)).toEqual([3])
-  })
-
-  it('approved request -> processing; 4K requests ignored for the normal list', () => {
-    const t = tv({
-      mediaInfo: {
-        requests: [
-          req(5, 2, 99, { seasons: [{ seasonNumber: 2, status: 2 }] }),
-          req(6, 1, 7, {
-            is4k: true,
-            seasons: [{ seasonNumber: 3, status: 1 }],
-          }),
-        ],
-      },
-    })
-    const s = computeRequestSeasons(t, false, 7)
-    expect(s.find((x) => x.seasonNumber === 2)).toMatchObject({
-      availability: 'PROCESSING',
-      editable: false,
-    })
-    expect(s.find((x) => x.seasonNumber === 3)).toMatchObject({
-      status: 'UNKNOWN',
-      editable: true,
-    })
-    const s4 = computeRequestSeasons(t, true, 7)
-    expect(s4.find((x) => x.seasonNumber === 3)).toMatchObject({
-      status: 'PENDING',
-      editable: true,
-    })
-  })
-
-  it('declined request -> unknown and editable by its owner', () => {
-    const t = tv({
-      mediaInfo: {
-        requests: [req(5, 3, 7, { seasons: [{ seasonNumber: 2, status: 3 }] })],
-      },
-    })
-    expect(computeRequestSeasons(t, false, 7).find((x) => x.seasonNumber === 2)).toMatchObject({
-      availability: 'UNKNOWN',
-      editable: true,
-    })
-  })
-
-  it('select all / toggles only touch editable seasons', () => {
-    const s = computeRequestSeasons(tv(), false, 7)
-    const empty = new Set<number>()
-    expect(allEditableSelected(s, empty)).toBe(false)
-    const all = toggleSelectAll(s, empty)
-    expect([...all].sort()).toEqual([0, 2, 3])
-    expect(allEditableSelected(s, all)).toBe(true)
-    expect(toggleSelectAll(s, all).size).toBe(0)
-    const locked = new Set(lockedOnSeasonNumbers(s))
-    expect([...toggleSeason(2, empty, locked)]).toEqual([2])
-    expect(toggleSeason(2, new Set([2]), locked).size).toBe(0)
-  })
-
-  it('nothing editable -> select all reads as on', () => {
-    const t = tv({ seasons: [{ seasonNumber: 1, status: 5 }] })
-    expect(allEditableSelected(computeRequestSeasons(t, false, 7), new Set())).toBe(true)
-  })
-
+describe('series availability', () => {
   it('series availability from own requests when unknown', () => {
     expect(seriesAvailability(tv({ mediaInfo: { status: 1, requests: [req(1, 1, 7)] } }), 7)).toBe('PENDING')
     expect(seriesAvailability(tv({ mediaInfo: { status: 1, requests: [req(1, 2, 7)] } }), 7)).toBe('PROCESSING')
@@ -369,5 +231,36 @@ describe('filters', () => {
     expect(decodeFilter('r:')).toEqual({})
     expect(decodeFilter('r:abc~n:x.3')).toEqual({ networkIds: [3] })
     expect(decodeFilter('c:PG%E0.R')).toEqual({ certification: ['R'] })
+  })
+})
+
+describe('invalidateSeerr', () => {
+  it('reads every list and the quota again, and of the titles only the one pressed (narrowest keys)', async () => {
+    const client = new QueryClient()
+    const key = (...parts: (string | number)[]) => qk('seerr', 42, 'http://jf', false, ...parts)
+    const keys = [key('myRequests'), key('quota'), key('row', 'TRENDING'), key('movie', 1), key('movie', 2), key('tv', 1), key('movie', 2, 'similar')]
+    for (const k of keys) client.setQueryData(k, {})
+    await invalidateSeerr(client, { type: 'movie', id: 1 })
+    expect(keys.map((k) => client.getQueryState(k)?.isInvalidated)).toEqual([true, true, true, true, false, false, true])
+  })
+})
+
+describe('pictureAt', () => {
+  const tmdb = (size: string) => `https://image.tmdb.org/t/p/${size}/abc.jpg`
+  it('asks TMDB for the smallest of its widths that covers the drawn width, never above the list’s w500', () => {
+    // jsdom: device pixel ratio 1, interface scale 1
+    expect(pictureAt(tmdb('w500'), 40)).toBe(tmdb('w92'))
+    expect(pictureAt(tmdb('w500'), 115)).toBe(tmdb('w154'))
+    expect(pictureAt(tmdb('w500'), 400)).toBe(tmdb('w500'))
+    expect(pictureAt(tmdb('w500'), 2000)).toBe(tmdb('w500'))
+  })
+  it('gives a genre card the plain backdrop at its width, and leaves other pictures alone', () => {
+    expect(pictureAt(tmdb('w1280_and_h720_multi_faces'), 213)).toBe(tmdb('w300'))
+    expect(pictureAt(tmdb('w1920_and_h1080_multi_faces'), 213)).toBe(tmdb('w1920_and_h1080_multi_faces'))
+    expect(pictureAt(null, 40)).toBeNull()
+  })
+  it('asks Jellyfin for a smaller height only, never a larger one', () => {
+    expect(pictureAt('http://jf/Items/1/Images/Primary?fillHeight=352&quality=90', 40)).toBe('http://jf/Items/1/Images/Primary?fillHeight=64&quality=90')
+    expect(pictureAt('http://jf/Items/1/Images/Primary?fillHeight=64', 400)).toBe('http://jf/Items/1/Images/Primary?fillHeight=64')
   })
 })

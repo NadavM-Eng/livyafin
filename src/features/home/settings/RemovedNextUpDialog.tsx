@@ -1,4 +1,4 @@
-import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
+import { getItemsByIds } from '../../../api/library/getItemsByIds'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { getItemImageUrl, imagePx } from '../../../api/images'
@@ -32,18 +32,15 @@ export function RemovedNextUpDialog({ open, t, locale, onClose }: Props) {
       const removed = await getRemovedNextUp(api, userId)
       const ids = Object.keys(removed)
       const out: { id: string; name: string; image: string | null; when: string }[] = []
-      for (let i = 0; i < ids.length; i += 50) {
-        const res = await getLibraryApi(api).getItems({ userId, ids: ids.slice(i, i + 50) }, { signal })
-        for (const item of res.data.Items ?? []) {
-          const id = normalizeId(item.Id)
-          if (!id) continue
-          out.push({
-            id,
-            name: item.Name ?? id,
-            image: getItemImageUrl(api.basePath, item, 'Primary', { fillHeight: imagePx(80) }),
-            when: removed[id] ?? '',
-          })
-        }
+      for (const item of await getItemsByIds(api, ids, { userId }, { chunk: 50, signal })) {
+        const id = normalizeId(item.Id)
+        if (!id) continue
+        out.push({
+          id,
+          name: item.Name ?? id,
+          image: getItemImageUrl(api.basePath, item, 'Primary', { fillHeight: imagePx(80) }),
+          when: removed[id] ?? '',
+        })
       }
       return out
     },

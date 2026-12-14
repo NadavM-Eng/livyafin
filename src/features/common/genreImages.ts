@@ -15,7 +15,7 @@ export type GenreImageRequest = {
   parentId: string
   genreIds: readonly string[]
   includeItemTypes?: BaseItemKind[] | null
-  /** Device pixels for `fillWidth`, or null (home rows send none). */
+  /** Device pixels for `fillWidth`; null asks for the stored file. */
   cardWidthPx?: number | null
   /** Upstream reads the cache only when refreshing; a first load always picks new random items. */
   useCache: boolean

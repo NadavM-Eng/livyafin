@@ -15,6 +15,8 @@ interface AdminLiveState {
   serverDownAt: number | null
   /** When the server came back from a restart (the restart line says so for a few seconds). */
   backAt: number | null
+  /** When an `ActivityLogEntry` message last arrived (ms; 0: none yet): something happened on the server. */
+  activityAt: number
 }
 
 export const useAdminLiveStore = create<AdminLiveState>()(() => ({
@@ -24,6 +26,7 @@ export const useAdminLiveStore = create<AdminLiveState>()(() => ({
   serverStateAt: 0,
   serverDownAt: null,
   backAt: null,
+  activityAt: 0,
 }))
 
 export function setAdminLive(patch: Partial<AdminLiveState>): void {
@@ -32,7 +35,7 @@ export function setAdminLive(patch: Partial<AdminLiveState>): void {
 
 /** Back to the initial state: the flags belong to one server session, so a new one (or a sign-out) starts clean. */
 export function resetAdminLive(): void {
-  useAdminLiveStore.setState({ socketUp: false, restartRequired: false, serverState: 'running', serverStateAt: 0, serverDownAt: null, backAt: null })
+  useAdminLiveStore.setState({ socketUp: false, restartRequired: false, serverState: 'running', serverStateAt: 0, serverDownAt: null, backAt: null, activityAt: 0 })
 }
 
 /** What the power state of the server is made of; the machine below moves it. */

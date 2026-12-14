@@ -1,14 +1,13 @@
-// One plugin's page (board PL-Plugin), installed or only in the catalogue: its picture, name and state with Disable or Enable (or Install); the update offer; the settings area; every version with what is new (Newest, Installed, For older servers, Update to this, Install this version); what it is (version, owner, repository, settings file); and Uninstall.
+// One plugin's page (board PL-Plugin), installed or only in the catalogue: its picture, name and state with Disable or Enable (or Install); the update offer; the settings area; every version with what is new (Newest, Installed with Reinstall, For older servers, Update to this, Install this version; one row per version number, the build Jellyfin installs); what it is (version, owner, repository, settings file); and Uninstall.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { nav } from '../../../app/nav'
 import { usePluginList } from '../api/plugins'
-import { BlockEmpty, BlockLoading } from '../overview/BlockStates'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { Badge } from '../ui/Badge'
 import { DangerStrip } from '../ui/DangerStrip'
-import { FormRow, RowValue } from '../ui/FormRow'
-import { LineIcon } from '../ui/LineIcon'
+import { FormRow, RowValue } from '../../../ui/web/FormRow'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelColumns } from '../ui/Panel'
 import { PluginIcon } from './PluginIcon'
@@ -17,6 +16,8 @@ import { compareVersions, majorMinor, newestCompatible, pluginState, versionsFor
 import { SettingsArea } from './SettingsArea'
 import { StateBadge } from './StateBadge'
 import { usePluginActions } from './usePluginActions'
+import { normalizeId } from '../../../lib/ids'
+import { BlockEmpty, BlockLoading } from '../ui/BlockStates'
 
 /** A changelog's lines: "- x" and "* x" become bullets, "### Heading" a heading, the rest text. */
 function Changelog({ text }: { text: string }) {
@@ -43,7 +44,7 @@ export function PluginDetail({ id }: { id: string }) {
   const { list, serverVersion } = usePluginList()
   const actions = usePluginActions()
   const [open, setOpen] = useState<string | null>(null)
-  const entry = list?.find((e) => e.id === id.replace(/-/g, '').toLowerCase())
+  const entry = list?.find((e) => e.id === normalizeId(id))
   const parent = { label: t('web_admin_shell_subject_plugins'), to: nav.admin.plugins() }
   if (!list) {
     return (
@@ -85,21 +86,21 @@ export function PluginDetail({ id }: { id: string }) {
         end={
           isInstalled ? (
             state === 'disabled' ? (
-              <AdminButton kind="text" onClick={() => actions.enable(entry)} data-admin-action="enable-plugin">
+              <WebButton kind="text" onClick={() => actions.enable(entry)} data-admin-action="enable-plugin">
                 {t('web_admin_plugins_enable')}
-              </AdminButton>
+              </WebButton>
             ) : (
               state !== 'restart' && (
-                <AdminButton kind="text" onClick={() => actions.disable(entry)} data-admin-action="disable-plugin">
+                <WebButton kind="text" onClick={() => actions.disable(entry)} data-admin-action="disable-plugin">
                   {t('web_admin_plugins_disable')}
-                </AdminButton>
+                </WebButton>
               )
             )
           ) : (
             newest && (
-              <AdminButton kind="primary" onClick={() => actions.install(entry, newest)} data-admin-action="install-plugin">
+              <WebButton kind="primary" onClick={() => actions.install(entry, newest)} data-admin-action="install-plugin">
                 {t('web_admin_plugins_install')}
-              </AdminButton>
+              </WebButton>
             )
           )
         }
@@ -110,9 +111,9 @@ export function PluginDetail({ id }: { id: string }) {
           <span>
             <strong>{t('web_admin_plugins_update_title', { p1: entry.update.version })}</strong> {t('web_admin_plugins_update_body', { p1: entry.installed?.Version ?? '' })}
           </span>
-          <AdminButton kind="primary" onClick={() => actions.install(entry, entry.update!)} data-admin-action="update-plugin">
+          <WebButton kind="primary" onClick={() => actions.install(entry, entry.update!)} data-admin-action="update-plugin">
             {t('web_admin_plugins_update_to', { p1: entry.update.version })}
-          </AdminButton>
+          </WebButton>
         </div>
       )}
       <PanelColumns
@@ -142,7 +143,15 @@ export function PluginDetail({ id }: { id: string }) {
                           <span className={styles.versionEnd}>
                             {v === newest && !mine && <Badge tone="pri">{t('web_admin_plugins_newest')}</Badge>}
                             {mine ? (
-                              <Badge tone="ok">{t('web_admin_plugins_installed_badge')}</Badge>
+                              <>
+                                <Badge tone="ok">{t('web_admin_plugins_installed_badge')}</Badge>
+                                {/* the same number again, e.g. the Jellyfin 12 build of a plugin installed as its 10.11 build */}
+                                {entry.reinstall && v.compatible && state !== 'restart' && state !== 'deleted' && (
+                                  <button type="button" className={styles.updateLink} onClick={() => actions.reinstall(entry, v)} data-admin-version-reinstall={v.version}>
+                                    {t('web_admin_plugins_reinstall')}
+                                  </button>
+                                )}
+                              </>
                             ) : !v.compatible ? (
                               <Badge>{t('web_admin_plugins_for_older')}</Badge>
                             ) : (

@@ -2,25 +2,15 @@
 import type { Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
 import type { AdminApi } from '../fixtures/adminApi'
+import { seerrInBrowser } from '../../tools/shots/seerrInBrowser.ts'
 
 const DAY = 86_400_000
 
 interface Fixture {
   arrived: number
   waiting: number
-}
-
-/** Links the signed-in Jellyfin user to a pretend Seerr account (`permissions`: 2 admin, 32 request only). */
-async function linkSeerr(page: Page) {
-  await page.evaluate(() => {
-    const raw = JSON.parse(localStorage.getItem('wholphin.session.v1') ?? '{}') as { state?: { mostRecent?: { serverId?: string; userId?: string } } }
-    const cur = raw.state?.mostRecent
-    const norm = (s: string) => s.replace(/-/g, '').toLowerCase()
-    const key = `${norm(cur?.serverId ?? '')}:${norm(cur?.userId ?? '')}`
-    const links = JSON.parse(localStorage.getItem('wholphin.seerr.links.v1') ?? '{}') as Record<string, unknown>
-    links[key] = { method: 'jellyfin', username: 'invented-admin', seerrUserId: 1, linkedAt: Date.now() }
-    localStorage.setItem('wholphin.seerr.links.v1', JSON.stringify(links))
-  })
+  /** Requests refused because they would have reached Seerr itself (tools/shots/seerrInBrowser.ts). */
+  blocked: string[]
 }
 
 /** Answers every Seerr call in the browser: nothing reaches a real Seerr. Returns how the invented requests split. */
@@ -48,29 +38,24 @@ async function mockSeerr(page: Page, adminApi: AdminApi, permissions: number): P
     { id: 201, status: 2, type: 'tv', createdAt: new Date(now - 3 * DAY).toISOString(), requestedBy: who(1), media: { tmdbId: 8002 } },
     { id: 202, status: 3, type: 'movie', createdAt: new Date(now - 4 * DAY).toISOString(), requestedBy: who(2), media: { tmdbId: 8003 } },
   ]
-  await page.route('**/seerr-proxy/**', (route) => {
-    const url = new URL(route.request().url())
-    const path = url.pathname.replace(/^.*\/api\/v1/, '')
-    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    if (path === '/settings/public') return json({ initialized: true, applicationTitle: 'Invented Seerr', mediaServerLogin: true })
-    if (path === '/auth/me') return json({ id: 1, displayName: 'Invented Admin', permissions })
+  const { blocked } = await seerrInBrowser(page, ({ path, query }) => {
+    if (path === '/settings/public') return { json: { initialized: true, applicationTitle: 'Invented Seerr', mediaServerLogin: true } }
+    if (path === '/auth/me') return { json: { id: 1, displayName: 'Invented Admin', permissions } }
     if (path === '/request') {
-      const take = Number(url.searchParams.get('take') ?? 20)
-      const skip = Number(url.searchParams.get('skip') ?? 0)
-      return json({ pageInfo: { page: Math.floor(skip / take) + 1, pages: Math.ceil(results.length / take), results: results.length, pageSize: take }, results: results.slice(skip, skip + take) })
+      const take = Number(query.get('take') ?? 20)
+      const skip = Number(query.get('skip') ?? 0)
+      return { json: { pageInfo: { page: Math.floor(skip / take) + 1, pages: Math.ceil(results.length / take), results: results.length, pageSize: take }, results: results.slice(skip, skip + take) } }
     }
-    if (/^\/movie\/\d+$/.test(path)) return json({ id: Number(path.split('/')[2]), title: `Invented Film ${path.split('/')[2]}`, releaseDate: '2025-05-01' })
-    if (/^\/tv\/\d+$/.test(path)) return json({ id: Number(path.split('/')[2]), name: `Invented Show ${path.split('/')[2]}`, firstAirDate: '2024-02-01' })
-    return json({})
+    if (/^\/movie\/\d+$/.test(path)) return { json: { id: Number(path.split('/')[2]), title: `Invented Film ${path.split('/')[2]}`, releaseDate: '2025-05-01' } }
+    if (/^\/tv\/\d+$/.test(path)) return { json: { id: Number(path.split('/')[2]), name: `Invented Show ${path.split('/')[2]}`, firstAirDate: '2024-02-01' } }
+    return { json: {} }
   })
-  return { arrived: items.length, waiting: 3 }
+  return { arrived: items.length, waiting: 3, blocked }
 }
 
 test.describe('Statistics', () => {
   test('requests and who watched them: tiles that filter, chips with counts, "Nobody watched" with its age, people', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
     const fx = await mockSeerr(page, adminApi, 2)
-    await app.goto('/admin')
-    await linkSeerr(page)
     await app.goto('/admin/statistics')
     const root = app.pageRoot
     await expect(root.getByRole('heading', { level: 1, name: 'Statistics' })).toBeVisible()
@@ -106,16 +91,16 @@ test.describe('Statistics', () => {
     await root.getByRole('button', { name: /^All/ }).first().click()
     await root.getByRole('textbox', { name: 'Search titles' }).fill('Invented Show')
     await expect(root.locator('[data-admin-stats-request]')).toHaveCount(1)
+    expect(fx.blocked).toEqual([])
   })
 
   test('a Seerr account that sees only its own requests: the note and Jellyfin’s part', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
-    await mockSeerr(page, adminApi, 32)
-    await app.goto('/admin')
-    await linkSeerr(page)
+    const fx = await mockSeerr(page, adminApi, 32)
     await app.goto('/admin/statistics')
     const root = app.pageRoot
     await expect(root.locator('[data-admin-stats-noseerr]')).toContainText('Showing only what Jellyfin knows')
     await expect(root.locator('[data-admin-figure="plays"]')).toBeVisible()
     await expect(root.locator('[data-admin-stats-request]')).toHaveCount(0)
+    expect(fx.blocked).toEqual([])
   })
 })

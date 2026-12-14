@@ -1,16 +1,17 @@
+// @vitest-environment jsdom
 import type { BaseItemDto, MediaSourceInfo, MediaStream } from '@jellyfin/sdk/lib/generated-client/models'
-import { describe, expect, it } from 'vitest'
-import { TrackIndex } from '../../playback/engine/streamChoice'
+import { describe, expect, it, vi } from 'vitest'
+import { TrackIndex } from '../../../api/playback/streamChoice'
 import { testT as t, ud } from '../../common/testT'
 import { playlistMediaType } from '../playlist/playlistModel'
-import { gridSortParams } from '../../browse/model/sort'
-import { directorNames, genreText, personDates, personRole, yearsBetween } from './detailText'
+import { gridSortParams } from '../../../lib/library/sort'
+import { directorNames, genreText, personDates, personRole, yearsBetween } from '../../common/detailText'
 import { groupExtras } from './extras'
-import { entryIdFor } from './playlists'
-import { trackEntries, versionEntries } from './streamChooser'
-import { computeChosenStreams, hasSavedChoices, languageName, streamChips, streamDisplayTitle } from './streams'
+import { entryIdFor } from '../../common/playlists'
+import { trackEntries, versionEntries } from '../../common/streamChooser'
+import { computeChosenStreams, hasSavedChoices, streamChips, streamDisplayTitle } from '../../common/streams'
 import { sortedListDeps } from './sortOptions'
-import { remoteTrailers } from './trailers'
+import { openTrailer, remoteTrailers } from '../../common/trailers'
 
 const stream = (s: Partial<MediaStream>): MediaStream => ({ ...s }) as MediaStream
 
@@ -34,13 +35,6 @@ const movie: BaseItemDto = {
 }
 
 describe('streams', () => {
-  it('languageName: Unknown for missing / und, display name otherwise', () => {
-    expect(languageName(t, null, 'en')).toBe('Unknown')
-    expect(languageName(t, 'und', 'en')).toBe('Unknown')
-    expect(languageName(t, 'eng', 'en')).toBe('English')
-    expect(languageName(t, 'fre', 'en')).toBe('French')
-  })
-
   it('streamDisplayTitle joins language, codec, layout and flags', () => {
     expect(streamDisplayTitle(t, aEn, true, 'en')).toBe('English AAC stereo (Default)')
     expect(streamDisplayTitle(t, aFr, false, 'en')).toBe('French DD 5.1')
@@ -168,6 +162,16 @@ describe('trailers', () => {
     expect(r.map((x) => x.name)).toEqual(['Official Trailer', 'Trailer', 'Clip', 'Teaser Trailer'])
     expect(r[0]).toMatchObject({ kind: 'remote', subtitle: 'YouTube' })
     expect(r[1]).toMatchObject({ subtitle: null })
+  })
+
+  it('opens only web links (a server could send javascript: or data:)', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const remote = (url: string) => ({ kind: 'remote' as const, name: 'T', url, subtitle: null })
+    for (const url of ['javascript:alert(1)', 'data:text/html,x', 'not a url']) openTrailer(remote(url), () => undefined)
+    expect(open).not.toHaveBeenCalled()
+    openTrailer(remote('https://www.youtube.com/watch?v=1'), () => undefined)
+    expect(open).toHaveBeenCalledWith('https://www.youtube.com/watch?v=1', '_blank', 'noopener,noreferrer')
+    open.mockRestore()
   })
 })
 

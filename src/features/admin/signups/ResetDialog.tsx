@@ -4,26 +4,37 @@ import { useTranslation } from 'react-i18next'
 import { isSignupError, type SignupRow } from '../../../api/signup'
 import { isolate } from '../../../lib/bidi'
 import { useUsersList } from '../api/users'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
-import { CheckList } from '../ui/CheckList'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { CheckList } from '../../../ui/web/CheckList'
 import { adminWhen } from '../ui/adminWhen'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
 import { ResetError, runReset, type ResetStep } from './approval'
 import { describeSignupFailure, useApprovalDeps, useDevicesOf, useRefreshAfterDecision } from './signupQueries'
 import { deviceSeen, durationText, findAccount, languageName } from './signupsModel'
 import { useLockoutEnforced } from '../users/lockout'
+import form from '../../../ui/web/DialogForm.module.css'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
+import { FieldError } from '../../../ui/web/FieldError'
 import styles from './Signups.module.css'
+import listCss from '../ui/WaitingList.module.css'
 
 /** `onLink`: after an approval that goes out as a link (F3), open the set-up link dialog for the approved row. */
 export function ResetDialog({ row, now, onClose, onLink }: { row: SignupRow | null; now: number; onClose: () => void; onLink: (approved: SignupRow) => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   return (
-    <AdminDialog open={!!row} onClose={onClose} label={row ? t('web_admin_signups_reset_title', { p1: row.username }) : undefined} size="form" busy={busy} marker="admin-signup-reset">
+    <WebDialog open={!!row} onClose={onClose} title={
+        row && (
+          <>
+            <LineIcon name="key" /> {t('web_admin_signups_reset_title', { p1: isolate(row.username) })}
+          </>
+        )
+      }
+      label={row ? t('web_admin_signups_reset_title', { p1: row.username }) : undefined} size="form" busy={busy} marker="admin-signup-reset">
       {row && <ResetForm key={row.id} row={row} now={now} onClose={onClose} onLink={onLink} onBusy={setBusy} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -34,7 +45,9 @@ function ResetForm({ row, now, onClose, onLink, onBusy }: { row: SignupRow; now:
   const deps = useApprovalDeps()
   const refresh = useRefreshAfterDecision()
   const lockoutWorks = useLockoutEnforced()
-  const account = users.data ? findAccount(row.username, users.data, lockoutWorks) : undefined
+  const found = users.data ? findAccount(row.username, users.data, lockoutWorks) : undefined
+  // several accounts of this name count as none: Approve stays off (security review 12, N3)
+  const account = found === undefined ? undefined : found.kind === 'one' ? found.account : null
   const devices = useDevicesOf(account && !account.admin ? account.id : null)
   const seen = devices.data && account ? deviceSeen(row.deviceId, devices.data, account.id) : undefined
   const [step, setStep] = useState<ResetStep | null>(null)
@@ -85,16 +98,13 @@ function ResetForm({ row, now, onClose, onLink, onBusy }: { row: SignupRow; now:
 
   return (
     <form
-      className={styles.form}
+      className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
       }}
       data-admin-signup-reset-form
     >
-      <h2 className={styles.formTitle} dir="auto">
-        <LineIcon name="key" /> {t('web_admin_signups_reset_title', { p1: isolate(row.username) })}
-      </h2>
       <p className={styles.summary}>
         <span dir="auto">{row.username}</span>
         {' · '}
@@ -107,17 +117,23 @@ function ResetForm({ row, now, onClose, onLink, onBusy }: { row: SignupRow; now:
 
       <dl className={styles.facts}>
         <dt>{t('web_admin_signups_reset_account')}</dt>
-        <dd data-admin-signup-reset-account={account === undefined ? 'loading' : account === null ? 'missing' : account.admin ? 'admin' : account.lockedOut ? 'locked' : account.disabled ? 'disabled' : 'found'}>
+        <dd
+          data-admin-signup-reset-account={
+            account === undefined ? 'loading' : found?.kind === 'many' ? 'ambiguous' : account === null ? 'missing' : account.admin ? 'admin' : account.lockedOut ? 'locked' : account.disabled ? 'disabled' : 'found'
+          }
+        >
           {account === undefined ? (
             '…'
+          ) : found?.kind === 'many' ? (
+            <span className={listCss.warnText}>{t('web_admin_signups_reset_ambiguous')}</span>
           ) : account === null ? (
-            <span className={styles.warnText}>{t('web_admin_signups_reset_missing')}</span>
+            <span className={listCss.warnText}>{t('web_admin_signups_reset_missing')}</span>
           ) : account.admin ? (
-            <span className={styles.warnText}>{t('web_admin_signups_reset_admin')}</span>
+            <span className={listCss.warnText}>{t('web_admin_signups_reset_admin')}</span>
           ) : account.lockedOut ? (
-            <span className={styles.warnText}>{t('web_admin_signups_reset_locked')}</span>
+            <span className={listCss.warnText}>{t('web_admin_signups_reset_locked')}</span>
           ) : account.disabled ? (
-            <span className={styles.warnText}>{t('web_admin_signups_reset_disabled')}</span>
+            <span className={listCss.warnText}>{t('web_admin_signups_reset_disabled')}</span>
           ) : (
             t('web_admin_signups_reset_found')
           )}
@@ -142,7 +158,7 @@ function ResetForm({ row, now, onClose, onLink, onBusy }: { row: SignupRow; now:
         {others > 0 && (
           <>
             <dt>{t('web_admin_signups_reset_others_label')}</dt>
-            <dd className={styles.warnText}>{t('web_admin_signups_reset_others', { count: others })}</dd>
+            <dd className={listCss.warnText}>{t('web_admin_signups_reset_others', { count: others })}</dd>
           </>
         )}
       </dl>
@@ -170,23 +186,19 @@ function ResetForm({ row, now, onClose, onLink, onBusy }: { row: SignupRow; now:
       </p>
 
       {step && (
-        <p className={styles.help} role="status" data-admin-signup-step={step}>
+        <p className={form.help} role="status" data-admin-signup-step={step}>
           {t(`web_admin_signups_reset_step_${step}`)}
         </p>
       )}
-      {error && (
-        <p className={styles.error} role="alert" data-admin-signup-error>
-          {error}
-        </p>
-      )}
-      <div className={styles.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose} disabled={step != null}>
-          {t('web_admin_signups_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" type="submit" disabled={!ready} loading={step != null} data-admin-signup-reset-submit>
+      {error && <FieldError data-admin-signup-error>{error}</FieldError>}
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose} disabled={step != null}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" type="submit" disabled={!ready} loading={step != null} data-admin-signup-reset-submit>
           {t(viaLink ? 'web_admin_signups_reset_submit_link' : row.jellyfinUserId ? 'web_admin_signups_reset_finish' : 'web_admin_signups_reset_submit')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </form>
   )
 }

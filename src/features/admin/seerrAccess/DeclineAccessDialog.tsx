@@ -3,10 +3,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AccessRow } from '../../../api/seerrAccess/types'
 import { isolate } from '../../../lib/bidi'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { Confirm } from '../../../ui/web/Confirm'
 import { notice } from '../ui/notices'
-import { TextInput } from '../ui/TextInput'
-import { errorKey, REASON_KEY } from './accessModel'
+import { useAdminAction } from '../ui/useAdminAction'
+import { TextInput } from '../../../ui/web/TextInput'
+import { errorKey, reasonKey } from './accessModel'
 import { accessAdminApi, useRefreshAccess } from './accessQueries'
 import styles from './DeclineAccessDialog.module.css'
 
@@ -16,8 +17,8 @@ const NOTE_MAX = 200
 export function DeclineAccessDialog({ row, onClose }: { row: AccessRow | null; onClose: () => void }) {
   const { t } = useTranslation()
   const refresh = useRefreshAccess()
-  const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const { busy, run } = useAdminAction((e) => t('web_admin_access_decline_failed', { p1: isolate(row?.name ?? ''), p2: t(errorKey(e)) }), refresh)
   if (!row) return null
   const name = isolate(row.name)
   const close = () => {
@@ -27,24 +28,18 @@ export function DeclineAccessDialog({ row, onClose }: { row: AccessRow | null; o
   const confirm = async () => {
     const api = accessAdminApi()
     if (!api) return
-    setBusy(true)
-    try {
+    await run(async () => {
       const why = note.trim()
       await api.decline(row.id, why ? { reason: why } : undefined)
       notice(t('web_admin_access_declined_notice', { p1: name }))
       close()
-    } catch (e) {
-      notice(t('web_admin_access_decline_failed', { p1: name, p2: t(errorKey(e)) }), { kind: 'error' })
-    } finally {
-      setBusy(false)
-      void refresh()
-    }
+    })
   }
-  const facts = [row.name, t(REASON_KEY[row.reason]), row.note ? `“${row.note}”` : null]
+  const facts = [row.name, t(reasonKey(row)), row.note ? `“${row.note}”` : null]
     .filter(Boolean)
     .join(' · ')
   return (
-    <AdminConfirm
+    <Confirm
       open
       title={t('web_admin_access_decline_title', { p1: name })}
       body={
@@ -52,7 +47,6 @@ export function DeclineAccessDialog({ row, onClose }: { row: AccessRow | null; o
           {facts}
         </span>
       }
-      cancelLabel={t('web_admin_access_cancel')}
       confirmLabel={t('web_admin_access_decline')}
       tone="danger"
       busy={busy}
@@ -65,6 +59,6 @@ export function DeclineAccessDialog({ row, onClose }: { row: AccessRow | null; o
         <TextInput value={note} onChange={setNote} label={t('web_admin_access_decline_note', { p1: name })} width="full" maxLength={NOTE_MAX} name="decline-note" />
       </label>
       <p className={styles.help}>{t('web_admin_access_decline_help', { p1: name })}</p>
-    </AdminConfirm>
+    </Confirm>
   )
 }

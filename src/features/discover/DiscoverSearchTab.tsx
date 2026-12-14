@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router'
-import { useDiscoverSearch } from '../../api/seerr'
-import { CardGrid, SearchField } from '../../ui'
-import { DiscoverCard } from './DiscoverCard'
-import { clearDiscoverBackdrop } from './backdropStore'
+import { useTitleSearch } from '../../api/seerr'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
+import { setParam } from '../../lib/url'
+import { SearchField } from '../../ui'
+import { DiscoverCardGrid } from './DiscoverCardGrid'
+import { clearBackdrop } from '../../app/backdrop'
 import styles from './DiscoverSearchTab.module.css'
-import { itemDestinationHref } from './links'
+import { itemDestinationHref } from '../common/requests/links'
 
 /** Upstream debounce before searching while typing. */
 const DEBOUNCE_MS = 750
@@ -21,31 +23,21 @@ export function DiscoverSearchTab() {
   const [params, setParams] = useSearchParams()
   const committed = params.get('q') ?? ''
   const [text, setText] = useState(committed)
-  useEffect(() => clearDiscoverBackdrop(), [])
+  useEffect(() => clearBackdrop(), [])
 
   const commit = (q: string) => {
     if (q === committed) return
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p)
-        if (q) next.set('q', q)
-        else next.delete('q')
-        return next
-      },
-      { replace: true },
-    )
+    setParam(setParams, 'q', q)
   }
 
   const commitRef = useRef(commit)
   useEffect(() => {
     commitRef.current = commit
   })
-  useEffect(() => {
-    const timer = setTimeout(() => commitRef.current(text), DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [text])
+  const settled = useDebouncedValue(text, DEBOUNCE_MS)
+  useEffect(() => commitRef.current(settled), [settled])
 
-  const results = useDiscoverSearch(committed)
+  const results = useTitleSearch(committed)
   // Upstream `SearchCombinedResults`: "Results" placeholder with "Searching…", the error message in the error
   // colour, or "No results"; otherwise the "Results" title above the grid (`SearchGrid`).
   const placeholder = (message: string, error = false) => (
@@ -66,14 +58,7 @@ export function DiscoverSearchTab() {
     body = (
       <section className={styles.results}>
         <h2 className={styles.resultsTitle}>{t('results')}</h2>
-        <CardGrid
-          count={list.length}
-          columns={{ kind: 'auto', minCardWidth: 140 }}
-          gap={16}
-          restoreKey={`discover-search-${location.key}`}
-          getItemKey={(i) => `${list[i].type}-${list[i].id}`}
-          renderItem={(i) => <DiscoverCard item={list[i]} href={itemDestinationHref(list[i])} width="fill" index={i} />}
-        />
+        <DiscoverCardGrid items={list} hrefOf={itemDestinationHref} restoreKey={`discover-search-${location.key}`} />
       </section>
     )
   }

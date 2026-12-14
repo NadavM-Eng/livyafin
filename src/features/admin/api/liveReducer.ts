@@ -12,7 +12,7 @@ export interface LiveSink {
   /** `updater` gets the cached value (or undefined) and returns the new one. */
   update: <T>(key: QueryKey, updater: (prev: T | undefined) => T | undefined) => void
   invalidate: (key: QueryKey) => void
-  flags: (patch: { restartRequired?: boolean }) => void
+  flags: (patch: { restartRequired?: boolean; activityAt?: number }) => void
   /** A restart or shutdown message: the machine of `liveStore.reducePower` takes it from here. */
   power: (state: Exclude<ServerPowerState, 'running'>, at: number) => void
 }
@@ -95,6 +95,7 @@ export function applyLiveMessage(msg: LiveMessage, sink: LiveSink, nowMs: number
       // admin comes back to the tab). So every page about people is read again.
       sink.invalidate(adminKeys.activityArea())
       invalidateAll(sink, liveTargets.people())
+      sink.flags({ activityAt: nowMs })
       return
     case 'UserUpdated':
     case 'UserDeleted':

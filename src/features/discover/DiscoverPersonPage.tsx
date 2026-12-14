@@ -2,13 +2,13 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { usePersonCredits, type DiscoverItem } from '../../api/seerr'
-import { CardGrid, ErrorMessage, LoadingPage, type CardGridHandle } from '../../ui'
+import { isolate } from '../../lib/bidi'
+import { ErrorMessage, LoadingPage, type CardGridHandle } from '../../ui'
 import { loadScroll } from '../../ui/rows/scrollMemory'
-import { DiscoverCard } from './DiscoverCard'
-import { clearDiscoverBackdrop } from './backdropStore'
+import { DiscoverCardGrid } from './DiscoverCardGrid'
+import { clearBackdrop } from '../../app/backdrop'
 import styles from './DiscoverDetails.module.css'
-import { discoveredItemHref } from './links'
-import { isolate } from './seerrText'
+import { discoveredItemHref } from '../common/requests/links'
 
 /**
  * `DiscoverPersonPage`: "Discover: <name>" over the person's combined credits (cast + crew, de-duplicated,
@@ -19,7 +19,7 @@ export function DiscoverPersonPage({ id, name, startIndex }: { id: number; name:
   const { t } = useTranslation()
   const location = useLocation()
   const credits = usePersonCredits(id)
-  useEffect(() => clearDiscoverBackdrop(), [])
+  useEffect(() => clearBackdrop(), [])
   const title = name ? t('web_seerr_discover_title', { p1: t('discover'), p2: isolate(name) }) : t('discover')
 
   return (
@@ -48,15 +48,6 @@ function PersonGrid({ items, startIndex, restoreKey }: { items: DiscoverItem[]; 
     }
   }, [startIndex, items.length])
   return (
-    <CardGrid
-      ref={grid}
-      count={items.length}
-      columns={{ kind: 'auto', minCardWidth: 140 }}
-      gap={16}
-      restoreKey={restoreKey}
-      getItemKey={(i) => `${items[i].type}-${items[i].id}`}
-      empty={<p className={styles.empty}>{t('no_results')}</p>}
-      renderItem={(i) => <DiscoverCard item={items[i]} href={discoveredItemHref(items[i])} width="fill" index={i} />}
-    />
+    <DiscoverCardGrid ref={grid} items={items} hrefOf={discoveredItemHref} restoreKey={restoreKey} empty={<p className={styles.empty}>{t('no_results')}</p>} />
   )
 }

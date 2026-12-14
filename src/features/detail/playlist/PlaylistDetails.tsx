@@ -3,7 +3,7 @@ import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
 import { qk } from '../../../api/queryKeys'
-import { useApi, useSession } from '../../../api/session'
+import { useApi, useUserId } from '../../../api/session'
 import { useNav } from '../../../app/nav'
 import { toast } from '../../../app/toast'
 import { formatDuration, formatTimeOfDay, roundMinutesMs, roundSecondsMs, ticksToMs } from '../../../lib/format'
@@ -15,24 +15,26 @@ import { itemSubtitle, itemTitle } from '../../common/itemText'
 import { useTranslate } from '../../common/useTranslate'
 import { useMinuteClock } from '../common/useMinuteClock'
 import { getItemMenuHandlers } from '../../common/itemMenuHandlers'
-import { canEditPlaylist, entryIdFor, moveInPlaylist, playlistCanEditKey, playlistEntries, removeFromPlaylist } from '../common/playlists'
+import { canEditPlaylist, entryIdFor, moveInPlaylist, playlistCanEditKey, playlistEntries, removeFromPlaylist } from '../../common/playlists'
 import { sortedListDeps } from '../common/sortOptions'
-import { FullHeightPage } from '../../browse/components/TabbedPage'
-import { LibraryGrid, type GridSource, type ListRowArgs } from '../../browse/components/LibraryGrid'
-import { gridItemsParams, itemsLetterIndex, itemsPageFetcher } from '../../browse/data/gridRequests'
-import type { GridState } from '../../browse/data/useGridState'
-import { countFilters, DEFAULT_FILTER_OPTIONS, type GetItemsFilter } from '../../browse/model/filter'
-import { PLAYLIST_SORT_OPTIONS, type SortAndDirection } from '../../browse/model/sort'
-import { VIEW_OPTIONS_DEFAULT, type ViewOptions } from '../../browse/model/viewOptions'
+import { FullHeightPage } from '../../common/library/TabbedPage'
+import type { GridSource } from '../../../api/library/usePagedItems'
+import { LibraryGrid, type ListRowArgs } from '../../common/library/LibraryGrid'
+import { gridItemsParams, itemsLetterIndex, itemsPageFetcher } from '../../../api/library/gridRequests'
+import type { GridState } from '../../../api/library/useGridState'
+import { countFilters, DEFAULT_FILTER_OPTIONS, type GetItemsFilter } from '../../../lib/library/filter'
+import { PLAYLIST_SORT_OPTIONS, type SortAndDirection } from '../../../lib/library/sort'
+import { VIEW_OPTIONS_DEFAULT, type ViewOptions } from '../../../lib/library/viewOptions'
 import styles from './PlaylistDetails.module.css'
 import { playlistMediaType, type PlayMediaType } from './playlistModel'
+import { errorMessage } from '../../../lib/errors'
 
 /** `playlistDefaultViewOptions` (PlaylistDetails.kt:750): a list with the details pane, no spacing. */
 const PLAYLIST_VIEW_OPTIONS: ViewOptions = Object.freeze({ ...VIEW_OPTIONS_DEFAULT, spacing: 0, showDetails: true, type: 'LIST' })
 const DEFAULT_SORT: SortAndDirection = Object.freeze({ sort: 'Default', direction: 'Ascending' })
 const NO_FILTER: GetItemsFilter = Object.freeze({})
 
-const errorText = (t: (k: string) => string, err: unknown) => `${t('error')}: ${err instanceof Error ? err.message : String(err)}`
+const errorText = (t: (k: string) => string, err: unknown) => `${t('error')}: ${errorMessage(err)}`
 
 /**
  * Upstream `PlaylistDetails` (W/ui/detail/PlaylistDetails.kt): a `CollectionFolderViewContent` over the playlist
@@ -48,7 +50,7 @@ export function PlaylistDetails({ item }: { item: BaseItemDto }) {
   const api = useApi()
   const qc = useQueryClient()
   const go = useNav()
-  const userId = useSession()?.user.id ?? ''
+  const userId = useUserId()
   const id = item.Id ?? ''
   const [playAs, setPlayAs] = useState<{ index: number; target: BaseItemDto; shuffle: boolean; s: GridState } | null>(null)
 

@@ -1,5 +1,6 @@
 // The control row has a volume control (web addition) and the audio-track button side by side: a speaker means
 // volume only, the track list is a music note. Upstream's speaker on the audio button looked like a second volume.
+// @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { usePlaybackStore } from '../engine'

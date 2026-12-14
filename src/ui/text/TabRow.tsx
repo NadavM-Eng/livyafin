@@ -1,3 +1,5 @@
+import { observeResize } from '../lib/observeResize'
+import { scrollBehavior } from '../../lib/media'
 import clsx from 'clsx'
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { hiddenEdges, snapToTabStart } from '../lib/tabScroll'
@@ -37,13 +39,11 @@ export function TabRow({ tabs, selectedKey, onSelect, label, className }: TabRow
     }
     update()
     r.addEventListener('scroll', update, { passive: true })
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null
-    ro?.observe(r)
     // a tab growing (web fonts arriving, a new language) changes the content width, not the row's
-    if (r.lastElementChild) ro?.observe(r.lastElementChild)
+    const stop = observeResize(r.lastElementChild ? [r, r.lastElementChild] : r, update)
     return () => {
       r.removeEventListener('scroll', update)
-      ro?.disconnect()
+      stop()
     }
   }, [tabs.length])
 
@@ -61,8 +61,7 @@ export function TabRow({ tabs, selectedKey, onSelect, label, className }: TabRow
     // Web: the strip then starts at a tab's start edge, so the first visible tab is never cut mid-word
     const starts = [...r.querySelectorAll<HTMLElement>('[data-tab-key]')].map(startOf)
     const target = snapToTabStart(Math.max(0, start - offset), starts, start, el.offsetWidth, r.clientWidth)
-    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
-    r.scrollTo({ left: rtl ? -target : target, behavior: smooth ? 'smooth' : 'auto' })
+    r.scrollTo({ left: rtl ? -target : target, behavior: scrollBehavior() })
   }, [selectedKey])
 
   return (

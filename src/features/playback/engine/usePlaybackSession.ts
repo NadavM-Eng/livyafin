@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { getPlaybackEngine, usePlaybackStore } from './engine'
+import { getPlaybackEngine } from './engine'
+import { usePlaybackStore } from './store'
 import type { ExitReason, PlaybackDestination } from './types'
 
 /**

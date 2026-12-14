@@ -6,7 +6,7 @@
 }
 
 .words {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: inline-flex;
   align-items: center;
   gap: 10px;

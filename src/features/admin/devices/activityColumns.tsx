@@ -1,16 +1,18 @@
 // The columns of the activity tables (the log, one person's plays, one device's plays): date, time, who, event, item (linked), how far (with its bar), time watched, method, device (linked), client, IP and details, each with what it sorts by.
 import type { SessionInfoDto } from '@jellyfin/sdk/lib/generated-client/models'
-import type { TFunction } from 'i18next'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { nav } from '../../../app/nav'
 import type { ItemDetails } from '../api/activity'
+import { dayLabel } from '../ui/adminWhen'
 import { Avatar } from '../ui/Avatar'
 import type { TableColumn } from '../ui/DataTable'
-import { deviceKey, howFar, type ActivityEvent, type HowFar } from './activityModel'
+import { addressIn, deviceKey, howFar, type ActivityEvent, type HowFar } from './activityModel'
+import { qcDeviceLabel } from '../../../api/qcPopup/qcPopupText'
 import styles from './Devices.module.css'
 import { personActivity } from './useActivityParams'
+import { formatTimeOfDay } from '../../../lib/format'
 
 export interface RowContext {
   details: Map<string, ItemDetails> | undefined
@@ -46,22 +48,6 @@ function farOf(e: ActivityEvent, ctx: RowContext): HowFar {
 
 const farShare = (far: HowFar) => (far?.state === 'playing' || far?.state === 'part' ? far.share : far?.state === 'finished' ? 1 : null)
 
-/** The address in the server's note ("IP address: 192.0.2.10"). */
-export function ipOf(note: string | null): string | null {
-  const m = /\b(\d{1,3}(?:\.\d{1,3}){3})\b|((?:[0-9a-f]{1,4}:){2,}[0-9a-f:]*)/i.exec(note ?? '')
-  return m ? (m[1] ?? m[2] ?? null) : null
-}
-
-/** "Today", "Yesterday", else "Dec 3, 2026". */
-export function dateLabel(ms: number, now: number, lang: string, t: TFunction): string {
-  const d = new Date(now)
-  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  if (ms >= today) return t('web_admin_devices_today')
-  if (ms >= new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime()) return t('web_admin_devices_yesterday')
-  // the year only when it is not this year, as every admin date (ui/adminWhen)
-  return new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', ...(new Date(ms).getFullYear() === d.getFullYear() ? {} : { year: 'numeric' }) }).format(ms)
-}
-
 function KindIcon({ kind }: { kind: ActivityEvent['kind'] }) {
   const paths: Record<ActivityEvent['kind'], ReactNode> = {
     play: (
@@ -79,6 +65,7 @@ function KindIcon({ kind }: { kind: ActivityEvent['kind'] }) {
     ),
     change: <path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" />,
     system: <path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" />,
+    quickconnect: <path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 17.5h2" />,
   }
   return (
     <svg className={styles.kindIcon} data-kind={kind} viewBox="0 0 24 24" aria-hidden="true">
@@ -107,11 +94,15 @@ export function useActivityColumns(ctx: RowContext, kind: ActivityTableKind): Ta
           ? t('web_admin_devices_signed_in')
           : e.kind === 'failed'
             ? t('web_admin_devices_failed_signin')
-            : (e.text ?? '')
+            : e.qc
+              ? t(e.qc.what === 'notme' ? 'web_admin_devices_qc_notme' : 'web_admin_devices_qc_held')
+              : (e.text ?? '')
+    // a held-back Quick Connect's reason and whether it came from home (the event column says only what happened)
+    const qcDetails = (e: ActivityEvent) =>
+      e.qc ? [e.qc.why ? t(`web_admin_devices_qc_why_${e.qc.why}`) : null, e.qc.home ? t('web_admin_devices_qc_home') : null].filter(Boolean).join(' · ') || null : null
     const method = (e: ActivityEvent) => (e.method === 'direct' ? t('web_admin_overview_method_direct_play') : e.method === 'transcode' ? t('web_admin_devices_transcoding') : null)
-    const who = (e: ActivityEvent) => (e.userId ? (ctx.names.get(e.userId) ?? null) : null)
+    const who = (e: ActivityEvent) => (e.userId ? (ctx.names.get(e.userId) ?? null) : (e.qc?.name ?? null))
     const title = (e: ActivityEvent) => (e.kind === 'play' ? playTitle(e, e.itemId ? ctx.details?.get(e.itemId) : undefined) : null)
-    const time = new Intl.DateTimeFormat(ctx.lang, { hour: 'numeric', minute: '2-digit' })
 
     const all: TableColumn<ActivityEvent>[] = [
       {
@@ -120,7 +111,7 @@ export function useActivityColumns(ctx: RowContext, kind: ActivityTableKind): Ta
         width: 120,
         firstDesc: true,
         sortValue: (e) => e.at,
-        cell: (e) => <span className={styles.muted}>{dateLabel(e.at, ctx.now, ctx.lang, t)}</span>,
+        cell: (e) => <span className={styles.muted}>{dayLabel(e.at, ctx.now, ctx.lang)}</span>,
       },
       {
         id: 'time',
@@ -128,7 +119,7 @@ export function useActivityColumns(ctx: RowContext, kind: ActivityTableKind): Ta
         width: 96,
         firstDesc: true,
         sortValue: (e) => e.at,
-        cell: (e) => <span className={styles.muted}>{time.format(e.at)}</span>,
+        cell: (e) => <span className={styles.muted}>{formatTimeOfDay(new Date(e.at), ctx.lang)}</span>,
       },
       {
         id: 'who',
@@ -146,17 +137,25 @@ export function useActivityColumns(ctx: RowContext, kind: ActivityTableKind): Ta
                 </span>
               </Link>
             )
+          // a name typed on the asking device, not an account (security review d09): quoted, with invisible format
+          // characters shown, so a look-alike or a hidden direction mark cannot pass for a person
+          if (e.qc?.name)
+            return (
+              <span className={styles.muted} data-tip={t('web_admin_devices_qc_typed')}>
+                “<bdi>{e.qc.name.replace(/\p{Cf}/gu, '\uFFFD')}</bdi>”
+              </span>
+            )
           return <span className={styles.muted}>{t(e.kind === 'system' || e.kind === 'change' ? 'web_admin_devices_who_server' : 'web_admin_devices_who_unknown')}</span>
         },
       },
       {
         id: 'event',
         header: t('web_admin_devices_col_event'),
-        // wide enough for the usual events ("Scan media library", "Changed access for…")
-        width: 230,
+        // wide enough for the usual events ("Scan media library", "Changed access for…", "Quick Connect: held back")
+        width: 250,
         sortValue: event,
         cell: (e) => (
-          <span className={styles.what} data-tip={e.kind === 'failed' ? (e.text ?? undefined) : event(e)}>
+          <span className={styles.what} data-tip={e.kind === 'failed' ? (e.text ?? undefined) : [event(e), qcDetails(e)].filter(Boolean).join(' · ')}>
             <KindIcon kind={e.kind} />
             <span className={e.kind === 'failed' ? `${styles.whatText} ${styles.bad}` : styles.whatText} dir="auto">
               {event(e)}
@@ -230,6 +229,7 @@ export function useActivityColumns(ctx: RowContext, kind: ActivityTableKind): Ta
         width: 170,
         sortValue: (e) => e.device,
         cell: (e) => {
+          if (e.qc) return <span className={styles.muted}>{qcDeviceLabel(t, e.qc.device)}</span>
           if (!e.device) return null
           const id = ctx.deviceIds.get(deviceKey(e.device, e.client))
           return id ? (
@@ -244,14 +244,14 @@ export function useActivityColumns(ctx: RowContext, kind: ActivityTableKind): Ta
         },
       },
       { id: 'client', header: t('web_admin_devices_col_client'), width: 160, sortValue: (e) => e.client, cell: (e) => <span className={styles.muted}>{e.client}</span> },
-      { id: 'ip', header: t('web_admin_devices_col_ip'), width: 140, sortValue: (e) => ipOf(e.note), cell: (e) => <span className={styles.mono}>{ipOf(e.note)}</span> },
+      { id: 'ip', header: t('web_admin_devices_col_ip'), width: 140, sortValue: (e) => addressIn(e.note), cell: (e) => <span className={styles.mono}>{addressIn(e.note)}</span> },
       {
         id: 'details',
         header: t('web_admin_devices_col_details'),
         width: 260,
         sortValue: (e) => (e.kind === 'failed' ? e.text : e.note),
         cell: (e) => {
-          const text = e.kind === 'failed' ? [e.text, e.note].filter(Boolean).join(' · ') : e.kind === 'signin' ? null : e.note
+          const text = e.kind === 'failed' ? [e.text, e.note].filter(Boolean).join(' · ') : e.kind === 'signin' ? null : e.qc ? qcDetails(e) : e.note
           return (
             <span className={styles.muted} dir="auto" data-tip={text ?? undefined} data-tip-when="overflow">
               {text}
@@ -264,8 +264,8 @@ export function useActivityColumns(ctx: RowContext, kind: ActivityTableKind): Ta
   }, [t, ctx, kind])
 }
 
-/** The log: every column; client, IP, details and method hidden at first. */
-export const LOG_TABLE: ActivityTableKind = { without: [], hide: ['method', 'client', 'ip', 'details'] }
+/** The log: every column; client, details and method hidden at first (the IP shows, as in Jellyfin's own log: owner, d09). */
+export const LOG_TABLE: ActivityTableKind = { without: [], hide: ['method', 'client', 'details'] }
 /** One person's plays: no Who; event, client, IP and details hidden at first. */
 export const PERSON_TABLE: ActivityTableKind = { without: ['who'], hide: ['event', 'client', 'ip', 'details'] }
 /** One device's plays: no device, client or IP. */

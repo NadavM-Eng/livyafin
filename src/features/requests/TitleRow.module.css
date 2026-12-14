@@ -129,12 +129,6 @@
     padding-top: 2px;
   }
 
-  /* phone row buttons: 36 high, 10 side padding (R-Phone-Search) */
-  .action :global(button) {
-    height: 36px;
-    padding-inline: 10px;
-  }
-
   /* the status's second line is left out on phones */
   .status :global([data-request-sub]) {
     display: none;

@@ -1,4 +1,5 @@
 // The one way our server calls Seerr with its key: SEERR_URL only, no redirects, a time limit, a bounded answer, request headers built from scratch, and the acting Seerr user always named.
+import { rfc3986Query } from '../../src/lib/seerrQuery.ts'
 import { isMintedActor, type SeerrActor } from './actor.ts'
 
 /** Design: docs/spec/auth/seerr-no-sign-in-plan.md 2; security review 9, M1 to M3. */
@@ -82,7 +83,10 @@ export function createSeerrClient(opts: SeerrClientOptions) {
     const key = init.key ?? opts.key()
     if (!key) throw new SeerrUnavailable('no_key')
     const url = new URL(`${base.origin}${prefix}/api/v1${path}`)
-    if (init.query) url.search = init.query.toString()
+    // Seerr's request validator (express-openapi-validator) refuses a bare '+' and other reserved characters in a
+    // query value, so not URLSearchParams.toString() (space as '+'): each parsed key and value is encoded as Seerr's
+    // own client does (space as %20); the path and origin checks below still run on the finished URL
+    if (init.query) url.search = rfc3986Query(init.query)
     // the target never comes from a request: same origin and prefix as SEERR_URL, or nothing is sent
     if (url.origin !== base.origin || !url.pathname.startsWith(`${prefix}/api/v1/`)) throw new Error('Bad Seerr path')
 

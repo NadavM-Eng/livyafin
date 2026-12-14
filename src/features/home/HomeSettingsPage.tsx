@@ -1,6 +1,7 @@
+import { noHover } from '../../lib/media'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBlocker } from 'react-router'
-import { ConfirmDialog, ErrorMessage, LoadingPage } from '../../ui'
+import { ErrorMessage, LoadingPage } from '../../ui'
 import { findLibrary, type Library } from '../common/libraries'
 import { useTranslate } from '../common/useTranslate'
 import { configTitle } from './data/rowFetchers'
@@ -22,11 +23,11 @@ import { SaveHomeSettingsDialog } from './settings/SaveHomeSettingsDialog'
 import { SearchForDialog, type SearchForKind } from './settings/SearchForDialog'
 import { SourcePage } from './settings/SourcePage'
 import { useHomeSettingsEditor } from './settings/useHomeSettingsEditor'
+import { Confirm } from '../../ui/web/Confirm'
 
 /** `HomeSettingsViewModel.fetchRowData`: the preview loads 8 items per row. */
 const PREVIEW_LIMIT = 8
 
-const touchOnly = () => typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
 
 /**
  * Home customization (W/ui/main/settings/HomeSettingsPage.kt): the settings panel with its own inner back
@@ -109,7 +110,7 @@ export default function HomeSettingsPage() {
     const depth = stack.length
     const popped = depth < prevDepth.current
     prevDepth.current = depth
-    if (touchOnly() || !panel.current) return
+    if (noHover() || !panel.current) return
     const returnKey = popped ? stack[depth - 1].returnKey : undefined
     const target =
       (returnKey && panel.current.querySelector<HTMLElement>(`[data-hs-key="${CSS.escape(returnKey)}"] [data-focusable]`)) ||
@@ -242,7 +243,8 @@ export default function HomeSettingsPage() {
         {page()}
       </div>
       <HomePreview rows={preview} libraries={libraries} busy={editor.busy} showRow={showRow} label={t('web_home_preview')} />
-      <ConfirmDialog
+      <Confirm
+        tone="danger"
         open={confirm != null}
         title={t('confirm')}
         body={t('overwrite_local_settings')}

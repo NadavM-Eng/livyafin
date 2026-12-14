@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { dp, dpCss } from '../../../theme/scale'
 import { moveColumn, nextSort, resolveColumns, setWidth, sortRows, type ColumnShape, type SortValue, type TablePrefs, type TableSort } from './dataTableModel'
 import styles from './DataTable.module.css'
-import { RowMenu, type RowMenuItem } from './RowMenu'
+import { RowMenu, type RowMenuItem } from '../../../ui/web/RowMenu'
 import { useTablePrefs } from './tablePrefsStore'
 
 export interface TableColumn<R> extends ColumnShape {

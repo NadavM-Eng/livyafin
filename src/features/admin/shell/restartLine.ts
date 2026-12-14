@@ -31,8 +31,3 @@ export function restartLine(p: RestartLineInput, needed: boolean, now: number): 
   if (p.backAt != null && now - p.backAt < RESTART_BACK_MS) return { kind: 'back' }
   return needed ? { kind: 'needed' } : null
 }
-
-/** m:ss */
-export function elapsed(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}

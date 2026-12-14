@@ -6,8 +6,9 @@ import { adminPlaybackScenes } from './admin-playback.ts'
 import { adminLibrariesScenes } from './admin-libraries.ts'
 import { adminMotionScenes } from './admin-motion.ts'
 import { adminOverviewScenes } from './admin-overview.ts'
+import { adminPluginsScenes } from './admin-plugins.ts'
 import { adminScrolledScenes } from './admin-scrolled.ts'
 import { adminServerScenes } from './admin-server.ts'
 import { adminUsersScenes } from './admin-users.ts'
 
-export const adminScenes: Scene[] = [...adminOverviewScenes, ...adminUsersScenes, ...adminServerScenes, ...adminLibrariesScenes, ...adminDevicesScenes, ...adminPlaybackScenes, ...adminAuditScenes, ...adminMotionScenes, ...adminScrolledScenes]
+export const adminScenes: Scene[] = [...adminOverviewScenes, ...adminUsersScenes, ...adminServerScenes, ...adminLibrariesScenes, ...adminDevicesScenes, ...adminPlaybackScenes, ...adminPluginsScenes, ...adminAuditScenes, ...adminMotionScenes, ...adminScrolledScenes]

@@ -2,12 +2,13 @@ import type { BaseItemDto, BaseItemPerson } from '@jellyfin/sdk/lib/generated-cl
 import { useState } from 'react'
 import { getPersonImageUrl, imagePx } from '../../../api/images'
 import { itemDestination, useNav } from '../../../app/nav'
-import { ContextMenu, FaIcon, ItemRow, MaterialIcon, PersonCard, contextMenuPoint, type MenuPoint } from '../../../ui'
+import { ContextMenu, FaIcon, ItemRow, MaterialIcon, PersonCard, contextMenuPoint, menuFrom, type MenuAt } from '../../../ui'
 import { useCardContext } from '../../common/cardAdapters'
+import { usePeopleFavorites } from './detailQueries'
 import { useLinkClick } from '../../common/links'
 import { useItemActions } from '../../common/useItemActions'
 import { useTranslate } from '../../common/useTranslate'
-import { personRole } from './detailText'
+import { personRole } from '../../common/detailText'
 
 /** `personRowCardWidth`. */
 const PERSON_WIDTH = 108
@@ -20,14 +21,15 @@ const CONTENT_PADDING = 8
  */
 export function PeopleRow({
   people,
-  favorites,
+  itemId,
   restoreKey,
   title,
   withMenu = true,
   focusPrefix = 'people',
 }: {
   people: BaseItemPerson[]
-  favorites: Record<string, boolean> | undefined
+  /** The title the people belong to (the menu's favourite flags are cached under it); rows without a menu pass none. */
+  itemId?: string
   restoreKey: string
   /** Row title (default "People"; the series overview uses "Cast & Crew" and "Guest stars"). */
   title?: string
@@ -41,7 +43,19 @@ export function PeopleRow({
   const linkClick = useLinkClick()
   const go = useNav()
   const actions = useItemActions()
-  const [menu, setMenu] = useState<{ person: BaseItemPerson; point: MenuPoint | null } | null>(null)
+  const [menu, setMenu] = useState<{ person: BaseItemPerson; point: MenuAt | null } | null>(null)
+  // the favourite flags are asked for when a menu first opens, then kept (a change refetches them); the menu waits for
+  // the answer, so its Favorite entry never shows or toggles a state it does not know
+  const [asked, setAsked] = useState(false)
+  const askNow = asked && withMenu && !!itemId && people.some((p) => !!p.Id)
+  const favoritesQ = usePeopleFavorites(itemId ?? '', people, askNow)
+  const favorites = favoritesQ.data
+  // pending until the first answer; an error shows the menu as before (nobody marked)
+  const waiting = askNow && favoritesQ.isPending
+  const openMenu = (person: BaseItemPerson, point: MenuAt | null) => {
+    setAsked(true)
+    setMenu({ person, point })
+  }
   if (people.length === 0) return null
   // The 108dp square the circle shows, in device pixels (bucketed so rows share cached files).
   const imgPx = imagePx(PERSON_WIDTH)
@@ -54,8 +68,6 @@ export function PeopleRow({
         itemWidth={PERSON_WIDTH}
         contentPadding={CONTENT_PADDING}
         restoreKey={restoreKey}
-        previousLabel={t('web_previous')}
-        nextLabel={t('web_next')}
         getItemKey={(i) => `${people[i].Id}:${i}`}
         renderItem={(i) => {
           const p = people[i]
@@ -73,18 +85,18 @@ export function PeopleRow({
                   withMenu
                     ? (e) => {
                         e.preventDefault()
-                        setMenu({ person: p, point: contextMenuPoint(e) })
+                        openMenu(p, contextMenuPoint(e) ?? menuFrom(e.currentTarget))
                       }
                     : undefined
                 }
-                onMore={withMenu ? () => setMenu({ person: p, point: null }) : undefined}
+                onMore={withMenu ? (button) => openMenu(p, menuFrom(button)) : undefined}
                 moreLabel={t('more')}
               />
             </div>
           )
         }}
       />
-      {menu && (
+      {menu && !waiting && (
         <ContextMenu
           open
           title={menu.person.Name ?? ''}

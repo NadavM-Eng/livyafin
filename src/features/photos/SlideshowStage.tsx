@@ -103,9 +103,7 @@ export function SlideshowStage(p: SlideshowStageProps) {
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return
-      // a press that dismissed a panel (ImageFilterDialog) is not a tap
-      if (e.defaultPrevented) return
-      if ((e.target as Element).closest('button, a, [role="slider"], [data-slideshow-overlay], [data-slideshow-filter]')) return
+      if ((e.target as Element).closest('button, a, [role="slider"], [data-slideshow-overlay]')) return
       el.setPointerCapture(e.pointerId)
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (pointers.size === 1) {
@@ -185,7 +183,7 @@ export function SlideshowStage(p: SlideshowStageProps) {
       }
     }
     const onWheel = (e: WheelEvent) => {
-      if ((e.target as Element).closest('[data-slideshow-overlay], [data-slideshow-filter]')) return
+      if ((e.target as Element).closest('[data-slideshow-overlay]')) return
       e.preventDefault()
       const cur = latest.current
       const pt = center(e.clientX, e.clientY)

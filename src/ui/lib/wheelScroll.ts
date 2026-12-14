@@ -1,5 +1,6 @@
 // Mouse-wheel scrolling of a horizontal row: a wheel turns up and down, the row runs sideways. For rows where the
 // wheel is meant to move the row itself (the episode strip: owner request). The TV has no wheel.
+import { scrollBehavior } from '../../lib/media'
 
 /** How far one unit of wheel travel moves the row: a notch (100 CSS px in Chromium) is about one episode card. */
 export const WHEEL_GAIN = 2
@@ -50,8 +51,7 @@ export function installWheelScroll(el: HTMLElement): () => void {
     target = to
     // scrollLeft runs 0 .. negative in a right-to-left row
     const rtl = getComputedStyle(el).direction === 'rtl'
-    const smooth = typeof matchMedia !== 'function' || !matchMedia('(prefers-reduced-motion: reduce)').matches
-    el.scrollTo({ left: rtl ? -to : to, behavior: smooth ? 'smooth' : 'auto' })
+    el.scrollTo({ left: rtl ? -to : to, behavior: scrollBehavior() })
     clearTimeout(settle)
     settle = setTimeout(() => (target = null), 250)
   }

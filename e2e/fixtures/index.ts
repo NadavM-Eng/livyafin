@@ -3,7 +3,8 @@
 //   api      the throwaway Jellyfin as the test user; user data it snapshots is restored     fixtures/api.ts
 //   adminApi the throwaway Jellyfin as its administrator: config snapshots, tracked wholphin-e2e-* objects (@admin) fixtures/adminApi.ts
 //   guard    (automatic) fails the test on console errors / failed requests                  fixtures/guard.ts
-// and, for every context: a stable per-worker device id (so the server's device list stays bounded), no CSS
+// a second try only for the tests on e2e/flaky.json (fixtures/flaky.ts);
+// and, for every context: the write guard switched off where the project names why (accountWrites), a stable per-worker device id (so the server's device list stays bounded), no CSS
 // animations (same stylesheet as the screenshot crawler), and on the keyboard-only project a check that the
 // test never used a pointer.
 import { test as base, expect } from '@playwright/test'
@@ -14,6 +15,7 @@ import { AdminApi } from './adminApi'
 import { acquireAdminLock } from './adminLock'
 import { App } from './app'
 import { e2eDeviceId } from './env'
+import { refuseUnlistedRetry } from './flaky'
 import { PageGuard } from './guard'
 
 export { expect }
@@ -22,6 +24,8 @@ export { expect }
 export interface SuiteOptions {
   /** The project must be driven with the keyboard only: any pointer event fails the test. */
   keyboardOnly: boolean
+  /** Why the project's pages may change accounts and sessions; unset, the write guard of tools/quiet-playwright.mjs refuses them. */
+  accountWrites: string | undefined
 }
 
 interface Fixtures {
@@ -32,6 +36,7 @@ interface Fixtures {
   guard: PageGuard
   /** device id the app reports for a context that starts without one (signed-out tests) */
   deviceId: string
+  _retryGate: void
   _keyboardOnlyCheck: void
 }
 
@@ -58,14 +63,26 @@ export const TAG = {
 
 export const test = base.extend<Fixtures & SuiteOptions, WorkerFixtures>({
   keyboardOnly: [false, { option: true }],
+  accountWrites: [undefined, { option: true }],
 
   // Playwright reads fixture dependencies from the destructuring pattern: `{}` = none.
+  // The first automatic fixture, so a refused retry ends before a browser starts.
+  _retryGate: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, provide, info) => {
+      refuseUnlistedRetry(info)
+      await provide()
+    },
+    { auto: true },
+  ],
+
   // oxlint-disable-next-line no-empty-pattern
   deviceId: async ({}, provide, info) => {
     await provide(e2eDeviceId(`${info.project.name}-w${info.parallelIndex}`))
   },
 
-  context: async ({ context, deviceId }, provide) => {
+  context: async ({ context, deviceId, accountWrites }, provide) => {
+    if (accountWrites) await context.addInitScript(() => void ((globalThis as { __wwAccountWrites?: boolean }).__wwAccountWrites = true))
     await context.addInitScript(
       ({ css, id }) => {
         try {
@@ -142,22 +159,27 @@ export const test = base.extend<Fixtures & SuiteOptions, WorkerFixtures>({
     { scope: 'worker' },
   ],
 
-  // oxlint-disable-next-line no-empty-pattern
-  adminApi: async ({}, provide, info) => {
-    const release = await acquireAdminLock()
-    let api: AdminApi | undefined
-    try {
-      api = await AdminApi.signIn(e2eDeviceId(`admin-api-w${info.parallelIndex}`))
-      await provide(api)
-    } finally {
+  adminApi: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, provide, info) => {
+      const release = await acquireAdminLock()
+      let api: AdminApi | undefined
       try {
-        await api?.restoreAll()
+        api = await AdminApi.signIn(e2eDeviceId(`admin-api-w${info.parallelIndex}`))
+        await provide(api)
       } finally {
-        await api?.dispose()
-        release()
+        try {
+          await api?.restoreAll()
+        } finally {
+          await api?.dispose()
+          release()
+        }
       }
-    }
-  },
+    },
+    // Its own time: waiting for the lock behind other workers' admin tests must not use up the test's 60 s (in a full
+    // run with 4 workers that wait timed out tests that pass alone). Covers the lock's own 10-minute limit.
+    { timeout: 11 * 60_000 },
+  ],
 
   api: async ({ workerApi }, provide) => {
     try {

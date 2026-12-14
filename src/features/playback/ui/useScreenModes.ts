@@ -1,5 +1,7 @@
 // Fullscreen and picture-in-picture for the player (web additions, spec 05 §B4).
+import { mediaMatches } from '../../../lib/media'
 import { useCallback, useEffect, useState } from 'react'
+import { toggleDocumentFullscreen, useDocumentFullscreen } from '../../../ui/lib/documentFullscreen'
 import { getPlaybackEngine, usePlaybackStore } from '../engine'
 
 interface WebkitVideo extends HTMLVideoElement {
@@ -18,7 +20,7 @@ export interface ScreenMode {
   toggle: () => void
 }
 
-const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+const isTouch = () => mediaMatches('(pointer: coarse)')
 
 /**
  * Fullscreen of the whole document (not the <video>), so the controls, subtitles, dialogs and toasts stay visible.
@@ -26,12 +28,8 @@ const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer:
  * no element fullscreen: there the native video fullscreen is used (without our overlay).
  */
 export function useFullscreen(): ScreenMode {
-  const [active, setActive] = useState(() => typeof document !== 'undefined' && !!document.fullscreenElement)
-  useEffect(() => {
-    const on = () => setActive(!!document.fullscreenElement)
-    document.addEventListener('fullscreenchange', on)
-    return () => document.removeEventListener('fullscreenchange', on)
-  }, [])
+  // leaving the player leaves fullscreen
+  const active = useDocumentFullscreen()
   const video = getPlaybackEngine().video as WebkitVideo
   const elementFs = typeof document !== 'undefined' && !!document.fullscreenEnabled
   const supported = elementFs || typeof video.webkitEnterFullscreen === 'function'
@@ -43,30 +41,17 @@ export function useFullscreen(): ScreenMode {
       } catch {
         // not locked
       }
-      void document.exitFullscreen().catch(() => undefined)
-      return
-    }
-    if (!document.fullscreenEnabled) {
+    } else if (!document.fullscreenEnabled) {
       video.webkitEnterFullscreen?.()
       return
     }
-    void document.documentElement
-      .requestFullscreen({ navigationUI: 'hide' })
-      .then(() => {
-        const { videoWidth: w, videoHeight: h } = usePlaybackStore.getState()
-        const o = screen.orientation as LockableOrientation | undefined
-        if (isTouch() && w >= h && o?.lock) void o.lock('landscape').catch(() => undefined)
-      })
-      .catch(() => undefined)
+    void toggleDocumentFullscreen().then((entered) => {
+      const { videoWidth: w, videoHeight: h } = usePlaybackStore.getState()
+      const o = screen.orientation as LockableOrientation | undefined
+      if (entered && isTouch() && w >= h && o?.lock) void o.lock('landscape').catch(() => undefined)
+    })
   }, [video])
 
-  // leaving the player leaves fullscreen
-  useEffect(
-    () => () => {
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
-    },
-    [],
-  )
   return { supported, active, toggle }
 }
 

@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import type { ChangeEvent, CSSProperties, HTMLInputTypeAttribute, KeyboardEvent, ReactNode, Ref } from 'react'
+import type { ChangeEvent, HTMLInputTypeAttribute, KeyboardEvent, ReactNode, Ref } from 'react'
 import styles from './TextField.module.css'
 
 export type TextFieldProps = {
@@ -15,7 +15,6 @@ export type TextFieldProps = {
   maxLines?: number
   leading?: ReactNode
   disabled?: boolean
-  readOnly?: boolean
   /** Shows the error colors (upstream `isInputValid` returning false). */
   invalid?: boolean
   autoComplete?: string
@@ -29,13 +28,7 @@ export type TextFieldProps = {
   name?: string
   /** Text direction of the input; an address or a code is 'ltr' even in a right-to-left page. */
   dir?: 'ltr' | 'rtl' | 'auto'
-  /**
-   * Web-only (admin panel): `box` is a plain 8px-corner field with an outline, 44px high, as the admin kit draws
-   * it. The default is the TV look above.
-   */
-  variant?: 'pill' | 'box'
   className?: string
-  style?: CSSProperties
   ref?: Ref<HTMLInputElement | HTMLTextAreaElement>
 }
 
@@ -56,7 +49,6 @@ export function TextField({
   maxLines = 1,
   leading,
   disabled,
-  readOnly,
   invalid,
   autoComplete,
   autoFocus,
@@ -66,9 +58,7 @@ export function TextField({
   spellCheck,
   name,
   dir,
-  variant = 'pill',
   className,
-  style,
   ref,
 }: TextFieldProps) {
   const multiline = maxLines > 1
@@ -86,7 +76,6 @@ export function TextField({
     'aria-invalid': invalid || undefined,
     placeholder,
     disabled,
-    readOnly,
     autoComplete,
     autoFocus,
     name,
@@ -99,12 +88,10 @@ export function TextField({
       className={clsx(
         styles.box,
         multiline && styles.multiline,
-        variant === 'box' && styles.boxVariant,
         invalid && styles.invalid,
         disabled && styles.disabled,
         className,
       )}
-      style={style}
     >
       {leading != null && <span className={styles.leading}>{leading}</span>}
       {multiline ? (

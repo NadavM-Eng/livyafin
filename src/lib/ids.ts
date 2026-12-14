@@ -16,3 +16,10 @@ export function sameId(a: string | null | undefined, b: string | null | undefine
 export function isUuid(id: string | null | undefined): boolean {
   return !!id && /^[0-9a-f]{32}$/.test(normalizeId(id) ?? '')
 }
+
+/** 32 random lowercase hex characters (128 bits). `getRandomValues` also works on a plain-http page, where `randomUUID` does not exist. */
+export function randomId(): string {
+  const b = new Uint8Array(16)
+  crypto.getRandomValues(b)
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+}

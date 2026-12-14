@@ -1,11 +1,12 @@
 // The small "Display" menu at the end of every admin top bar: display choices saved per user (now one, lines between rows for more contrast), as a checkable item in the app's menu look.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
+import { useFollowAnchor } from '../../../ui/web/usePopupEvents'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { menuPositionBelow } from '../../../ui/lib/menuPosition'
-import { useCloseOnBack } from '../../../ui/lib/useCloseOnBack'
-import { AdminButton } from '../ui/AdminButton'
-import { LineIcon } from '../ui/LineIcon'
+import { useAnchoredOverlay } from '../../../ui/lib/useAnchoredOverlay'
+import { WebButton } from '../../../ui/web/WebButton'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import styles from './DisplayMenu.module.css'
 import { useAdminDisplay } from './displayStore'
 
@@ -13,49 +14,13 @@ export function DisplayMenu() {
   const { t } = useTranslation()
   const id = useId()
   const [display, change] = useAdminDisplay()
-  const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
-  const anchor = useRef<HTMLElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
-
-  const close = (refocus = true) => {
-    setOpen(false)
-    setPos(null)
-    if (refocus) anchor.current?.focus()
-  }
-  useCloseOnBack(open, () => close())
-
-  useLayoutEffect(() => {
-    if (!open) return
-    const place = () => {
-      const a = anchor.current
-      const m = menu.current
-      if (a && m) setPos(menuPositionBelow(a, { width: m.offsetWidth, height: m.offsetHeight }))
-    }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (open && pos) menu.current?.querySelector<HTMLElement>('[role="menuitemcheckbox"]')?.focus({ preventScroll: true })
-  }, [open, pos])
-
-  useEffect(() => {
-    if (!open) return
-    const outside = (e: PointerEvent) => {
-      const target = e.target as Node
-      if (menu.current?.contains(target) || anchor.current?.contains(target)) return
-      setOpen(false)
-      setPos(null)
-    }
-    document.addEventListener('pointerdown', outside, true)
-    return () => document.removeEventListener('pointerdown', outside, true)
-  }, [open])
+  // the button that opened it; null while closed
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const open = anchor != null
+  // the top bar scrolls with the page: the menu is placed again on every scroll, so it stays under its button
+  const [scrolls, setScrolls] = useState(0)
+  useFollowAnchor(open, () => setScrolls((n) => n + 1))
+  const { ref: menu, style, close } = useAnchoredOverlay({ open, anchor, onClose: () => setAnchor(null), place: menuPositionBelow, placeKey: String(scrolls) })
 
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
@@ -63,7 +28,7 @@ export function DisplayMenu() {
       e.stopPropagation()
       close()
     } else if (e.key === 'Tab') {
-      close(false)
+      close()
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
       // one item: the keys stay in the menu instead of moving the page's focus
       e.preventDefault()
@@ -73,13 +38,12 @@ export function DisplayMenu() {
 
   return (
     <>
-      <AdminButton
-        ref={anchor}
+      <WebButton
         kind="textMuted"
         icon
         label={t('web_admin_shell_display')}
         title={t('web_admin_shell_display')}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={(e) => (open ? close() : setAnchor(e.currentTarget))}
         data-admin-action="display"
         data-open={open || undefined}
         aria-haspopup="menu"
@@ -87,7 +51,7 @@ export function DisplayMenu() {
         aria-controls={open ? `${id}-menu` : undefined}
       >
         <LineIcon name="display" size={20} />
-      </AdminButton>
+      </WebButton>
       {open &&
         createPortal(
           <div
@@ -96,7 +60,7 @@ export function DisplayMenu() {
             role="menu"
             aria-label={t('web_admin_shell_display')}
             className={styles.menu}
-            style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}
+            style={style}
             onKeyDown={onMenuKey}
             data-admin-display-menu
           >

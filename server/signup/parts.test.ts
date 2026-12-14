@@ -1,10 +1,9 @@
-// @vitest-environment node
 // Tests of the sign-up server's parts: secrets (sealing, tamper detection), the data-folder store, the rate limiter, the administrator check against a fake Jellyfin, and the configuration keys.
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createAdminCheck, tokenFromAuthorization } from '../adminCheck.ts'
+import { createAdminCheck, readJellyfinUser, tokenFromAuthorization } from '../adminCheck.ts'
 import { ConfigError, loadConfig } from '../config.ts'
 import { openJsonStore, StoreConflictError } from '../dataStore.ts'
 import { createRateLimiter, limitKey } from './rateLimit.ts'
@@ -24,6 +23,13 @@ describe('signup secrets', () => {
     const flipped = parts[3].startsWith('A') ? `B${parts[3].slice(1)}` : `A${parts[3].slice(1)}`
     expect(() => s.unseal([...parts.slice(0, 3), flipped].join('.'))).toThrow()
     expect(() => createSignupSecrets(OTHER).unseal(sealed)).toThrow()
+    // only a full 16-byte tag opens a value
+    expect(() => s.unseal([parts[0], parts[1], parts[2].slice(0, 16), parts[3]].join('.'))).toThrow()
+  })
+
+  it('still opens a value sealed before the sign-up and Seerr-key sealers became one (refactor wave 2)', () => {
+    const s = createSignupSecrets(Buffer.alloc(32, 7))
+    expect(s.unseal('v1.IcD1LUWDAWxNpvnu.aOHRjczleU0lDQE08ep5sQ.-8Oe_Qndmsyvnqe2wqEZpHUBWC6D_TAx-KBM3a8uYkI')).toBe('sealed by the code of 2026-12-11')
   })
 
   it('hashes tickets and emails steadily, and needs 32 bytes of secret', () => {
@@ -148,6 +154,16 @@ describe('administrator check (fake Jellyfin)', () => {
     expect(tokenFromAuthorization('MediaBrowser Token="short"')).toBeNull()
   })
 
+  it('asks Jellyfin only for Me or a 32-character id, never another path (security review 20, S1)', async () => {
+    const { seen, fetchImpl } = fake('admin')
+    for (const who of ['../System/Info', 'Me/../x', '01234567-89ab-cdef-0123-456789abcdef', 'ABCDEF0123456789ABCDEF0123456789', '']) {
+      expect(await readJellyfinUser('http://jf.internal', ADMIN, who, { fetchImpl }), who).toEqual({ ok: false, status: 400 })
+    }
+    expect(seen).toEqual([])
+    expect((await readJellyfinUser('http://jf.internal', ADMIN, 'Me', { fetchImpl })).ok).toBe(true)
+    expect((await readJellyfinUser('http://jf.internal', ADMIN, 'a'.repeat(32), { fetchImpl })).ok).toBe(true)
+  })
+
   it('forwards the token alone, passes administrators and caches the yes', async () => {
     const { seen, fetchImpl } = fake('admin')
     let t = 0
@@ -176,7 +192,8 @@ describe('administrator check (fake Jellyfin)', () => {
 })
 
 describe('configuration keys', () => {
-  const base = { DIST_DIR: tmpdir(), JELLYFIN_URL: 'https://media.example' }
+  // a dist of its own: the temp folder itself as dist would put ww-data inside it, which config refuses
+  const base = { DIST_DIR: join(tmpdir(), 'ww-signup-dist'), JELLYFIN_URL: 'https://media.example' }
   const secret = SECRET.toString('base64')
 
   it('leaves sign-up off by default', () => {

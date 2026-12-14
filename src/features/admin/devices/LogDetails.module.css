@@ -1,7 +1,7 @@
 /* A log row's details (S-Devices-Playback): the raised surface, 480px, a medium title with ×, two columns of name and value, Copy details. */
 .box {
-  composes: surface from '../ui/Pop.module.css';
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-pop from global;
+  composes: w-secondary from global;
   position: fixed;
   z-index: 900;
   box-sizing: border-box;
@@ -22,32 +22,28 @@
 }
 
 .close {
+  composes: w-bare-button from global;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   inline-size: 32px;
   block-size: 32px;
   padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: transparent;
   color: var(--c-on-surface-variant);
-  cursor: pointer;
 }
 
 .close:hover {
-  background: var(--admin-pop-line);
+  background: var(--web-pop-line);
 }
 
 .close:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 1px;
 }
 
 .rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  composes: adm-stack-8 from global;
   margin: 8px 0 4px;
 }
 

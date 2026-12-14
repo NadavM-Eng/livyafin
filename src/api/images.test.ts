@@ -146,14 +146,21 @@ describe('user and person images', () => {
 describe('device pixel sizing', () => {
   it('buckets up', () => {
     expect(bucketPx(1)).toBe(64)
-    expect(bucketPx(172)).toBe(200)
-    expect(bucketPx(200)).toBe(200)
+    expect(bucketPx(172)).toBe(176)
+    expect(bucketPx(176)).toBe(176)
     expect(bucketPx(99999)).toBe(3840)
   })
+  it('never asks for more than 12.5 % above the size shown (10 % from 160 px up)', () => {
+    for (let px = 64; px <= 3840; px++) {
+      const over = bucketPx(px) / px
+      expect(over).toBeGreaterThanOrEqual(1)
+      expect(over).toBeLessThanOrEqual(px > 160 ? 1.1 : 1.125)
+    }
+  })
   it('applies scale for dp and dpr for both', () => {
-    expect(imagePx(172, 'dp', 1, 1)).toBe(200)
-    expect(imagePx(172, 'dp', 1.25, 2)).toBe(480) // 430
-    expect(imagePx(172, 'css', 1.25, 2)).toBe(400) // 344
+    expect(imagePx(172, 'dp', 1, 1)).toBe(176)
+    expect(imagePx(172, 'dp', 1.25, 2)).toBe(448) // 430
+    expect(imagePx(172, 'css', 1.25, 2)).toBe(352) // 344
     expect(imagePx(0)).toBeNull()
   })
 })

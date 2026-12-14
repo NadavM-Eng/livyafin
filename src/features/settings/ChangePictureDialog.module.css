@@ -1,0 +1,65 @@
+/* The "Change picture" dialog: a dashed drop button, then the crop view (src/ui CropView) with its zoom buttons, and the note that the picture is public. */
+.frame {
+  min-inline-size: 0;
+}
+
+.zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  inline-size: 100%;
+  min-block-size: 160px;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1.5px dashed var(--c-surface-variant);
+  background: transparent;
+  color: var(--c-on-surface);
+  cursor: pointer;
+}
+
+.zone:hover,
+.zone:focus-visible,
+.zone[data-over] {
+  border-color: var(--c-border);
+  background: color-mix(in srgb, var(--c-primary) 10%, transparent);
+  outline: none;
+}
+
+.zoneTitle {
+  composes: t-titleSmall from global;
+}
+
+.zoneHint {
+  composes: t-bodySmall from global;
+  color: var(--c-on-surface-variant);
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.how {
+  composes: t-bodySmall from global;
+  margin: 0;
+  text-align: center;
+  color: var(--c-on-surface-variant);
+}
+
+.public {
+  composes: t-bodyMedium from global;
+  margin: 0;
+  color: var(--c-on-surface-variant);
+  overflow-wrap: anywhere;
+}

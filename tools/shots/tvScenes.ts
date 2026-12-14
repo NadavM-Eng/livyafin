@@ -97,12 +97,9 @@ export async function homeRowsLoaded(page: Page) {
   }, null, { timeout: 15000 })
 }
 
-async function byName(jf: JfClient, type: string, name: string): Promise<JfItem | null> {
-  return jf.memo(`tv:${type}:${name}`, async () => (await jf.items({ includeItemTypes: type, searchTerm: name, limit: 8 })).find((i) => i.Name === name) ?? null)
-}
 const view = async (jf: JfClient, name: string) => (await jf.views()).find((v) => v.Name === name) ?? null
 const lib = (name: string, tab?: string | number) => async (jf: JfClient) => idOr(await view(jf, name), (id) => `/library/${id}${tab === undefined ? '' : `?tab=${tab}`}`)
-const item = (type: string, name: string) => async (jf: JfClient) => idOr(await byName(jf, type, name), (id) => `/item/${id}`)
+const item = (type: string, name: string) => async (jf: JfClient) => idOr(await jf.byName(type, name), (id) => `/item/${id}`)
 
 async function person(jf: JfClient, name: string) {
   return jf.memo(`tv:person:${name}`, async () => (await jf.get<{ Items?: JfItem[] }>('/Persons', { userId: jf.userId, searchTerm: name, limit: 5 }))?.Items?.find((p) => p.Name === name) ?? null)
@@ -110,7 +107,7 @@ async function person(jf: JfClient, name: string) {
 
 /** Orbital Drift's series overview at season / episode numbers. */
 async function orbital(jf: JfClient, season: number, episode: number): Promise<string | null> {
-  const series = await byName(jf, 'Series', 'Orbital Drift')
+  const series = await jf.byName('Series', 'Orbital Drift')
   if (!series) return null
   const eps = await jf.memo('tv:orbital-eps', () => jf.items({ parentId: series.Id, includeItemTypes: 'Episode', recursive: true }))
   const e = eps.find((x) => x.ParentIndexNumber === season && x.IndexNumber === episode)
@@ -475,7 +472,7 @@ export function tvScenes(h: TvHelpers): Scene[] {
   const album = item('MusicAlbum', 'After Hours')
   const artist = async (jf: JfClient) =>
     idOr((await jf.get<{ Items?: JfItem[] }>('/Artists', { userId: jf.userId, searchTerm: 'The Glass Orchard', limit: 5 }))?.Items?.find((a) => a.Name === 'The Glass Orchard'), (id) => `/item/${id}`)
-  const photoAlbum = async (jf: JfClient) => idOr(await byName(jf, 'PhotoAlbum', '2024-07 Alpine Trip'), (id) => `/item/${id}`)
+  const photoAlbum = async (jf: JfClient) => idOr(await jf.byName('PhotoAlbum', '2024-07 Alpine Trip'), (id) => `/item/${id}`)
   const playing = async (page: Page) => {
     await press(page, 'enter')
     await page.locator('[data-mini-player]').waitFor({ state: 'visible', timeout: 10000 })
@@ -587,7 +584,7 @@ export function tvScenes(h: TvHelpers): Scene[] {
       },
       { servers: ['test'], animations: true, allow: [/page still changing/], extraWaitMs: 300, ...extra },
     )
-  const playOf = (type: string, name: string, query = '') => async (jf: JfClient) => idOr(await byName(jf, type, name), (id) => `/play/${id}${query}`)
+  const playOf = (type: string, name: string, query = '') => async (jf: JfClient) => idOr(await jf.byName(type, name), (id) => `/play/${id}${query}`)
   const bbbPlay = playOf('Movie', 'Big Buck Bunny', '?t=0')
   const chapters = playOf('Movie', 'Chapter Marathon', '?t=0')
   const pgs = playOf('Movie', 'PGS Image Subtitles', '?t=0')

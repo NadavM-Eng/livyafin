@@ -5,6 +5,7 @@
 // Real codecs (headless, muted Edge); a few seconds of one film; the played item is snapshotted and restored.
 import type { Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
+import { waitForPicture } from '../fixtures/player'
 
 test.use({ channel: 'msedge' })
 
@@ -25,10 +26,7 @@ test('touch: a double tap on a side skips without fullscreen, one in the middle 
   await api.snapshot(item.Id)
   await app.goto(`/item/${item.Id}`)
   await app.tap(page.getByRole('button', { name: /^(Play|Resume)/ }).first())
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && v.currentTime > 0.5
-  }, null, { timeout: 30_000 })
+  await waitForPicture(page, 0.5)
 
   // right third: skip forward only
   const before = await state(page)
@@ -75,10 +73,7 @@ test('desktop: Escape closes an open player sheet once: the sheet closes and the
   await app.goto('/')
   await app.setPreference('controllerTimeout', 15_000)
   await page.goto(`/play/${item.Id}?t=5000`)
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && v.currentTime > 5.3
-  }, null, { timeout: 30_000 })
+  await waitForPicture(page, 5.3)
   const strip = page.locator('[data-player-strip]')
   const { w, h } = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }))
   await page.mouse.move(w * 0.3, h * 0.45)

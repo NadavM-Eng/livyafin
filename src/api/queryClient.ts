@@ -1,10 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { refetchOnReturn } from './refreshOnReturn'
-
-function status(err: unknown): number | null {
-  const s = (err as { response?: { status?: unknown } } | null)?.response?.status
-  return typeof s === 'number' ? s : null
-}
+import { httpStatus } from '../lib/errors'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -13,7 +9,7 @@ export const queryClient = new QueryClient({
       gcTime: 10 * 60_000,
       // Retry once, but never on client errors (401 is handled globally, 404 is final).
       retry: (count, err) => {
-        const s = status(err)
+        const s = httpStatus(err)
         if (s != null && s >= 400 && s < 500) return false
         return count < 1
       },

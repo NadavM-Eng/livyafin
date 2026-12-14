@@ -29,6 +29,9 @@ export interface AttentionInput {
 
 /** A disk is flagged from this share of used space; it is an error from `DISK_ERROR_PERCENT`. */
 export const DISK_WARN_PERCENT = 90
+
+/** Whether any disk is at least DISK_WARN_PERCENT full (the Overview shows its Disks panel only then). */
+export const anyDiskNearlyFull = (storage: SystemStorageDto | null | undefined): boolean => diskUsages(storage).some((d) => d.usedPercent >= DISK_WARN_PERCENT)
 export const DISK_ERROR_PERCENT = 95
 
 export interface DiskUsage {

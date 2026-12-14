@@ -1,6 +1,6 @@
 // Unit tests of the Users helpers: active sessions, search and filters, the "last seen" order, counts, the bit-rate and hour conversions.
 import { describe, expect, it } from 'vitest'
-import { activeUserIds, bitsToMbit, countUsers, hourText, mbitToBits, sameUser, selectUsers, toUserRow } from './usersModel'
+import { activeUserIds, bitsToMbit, countUsers, mbitToBits, sameUser, selectUsers, toUserRow } from './usersModel'
 
 const user = (Id: string, Name: string, policy: Record<string, unknown> = {}, LastActivityDate?: string) => ({ Id, Name, LastActivityDate, Policy: { AuthenticationProviderId: 'a', PasswordResetProviderId: 'b', ...policy } })
 
@@ -46,10 +46,6 @@ describe('conversions', () => {
     expect(mbitToBits(null)).toBe(0)
   })
 
-  it('schedule hours are decimals', () => {
-    expect(hourText(21.5)).toBe('21:30')
-    expect(hourText(0)).toBe('00:00')
-  })
 
   it('sameUser compares normalised ids', () => {
     expect(sameUser('AB-CD', 'abcd')).toBe(true)

@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { nav } from '../../../app/nav'
 import { ALL_PEOPLE, parsePeople, peopleParams, singlePerson, type PeopleChoice } from '../ui/peopleChoice'
 import { ACTIVITY_KINDS, type ActivityKind } from './activityModel'
-import { LOG_PAGE_SIZES } from './LogPager'
+import { PAGE_SIZES } from '../ui/Pager'
 
 export const ACTIVITY_PERIODS = [1, 7, 30, 90] as const
 export const DEFAULT_DAYS = 7
@@ -34,7 +34,7 @@ export function readActivityParams(p: URLSearchParams): ActivityParams {
     deviceId: p.get('device') || null,
     kind: (ACTIVITY_KINDS as readonly string[]).includes(kind ?? '') ? (kind as ActivityKind) : null,
     page: Number.isInteger(page) && page > 1 ? page - 1 : 0,
-    perPage: (LOG_PAGE_SIZES as readonly number[]).includes(per) ? per : LOG_PAGE_SIZES[0],
+    perPage: (PAGE_SIZES as readonly number[]).includes(per) ? per : PAGE_SIZES[0],
   }
 }
 
@@ -49,7 +49,7 @@ export function activitySearch(a: Partial<ActivityParams>): string {
   if (a.deviceId) out.set('device', a.deviceId)
   if (a.kind) out.set('kind', a.kind)
   if (a.page) out.set('page', String(a.page + 1))
-  if (a.perPage && a.perPage !== LOG_PAGE_SIZES[0]) out.set('per', String(a.perPage))
+  if (a.perPage && a.perPage !== PAGE_SIZES[0]) out.set('per', String(a.perPage))
   const s = out.toString()
   return s ? `?${s}` : ''
 }
@@ -65,3 +65,12 @@ export function useActivityParams(): [ActivityParams, (next: Partial<Omit<Activi
 
 /** What one person watched (the log with their plays), linked from the Users pages. */
 export const personActivity = (userId: string, days?: number): string => `${nav.admin.activity()}${activitySearch({ userId, kind: 'play', days })}`
+
+/**
+ * The Activity log a watching chart links to: its kind of event (plays or sign-ins) for the chart's people, over the
+ * shortest log period that covers the chart's period (the log offers 1, 7, 30 and 90 days).
+ */
+export function activityLink(kind: 'play' | 'signin', days: number, people: PeopleChoice): string {
+  const period = ACTIVITY_PERIODS.find((p) => p >= days) ?? ACTIVITY_PERIODS[ACTIVITY_PERIODS.length - 1]
+  return `${nav.admin.activity()}${activitySearch({ kind, days: period, people })}`
+}

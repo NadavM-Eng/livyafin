@@ -1,12 +1,11 @@
 // The Guide providers panel of the Live TV page (board L-LiveTv): one row per provider (name, kind, file or lineup, which tuners and how many channels are mapped), Map channels and Remove on hover; under them the channels without a guide with "Map them".
 import type { ListingsProviderInfo, TunerHostInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import { useTranslation } from 'react-i18next'
-import { AdminButton } from '../ui/AdminButton'
-import { LineIcon } from '../ui/LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { Panel } from '../ui/Panel'
-import { rowMenuKeys, useRowContextMenu, type RowMenuItem } from '../ui/RowMenu'
-import { EmptyBlock } from './EmptyBlock'
-import { LIVETV_ICONS } from './livetvIcons'
+import { rowMenuKeys, useRowContextMenu, type RowMenuItem } from '../../../ui/web/RowMenu'
+import { EmptyState } from '../ui/EmptyState'
 import styles from './LiveTv.module.css'
 import { PROVIDER_SD, sameType, unguidedIsWarning, type LiveTvSummary, type ProviderRow } from './liveTvModel'
 
@@ -44,14 +43,14 @@ export function ProviderRows({ rows, tuners, summary, canAdd, nameOf, onAdd, onE
       name="providers"
       title={t('web_admin_livetv_providers')}
       end={
-        <AdminButton kind="text" onClick={onAdd} disabled={!canAdd} className={styles.headAction} data-admin-livetv-add-provider>
+        <WebButton kind="text" onClick={onAdd} disabled={!canAdd} className={styles.headAction} data-admin-livetv-add-provider>
           <LineIcon name="plus" />
           {t('web_admin_livetv_add_provider')}
-        </AdminButton>
+        </WebButton>
       }
     >
       {rows.length === 0 ? (
-        <EmptyBlock icon={LIVETV_ICONS.cal} title={t('web_admin_livetv_no_provider')} text={t('web_admin_livetv_no_provider_text')} />
+        <EmptyState icon="calendar" title={t('web_admin_livetv_no_provider')} hint={t('web_admin_livetv_no_provider_text')} />
       ) : (
         <ul className={styles.rows}>
           {rows.map((r, i) => {

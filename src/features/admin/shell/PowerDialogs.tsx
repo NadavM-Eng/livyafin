@@ -3,13 +3,13 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePlugins, useNowPlaying, useScheduledTasks, useSystemInfo } from '../api/queries'
 import { useAdminLiveStore } from '../api/liveStore'
-import { streamTitle } from '../overview/dashModel'
-import { runningTasks } from '../overview/overviewModel'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { Confirm } from '../../../ui/web/Confirm'
 import { Avatar } from '../ui/Avatar'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import styles from './PowerDialogs.module.css'
 import { restartReasons } from './restartReasons'
+import { runningTasks } from '../maintenance/maintenanceModel'
+import { streamTitle } from '../api/nowPlaying'
 
 /** Names joined as a sentence: "Sam", "Sam and Dana", "Sam, Dana and Jo". */
 /** "Sam, Dana and Jo" in the interface language (Hebrew attaches its "and" to the last name). */
@@ -36,12 +36,11 @@ export function RestartDialog({ open, onCancel, onConfirm }: { open: boolean; on
   const { streams, running } = useWhatStops()
   const reasons = restartReasons(info.data, plugins.data, messageSeen).map((r) => t(r.key, { p1: r.p1 ? `⁨${r.p1}⁩` : '', p2: r.p2 ?? '' }).trim())
   return (
-    <AdminConfirm
+    <Confirm
       // a restart stops every stream: red, as the Server page's strip and Shut down are (audit F26)
       tone="danger"
       open={open}
       title={t('web_admin_api_restart_confirm_title')}
-      cancelLabel={t('web_admin_api_cancel')}
       confirmLabel={t('web_admin_shell_restart_now')}
       onCancel={onCancel}
       onConfirm={onConfirm}
@@ -79,7 +78,7 @@ export function RestartDialog({ open, onCancel, onConfirm }: { open: boolean; on
         </ul>
       )}
       <p className={styles.text}>{t('web_admin_shell_restart_takes')}</p>
-    </AdminConfirm>
+    </Confirm>
   )
 }
 
@@ -89,12 +88,11 @@ export function ShutdownDialog({ open, onCancel, onConfirm }: { open: boolean; o
   const people = [...new Set(streams.map((s) => s.who))]
   const playing = people.length > 0 ? `${t('web_admin_shell_shutdown_playing', { count: people.length, p1: nameList(people, i18n.language) })} ` : ''
   return (
-    <AdminConfirm
+    <Confirm
       open={open}
       tone="danger"
       title={t('web_admin_shell_qa_shutdown_title')}
       body={`${playing}${t('web_admin_shell_shutdown_stays_off')}`}
-      cancelLabel={t('web_admin_api_cancel')}
       confirmLabel={t('web_admin_shell_qa_shutdown_confirm')}
       onCancel={onCancel}
       onConfirm={onConfirm}

@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next'
 import extraEn from './extra/en.json'
 import en from './locales/en.json'
 import { LOCALES, LOCALE_LOADERS } from './locales'
+import { ltr } from '../lib/bidi'
 
 export { LOCALES } from './locales'
 export type { LocaleInfo } from './locales'
@@ -82,7 +83,7 @@ const ltrFallback = {
     const lng = i18next.language
     if (typeof value !== 'string' || !value || !lng || !isRtl(lng)) return value
     const k = Array.isArray(key) ? key[0] : key
-    return translatedIn(lng, k) ? value : `\u2066${value}\u2069`
+    return translatedIn(lng, k) ? value : ltr(value)
   },
 }
 

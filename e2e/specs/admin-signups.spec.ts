@@ -1,10 +1,9 @@
-// Admin › Users › "Waiting for approval" against the sign-up mock (dev server started with VITE_SIGNUP_MOCK=1; skipped otherwise) and the throwaway Jellyfin: the badge, nothing ticked, the name clash, a real account with exactly the ticked library, Reject, the set-up link, Remove of a half-made approval.
+// Admin › Users › "Waiting for approval" against our real sign-up routes on the dev server (tools/dev-stack) and the throwaway Jellyfin: the badge, nothing ticked, the name clash, a real account with exactly the ticked library, Reject, the set-up link, Remove of a half-made approval, a reset naming two accounts.
 import type { Page } from '@playwright/test'
 import { TAG, expect, test } from '../fixtures'
+import { signInAs } from '../fixtures/api'
+import { devStack, freshDevStack, stackRoute } from '../fixtures/devStack'
 import { assertThrowaway, e2eDeviceId, testServerEnv } from '../fixtures/env'
-
-/** The sign-up mock as the dev server serves it to the page (imported there, in the page's own module graph). */
-const MOCK_MODULE = '/src/api/signup/mock.ts'
 
 interface JfUser {
   Id: string
@@ -12,21 +11,23 @@ interface JfUser {
   Policy: { EnableAllFolders: boolean; EnabledFolders: string[]; IsHidden: boolean; IsAdministrator: boolean; EnableContentDownloading: boolean; EnableLiveTvAccess: boolean }
 }
 
-/** The panel, or a skip when this dev server runs without the mock (there is no sign-up server on the test machines). */
 async function openPanel(page: Page) {
   const panel = page.locator('[data-admin-panel="signups"]')
-  const seen = await panel.waitFor({ timeout: 15_000 }).then(
-    () => true,
-    () => false,
-  )
-  test.skip(!seen, 'the dev server runs without VITE_SIGNUP_MOCK=1')
+  await expect(panel).toBeVisible({ timeout: 15_000 })
   return panel
+}
+
+/** What a person's browser gets for a ticket: the one-time password, or a refusal. */
+async function claim(ticket: string): Promise<{ oneTimePassword: string } | 'refused'> {
+  const res = await stackRoute('/wh-api/signup/claim', { ticket })
+  return res.ok ? ((await res.json()) as { oneTimePassword: string }) : 'refused'
 }
 
 test.describe('Sign-up approval', () => {
   test('approve with exactly the ticked library, reject, set-up link, remove a half-made approval', { tag: [TAG.admin] }, async ({ app, page, adminApi, guard }) => {
-    // the mock's half-made account has a made-up id, which Jellyfin refuses as malformed: that counts as already gone
-    guard.allow(/http 400 DELETE .*\/Users\/fx-jf-unfinished/, "the mock's made-up account id")
+    // the made-up half-made account has a made-up id, which Jellyfin refuses as malformed: that counts as already gone
+    guard.allow(/http 400 DELETE .*\/Users\/fx-jf-unfinished/, "the made-up request's account id")
+    await freshDevStack(page, adminApi, { fixtures: true })
     await app.goto('/admin/users')
     const panel = await openPanel(page)
     // the fixtures: requests to decide, one held by another administrator, half-made ones
@@ -44,7 +45,7 @@ test.describe('Sign-up approval', () => {
     await expect(submit).toHaveAttribute('aria-disabled', 'true')
     // nothing ticked: Approve is simply off (no hint since the copy review); no summary yet
     await expect(dialog.locator('[data-admin-signup-summary]')).toHaveCount(0)
-    // "Requests" is offered next to Downloads and Live TV where the server has Seerr access (the stand-in does)
+    // "Requests" is offered next to Downloads and Live TV where the server has Seerr access (the dev stack's stand-in does)
     await expect(dialog.getByRole('checkbox', { name: 'Requests', exact: true })).not.toBeChecked()
 
     // a name Jellyfin already has is refused
@@ -64,6 +65,8 @@ test.describe('Sign-up approval', () => {
     const firstLibrary = libraries.first()
     const libraryName = (await firstLibrary.innerText()).trim()
     await firstLibrary.click()
+    // "Requests" is given by our server when the person finishes setting up, not here (security review 17, S1)
+    await dialog.getByRole('checkbox', { name: 'Requests', exact: true }).check()
     await expect(submit).not.toHaveAttribute('aria-disabled', 'true')
     // names sit in direction isolates (U+2066-2069) inside the sentence
     const summary = dialog.locator('[data-admin-signup-summary]')
@@ -71,6 +74,7 @@ test.describe('Sign-up approval', () => {
     await submit.click()
     await expect(dialog).toBeHidden({ timeout: 20_000 })
     await expect(page.locator('[data-admin-notice="ok"]').filter({ hasText: 'is approved' })).toBeVisible()
+    await expect(page.locator('[data-admin-notice]').filter({ hasText: 'Requests will be given when' })).toBeVisible()
     await expect(panel.locator('[data-admin-signup="fx-pending-en"]')).toHaveAttribute('data-state', 'approved')
 
     const made = (await adminApi.request<JfUser[]>('GET', '/Users')).find((u) => u.Name === name)
@@ -97,7 +101,8 @@ test.describe('Sign-up approval', () => {
     await expect(panel.locator('[data-admin-signup="fx-unfinished"]')).toHaveAttribute('data-state', 'pending')
   })
 
-  test('the sign-ups switch, and the settings page with the waiting list limit and the fixed choices', { tag: [TAG.admin] }, async ({ app, page }) => {
+  test('the sign-ups switch, and the settings page with the waiting list limit and the fixed choices', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
+    await freshDevStack(page, adminApi)
     await app.goto('/admin/users')
     const panel = await openPanel(page)
     const toggle = panel.getByRole('switch', { name: 'Sign-ups open' })
@@ -139,18 +144,12 @@ test.describe('Password reset approval', () => {
     const strangerDevice = visible.Items.find((d) => d.LastUserId && d.LastUserId.replace(/-/g, '') !== blocked.id.replace(/-/g, ''))?.Id
     expect(strangerDevice).toBeTruthy()
 
-    // the requests go into the mock before the Users page first reads it (the mock lives in the page; a reload starts it again)
-    await app.goto('/admin')
-    await page.locator('a[href="/admin/users"]').first().waitFor()
-    const added = await page.evaluate(async ([asks, path]) => {
-      const m = (await import(/* @vite-ignore */ path).catch(() => null)) as { sharedMockSignupApi: () => { control: { add: (r: object) => { id: string } } } } | null
-      if (!m) return null
-      const control = m.sharedMockSignupApi().control
-      return asks.map(([name, deviceId]) => control.add({ kind: 'reset', username: name, note: 'Invented: call me', deviceId, deviceName: 'Chrome on Android' }).id)
-    }, [[[victim.name, 'wholphin-e2e-never-seen'], [blocked.name, strangerDevice!]], MOCK_MODULE] as const)
-    test.skip(!added, 'the dev server runs without VITE_SIGNUP_MOCK=1')
-    const [id, blockedId] = added!
-    await page.locator('a[href="/admin/users"]').first().click()
+    // two requests as the reset form would leave them (kept with their tickets, which only the asking browser has)
+    await freshDevStack(page, adminApi)
+    const ask = (username: string, deviceId: string) => devStack<{ id: string; ticket: string }>('add', { kind: 'reset', username, note: 'Invented: call me', deviceId, deviceName: 'Chrome on Android' })
+    const { id, ticket: askingTicket } = await ask(victim.name, 'wholphin-e2e-never-seen')
+    const { id: blockedId } = await ask(blocked.name, strangerDevice!)
+    await app.goto('/admin/users')
     const panel = await openPanel(page)
     const row = panel.locator(`[data-admin-signup="${id}"]`)
     await expect(row).toHaveAttribute('data-request', 'reset')
@@ -181,8 +180,6 @@ test.describe('Password reset approval', () => {
     // F3: the asking device was never used with this account, so the main action is a link for the owner to send
     await expect(dialog.locator('[data-admin-signup-reset-via-link]')).toBeVisible()
     await expect(dialog.locator('[data-admin-signup-reset-submit]')).toHaveText('Approve and copy link')
-    type MockModule = { sharedMockSignupApi: () => { claim: (t: string) => Promise<{ oneTimePassword: string }>; control: { ticketOf: (id: string) => string | null } } }
-    const askingTicket = await page.evaluate(async ([rid, path]) => ((await import(/* @vite-ignore */ path)) as MockModule).sharedMockSignupApi().control.ticketOf(rid), [id, MOCK_MODULE] as const)
     await dialog.locator('[data-admin-signup-reset-submit]').click()
     const linkDialog = page.locator('[data-admin-signup-link]')
     const url = linkDialog.getByRole('textbox', { name: 'Set-up link' })
@@ -195,24 +192,41 @@ test.describe('Password reset approval', () => {
     expect(after.Policy).toMatchObject({ IsDisabled: false, InvalidLoginAttemptCount: 0 })
     // the person's side: the asking device's ticket no longer works; the owner's link claims a password that signs in
     // to Jellyfin (that session is signed out again)
-    const claims = await page.evaluate(
-      async ([oldTicket, newTicket, path]) => {
-        const api = ((await import(/* @vite-ignore */ path)) as MockModule).sharedMockSignupApi()
-        const old = await api.claim(oldTicket!).then(
-          () => 'claimed',
-          () => 'refused',
-        )
-        return { old, password: (await api.claim(newTicket)).oneTimePassword }
-      },
-      [askingTicket, freshTicket, MOCK_MODULE] as const,
-    )
-    expect(claims.old).toBe('refused')
-    const password = claims.password
-    const base = assertThrowaway(testServerEnv().url)
-    const auth = (token?: string) => `MediaBrowser Client="wholphin-e2e", Device="e2e", DeviceId="${e2eDeviceId('reset-check')}", Version="1"${token ? `, Token="${token}"` : ''}`
-    const res = await fetch(`${base}/Users/AuthenticateByName`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: auth() }, body: JSON.stringify({ Username: victim.name, Pw: password }) })
+    expect(await claim(askingTicket)).toBe('refused')
+    const fresh = await claim(freshTicket)
+    if (fresh === 'refused') throw new Error('the owner\'s link claims nothing')
+    const password = fresh.oneTimePassword
+    const res = await signInAs(assertThrowaway(testServerEnv().url), e2eDeviceId('reset-check'), victim.name, password)
     expect(res.status).toBe(200)
-    const token = ((await res.json()) as { AccessToken: string }).AccessToken
-    await fetch(`${base}/Sessions/Logout`, { method: 'POST', headers: { Authorization: auth(token) } })
+    await res.session?.signOut()
+  })
+})
+
+test.describe('Password reset of a name two accounts share', () => {
+  test('two accounts that differ only by Unicode form: the dialog says so and approves nothing', { tag: [TAG.admin] }, async ({ app, page, adminApi }) => {
+    // Jellyfin 10.11 keeps "é" (one letter) and "e" + combining accent apart; the panel compares names in one form (N3)
+    const stem = adminApi.name('dup')
+    const names = [`${stem}-josé`, `${stem}-josé`]
+    const ids: string[] = []
+    for (const name of names) {
+      const created = await adminApi.request<{ Id: string }>('POST', '/Users/New', { body: { Name: name, Password: `Pw-${Math.random().toString(36).slice(2)}-Aa1` } })
+      adminApi.track(`user ${stem}`, async () => void (await adminApi.request('DELETE', `/Users/${created.Id}`)))
+      ids.push(created.Id)
+    }
+
+    await freshDevStack(page, adminApi)
+    const { id: added } = await devStack<{ id: string }>('add', { kind: 'reset', username: names[0]!, note: 'Invented: which one?', deviceId: 'wholphin-e2e-never-seen', deviceName: 'Chrome on Android' })
+    await app.goto('/admin/users')
+    const panel = await openPanel(page)
+    await panel.locator(`[data-admin-signup="${added}"] [data-admin-signup-action="approve"]`).click()
+    const dialog = page.locator('[data-admin-signup-reset]')
+    await expect(dialog.locator('[data-admin-signup-reset-account="ambiguous"]')).toContainText('More than one account has this name')
+    await expect(dialog.locator('[data-admin-signup-reset-submit]')).toHaveAttribute('aria-disabled', 'true')
+    await dialog.locator('[data-admin-signup-reset-submit]').click({ force: true })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    // nothing began: the request still waits, and both accounts are still there
+    await expect(panel.locator(`[data-admin-signup="${added}"]`)).toHaveAttribute('data-state', 'pending')
+    for (const id of ids) expect((await adminApi.request<{ Id: string }>('GET', `/Users/${id}`)).Id).toBeTruthy()
   })
 })

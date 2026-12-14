@@ -1,7 +1,7 @@
-/* Dialog gravity TOP|END, dim 0; 8dp padding; secondaryContainer@40%; 40% of the screen width. */
+/* Dialog gravity TOP|END, dim 0; 8dp padding; secondaryContainer@40%; 40% of the screen width. Placed in the shared
+   Dialog's backdrop, whose padding box is the screen; no corner radius, no shadow. */
 .dialog {
   position: absolute;
-  z-index: 6;
   top: 8px;
   inset-inline-end: 8px;
   width: 40%;
@@ -11,11 +11,16 @@
   overflow-y: auto;
   box-sizing: border-box;
   padding: 16px;
+  border-radius: 0;
+  box-shadow: none;
+  background: rgb(from var(--c-secondary-container) r g b / 0.4);
+  color: var(--c-on-surface);
+}
+
+.content {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: rgb(from var(--c-secondary-container) r g b / 0.4);
-  color: var(--c-on-surface);
 }
 
 .row {

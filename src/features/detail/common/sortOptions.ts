@@ -1,21 +1,5 @@
-// Sort options and labels (W/ui/data/SortAndDirection.kt).
-import type { ItemSortBy, SortOrder } from '@jellyfin/sdk/lib/generated-client/models'
-
-export type SortAndDirection = { sort: ItemSortBy; direction: SortOrder }
-
-/** `MovieSortOptions` (W/ui/data/SortAndDirection.kt), used by the box-set page. */
-export const MOVIE_SORT_OPTIONS: readonly ItemSortBy[] = [
-  'SortName',
-  'PremiereDate',
-  'DateCreated',
-  'DatePlayed',
-  'CommunityRating',
-  'CriticRating',
-  'OfficialRating',
-  'Runtime',
-  'PlayCount',
-  'Random',
-]
+// Cache-invalidation rule for a sorted list of items.
+import type { ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models'
 
 /**
  * Invalidation tags for a sorted list of items: always 'deleted' (membership); 'played' only when the sort

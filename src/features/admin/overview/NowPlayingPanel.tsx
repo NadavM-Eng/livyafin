@@ -5,18 +5,19 @@ import { nav } from '../../../app/nav'
 import { useApi } from '../../../api/session'
 import { toNowPlayingRows } from '../api/nowPlaying'
 import { useSessions } from '../api/queries'
-import { AdminButton } from '../ui/AdminButton'
-import { BlockEmpty, BlockError, BlockLoading } from './BlockStates'
+import { WebButton } from '../../../ui/web/WebButton'
 import { CompactStreamRow } from './CompactStreamRow'
 import { compactOrder, streamKind } from './dashModel'
 import styles from './Dash.module.css'
 import { isolate } from '../../../lib/bidi'
-import { idleSessions, subjectLink } from './overviewModel'
 import { Panel } from '../ui/Panel'
 import { PLAYING_ID } from './sectionIds'
 import { SessionActions } from './SessionActions'
 import { BUSY_STREAMS } from './StatTiles'
 import { StreamRow } from './StreamRow'
+import { BlockEmpty } from '../ui/BlockStates'
+import { blockState } from '../ui/blockState'
+import { idleSessions } from '../api/nowPlaying'
 
 /** Signed-in idle sessions listed under the full rows. */
 const IDLE_LINES = 3
@@ -28,7 +29,7 @@ export function NowPlayingPanel() {
   const idle = useMemo(() => idleSessions(query.data), [query.data])
   const ownDeviceId = useApi().deviceInfo.id
   const busy = playing.length >= BUSY_STREAMS
-  const all = subjectLink('devices', nav.admin.devices())
+  const all = nav.admin.devices()
   const counts = useMemo(() => {
     const c = { transcode: 0, direct: 0, paused: 0 }
     for (const r of playing) c[streamKind(r)]++
@@ -42,18 +43,12 @@ export function NowPlayingPanel() {
       span={5}
       title={t('web_admin_overview_playing')}
       end={
-        all ? (
-          <AdminButton kind="text" to={all} className={styles.headLink}>
-            {busy ? t('web_admin_overview_playing_all_count', { count: playing.length }) : t('web_admin_overview_playing_all')}
-          </AdminButton>
-        ) : undefined
+        <WebButton kind="text" to={all} className={styles.headLink}>
+          {busy ? t('web_admin_overview_playing_all_count', { count: playing.length }) : t('web_admin_overview_playing_all')}
+        </WebButton>
       }
     >
-      {query.isError && !query.data ? (
-        <BlockError onRetry={() => void query.refetch()} />
-      ) : query.isPending ? (
-        <BlockLoading />
-      ) : playing.length === 0 && idle.length === 0 ? (
+      {blockState(query) ?? (playing.length === 0 && idle.length === 0 ? (
         <BlockEmpty text={t('web_admin_overview_playing_empty')} />
       ) : busy ? (
         <>
@@ -104,7 +99,7 @@ export function NowPlayingPanel() {
             </div>
           ))}
         </div>
-      )}
+      ))}
     </Panel>
   )
 }

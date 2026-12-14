@@ -1,4 +1,4 @@
-// The Settings panel of a plugin's page in every state (board PL-Settings-states): its own settings page in the sealed frame (while it loads, grey rows), "no settings page", waiting for a restart, failed to load, not for this server, disabled, and a page we cannot draw; "Advanced: raw settings" (the saved settings as JSON, with a warning) and "Open in the server's dashboard" under it.
+// The Settings panel of a plugin's page in every state (board PL-Settings-states): its own settings page in the sealed frame (while it loads, grey rows), "no settings page", waiting for a restart, failed to load and not for this server (each with Update, or Reinstall when the fitting build has the installed number), disabled, and a page we cannot draw; "Advanced: raw settings" (the saved settings as JSON, with a warning) and "Open in the server's dashboard" under it.
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,24 +6,34 @@ import { Link } from 'react-router'
 import { nav } from '../../../app/nav'
 import { useApi } from '../../../api/session'
 import { useConfigurationPages } from '../api/plugins'
-import { rawRequest, updatePluginConfiguration } from '../api/raw'
+import { rawRequest } from '../../../api/raw'
+import { updatePluginConfiguration } from '../api/raw'
 import { describeAdminError } from '../api/useAdminMutation'
 import { useQuery } from '@tanstack/react-query'
 import { adminKey } from '../api/keys'
-import { BlockLoading } from '../overview/BlockStates'
 import { RestartDialog } from '../shell/PowerDialogs'
 import { useRestartServer } from '../api/serverActions'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { EmptyState } from '../ui/EmptyState'
-import { LineIcon } from '../ui/LineIcon'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
+import { useAdminAction } from '../ui/useAdminAction'
 import { Panel } from '../ui/Panel'
 import { PluginSettingsFrame, type FrameStatus } from './PluginSettingsFrame'
 import styles from './Plugins.module.css'
-import { newestCompatible, pluginState, type PluginEntry } from './pluginsModel'
+import { compareVersions, newestCompatible, pluginState, type PluginEntry } from './pluginsModel'
 import { settingsPageOf } from './settingsPage'
+import { BlockLoading } from '../ui/BlockStates'
 
-export function SettingsArea({ entry, serverVersion, actions }: { entry: PluginEntry; serverVersion: string | null; actions: { install: (e: PluginEntry, v: NonNullable<PluginEntry['update']>) => void; disable: (e: PluginEntry) => void; enable: (e: PluginEntry) => void; uninstall: (e: PluginEntry) => void } }) {
+export function SettingsArea({
+  entry,
+  serverVersion,
+  actions,
+}: {
+  entry: PluginEntry
+  serverVersion: string | null
+  actions: { install: (e: PluginEntry, v: NonNullable<PluginEntry['update']>) => void; reinstall: (e: PluginEntry, v: NonNullable<PluginEntry['update']>) => void; disable: (e: PluginEntry) => void; enable: (e: PluginEntry) => void; uninstall: (e: PluginEntry) => void }
+}) {
   const { t } = useTranslation()
   const api = useApi()
   const pages = useConfigurationPages()
@@ -58,33 +68,40 @@ export function SettingsArea({ entry, serverVersion, actions }: { entry: PluginE
         title={t('web_admin_plugins_after_restart_title')}
         hint={t('web_admin_plugins_after_restart', { p1: entry.name })}
         action={
-          <AdminButton kind="primary" onClick={() => setRestarting(true)}>
+          <WebButton kind="primary" onClick={() => setRestarting(true)}>
             {t('web_admin_shell_restart_now')}
-          </AdminButton>
+          </WebButton>
         }
       />
     )
   } else if (state === 'failed') {
     const upd = entry.update
+    // no newer version: the same number again (after a Jellyfin upgrade, its build for this server)
+    const again = upd ? null : entry.reinstall
     body = (
       <EmptyState
         icon="error"
         title={t('web_admin_plugins_failed_title', { p1: entry.name })}
-        hint={t('web_admin_plugins_failed_body')}
+        hint={t(again ? 'web_admin_plugins_failed_body_reinstall' : 'web_admin_plugins_failed_body')}
         action={
           <span className={styles.emptyActions}>
             {upd && (
-              <AdminButton kind="primary" onClick={() => actions.install(entry, upd)}>
+              <WebButton kind="primary" onClick={() => actions.install(entry, upd)}>
                 {t('web_admin_plugins_update_to', { p1: upd.version })}
-              </AdminButton>
+              </WebButton>
             )}
-            <AdminButton kind="text" onClick={() => actions.disable(entry)}>
+            {again && (
+              <WebButton kind="primary" onClick={() => actions.reinstall(entry, again)} data-admin-action="reinstall-plugin">
+                {t('web_admin_plugins_reinstall_version', { p1: again.version })}
+              </WebButton>
+            )}
+            <WebButton kind="text" onClick={() => actions.disable(entry)}>
               {t('web_admin_plugins_disable')}
-            </AdminButton>
+            </WebButton>
             {!entry.builtIn && (
-              <AdminButton kind="textDanger" onClick={() => actions.uninstall(entry)}>
+              <WebButton kind="textDanger" onClick={() => actions.uninstall(entry)}>
                 {t('web_admin_plugins_uninstall')}
-              </AdminButton>
+              </WebButton>
             )}
             <Link className={styles.inlineLink} to={nav.admin.logs()} data-focusable>
               {t('web_admin_plugins_show_error_log')}
@@ -95,22 +112,29 @@ export function SettingsArea({ entry, serverVersion, actions }: { entry: PluginE
     )
   } else if (state === 'notSupported') {
     const fits = newestCompatible(entry.pkg ?? undefined, serverVersion)
+    // Jellyfin cannot install the installed number over itself: the same number is a reinstall (remove, restart, install)
+    const same = fits != null && compareVersions(fits.version, entry.installed?.Version) === 0
     body = (
       <EmptyState
         icon="blocked"
         title={t('web_admin_plugins_not_supported_title', { p1: entry.name, p2: entry.installed?.Version ?? '' })}
-        hint={fits ? t('web_admin_plugins_not_supported_fix', { p1: fits.version }) : t('web_admin_plugins_not_supported_none')}
+        hint={fits ? t(same ? 'web_admin_plugins_not_supported_reinstall' : 'web_admin_plugins_not_supported_fix', { p1: fits.version }) : t('web_admin_plugins_not_supported_none')}
         action={
           <span className={styles.emptyActions}>
-            {fits && (
-              <AdminButton kind="primary" onClick={() => actions.install(entry, fits)}>
+            {fits && !same && (
+              <WebButton kind="primary" onClick={() => actions.install(entry, fits)}>
                 {t('web_admin_plugins_install_version', { p1: fits.version })}
-              </AdminButton>
+              </WebButton>
+            )}
+            {fits && same && !entry.builtIn && (
+              <WebButton kind="primary" onClick={() => actions.reinstall(entry, fits)} data-admin-action="reinstall-plugin">
+                {t('web_admin_plugins_reinstall_version', { p1: fits.version })}
+              </WebButton>
             )}
             {!entry.builtIn && (
-              <AdminButton kind="textDanger" onClick={() => actions.uninstall(entry)}>
+              <WebButton kind="textDanger" onClick={() => actions.uninstall(entry)}>
                 {t('web_admin_plugins_uninstall')}
-              </AdminButton>
+              </WebButton>
             )}
           </span>
         }
@@ -123,9 +147,9 @@ export function SettingsArea({ entry, serverVersion, actions }: { entry: PluginE
         title={t('web_admin_plugins_disabled_title')}
         hint={t('web_admin_plugins_disabled_body')}
         action={
-          <AdminButton kind="primary" onClick={() => actions.enable(entry)}>
+          <WebButton kind="primary" onClick={() => actions.enable(entry)}>
             {t('web_admin_plugins_enable')}
-          </AdminButton>
+          </WebButton>
         }
       />
     )
@@ -199,7 +223,7 @@ function RawSettings({ pluginId, onSaved }: { pluginId: string; onSaved: () => v
   const key = adminKey('plugins', 'config', pluginId)
   const config = useQuery({ queryKey: key, queryFn: async () => (await rawRequest<unknown>(api, { method: 'GET', url: `/Plugins/${pluginId}/Configuration` })).data })
   const [text, setText] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const { busy: saving, run } = useAdminAction(describeAdminError)
   const shown = text ?? (config.data !== undefined ? JSON.stringify(config.data, null, 2) : '')
   let parsed: unknown = null
   let bad: string | null = null
@@ -222,31 +246,26 @@ function RawSettings({ pluginId, onSaved }: { pluginId: string; onSaved: () => v
         <span className={`${styles.rawStatus} ${bad ? styles.rawBad : styles.muted}`} role="status">
           {bad ? t('web_admin_plugins_raw_bad', { p1: bad }) : t('web_admin_plugins_raw_valid')}
         </span>
-        <AdminButton kind="text" disabled={text == null || saving} onClick={() => setText(null)}>
+        <WebButton kind="text" disabled={text == null || saving} onClick={() => setText(null)}>
           {t('web_admin_kit_discard')}
-        </AdminButton>
-        <AdminButton
+        </WebButton>
+        <WebButton
           kind="primary"
           disabled={text == null || !!bad}
           loading={saving}
-          onClick={async () => {
-            setSaving(true)
-            try {
+          onClick={() =>
+            run(async () => {
               await updatePluginConfiguration(api, pluginId, parsed as object)
               await qc.invalidateQueries({ queryKey: key })
               setText(null)
               onSaved()
               notice(t('web_admin_plugins_raw_saved'))
-            } catch (e) {
-              notice(describeAdminError(e), { kind: 'error' })
-            } finally {
-              setSaving(false)
-            }
-          }}
+            })
+          }
           data-admin-raw-save
         >
           {t('web_admin_plugins_raw_save')}
-        </AdminButton>
+        </WebButton>
       </div>
     </div>
   )

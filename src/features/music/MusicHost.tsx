@@ -1,12 +1,15 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useLocation } from 'react-router'
 import { setNowPlaying } from '../../app/shell/shellFlags'
 import { useSessionStore } from '../../stores/session'
 import { useMusicQueue } from '../../stores/musicQueue'
 import { setItemMenuHandlers } from '../common/itemMenuHandlers'
-import { MiniPlayer } from './MiniPlayer'
-import { addToQueue, pause, playItem, stop } from './service/musicService'
 import { stopThemeSong } from './service/themeSongs'
+
+// The player's code loads with the first play, not with every page: until then the queue is idle, so stop and pause
+// have nothing to do and the mini player has nothing to show.
+const musicService = () => import('./service/musicService')
+const MiniPlayer = lazy(() => import('./MiniPlayer').then((m) => ({ default: m.MiniPlayer })))
 
 /** NavDrawerService.kt: a paused queue keeps the drawer entry for 2 hours. */
 export const NOW_PLAYING_PAUSED_MS = 2 * 60 * 60_000
@@ -23,12 +26,13 @@ const VIDEO_ROUTE = /^\/play\//
 export function MusicHost() {
   const location = useLocation()
   const userKey = useSessionStore((s) => (s.current ? `${s.current.server.id}:${s.current.user.id}` : null))
+  const queued = useMusicQueue((s) => s.status !== 'idle')
 
   useEffect(
     () =>
       setItemMenuHandlers({
-        addToQueue: (item) => void addToQueue(item),
-        playMusic: (item, opts) => void playItem(item, opts),
+        addToQueue: (item) => void musicService().then((m) => m.addToQueue(item)),
+        playMusic: (item, opts) => void musicService().then((m) => m.playItem(item, opts)),
       }),
     [],
   )
@@ -64,7 +68,7 @@ export function MusicHost() {
   const videoRoute = VIDEO_ROUTE.test(location.pathname)
   useEffect(() => {
     if (!videoRoute) return
-    if (useMusicQueue.getState().status !== 'idle') stop()
+    if (useMusicQueue.getState().status !== 'idle') void musicService().then((m) => m.stop())
     stopThemeSong()
   }, [videoRoute])
 
@@ -74,7 +78,7 @@ export function MusicHost() {
     const onPlay = (e: Event) => {
       const v = e.target
       if (!(v instanceof HTMLVideoElement) || v.muted || v.volume === 0) return
-      if (useMusicQueue.getState().status === 'playing') pause()
+      if (useMusicQueue.getState().status === 'playing') void musicService().then((m) => m.pause())
       stopThemeSong()
     }
     document.addEventListener('play', onPlay, true)
@@ -84,10 +88,14 @@ export function MusicHost() {
   // User or server switch stops the music.
   useEffect(
     () => () => {
-      if (useMusicQueue.getState().status !== 'idle') stop()
+      if (useMusicQueue.getState().status !== 'idle') void musicService().then((m) => m.stop())
     },
     [userKey],
   )
 
-  return <MiniPlayer />
+  return queued ? (
+    <Suspense fallback={null}>
+      <MiniPlayer />
+    </Suspense>
+  ) : null
 }

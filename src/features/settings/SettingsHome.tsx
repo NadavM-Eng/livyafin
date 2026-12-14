@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { useNav } from '../../app/nav'
-import { ClickPreference } from './ClickPreference'
-import styles from './Preference.module.css'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
+import styles from '../../ui/prefs/Preference.module.css'
 import { PreferenceList } from './PreferenceList'
 import { SettingsLayout } from './SettingsLayout'
 import { TopicRows } from './TopicRows'
-import { buildRows, QUICK_ROWS, TOPICS, topicPreview, topicRowId } from './topics'
+import { buildRows, QUICK_ROWS, TOPICS, topicPreview, topicRowId } from '../common/topics'
 import { useVisibilityContext } from './useVisibilityContext'
 
 /**

@@ -1,20 +1,17 @@
-// Invented sign-up and reset requests in every state, plus settings, that seed the in-memory mock for building the admin panel and the sign-up screens.
+// Invented sign-up and reset requests in every state, plus settings, that seed the development stack (tools/dev-stack) and the sign-up tests.
 import { blankRecord, defaultSignupSettings, type SignupRecord } from './engine.ts'
 import type { SignupSettings } from './types.ts'
 
-/** The mock's default administrator, and a second one for lease conflicts. */
+/** The administrator the made-up decisions and leases name (the dev stack puts the signed-in one's id in its place), and a second one for lease conflicts. */
 export const FIXTURE_ADMIN = 'fx-admin-a'
 export const FIXTURE_OTHER_ADMIN = 'fx-admin-b'
-
-/** A stored request as the mock keeps it: in the mock the stored ticket is the ticket itself, and secrets are plain. */
-export type SignupSeed = SignupRecord
 
 const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 
 /**
- * Tickets of the fixture requests, for opening the person's pages against the mock
+ * Tickets of the fixture requests, for opening the person's pages against the dev stack
  * (for example the finish page with `#t=fx-ticket-approved-0001`). At least 16 characters, as real tickets.
  */
 export const FIXTURE_TICKETS = {
@@ -34,8 +31,11 @@ export function fixtureSettings(): SignupSettings {
 
 const seed = blankRecord
 
-/** Requests in every state, timed relative to `now`. Names, notes, devices and addresses are made up. */
-export function fixtureSeeds(now: number): SignupSeed[] {
+/**
+ * Requests in every state, timed relative to `now`, in plain text: `ticketKey` holds the ticket itself and secrets are
+ * unsealed (tools/dev-stack/signup.ts seals them as the server stores them). Names, notes, devices and addresses are made up.
+ */
+export function fixtureSeeds(now: number): SignupRecord[] {
   return [
     seed({ id: 'fx-pending-he', state: 'pending', createdAt: now - 2 * HOUR, username: 'Dana', language: 'he', note: 'אחותו של אבי, הוא אמר לי לבקש', email: 'dana@example.com', emailKey: 'dana@example.com', ticketKey: FIXTURE_TICKETS.pending }),
     seed({ id: 'fx-pending-en', state: 'pending', createdAt: now - DAY, username: 'movies4all', language: 'en', note: 'hi', ticketKey: 'fx-ticket-pending-en-01' }),

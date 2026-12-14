@@ -1,5 +1,5 @@
 // The editable form of a title (a flat draft of strings and lists), how a draft is turned back into the DTO that is saved, and which fields each kind of title shows.
-import type { BaseItemDto, BaseItemKind, MetadataField, PersonKind } from '@jellyfin/sdk/lib/generated-client/models'
+import type { BaseItemDto, MetadataField, PersonKind } from '@jellyfin/sdk/lib/generated-client/models'
 
 export interface PersonDraft {
   name: string
@@ -36,13 +36,6 @@ export interface MetadataDraft {
   airDays: string[]
   airTime: string
   displayOrder: string
-}
-
-/** The kinds of title the editor can open (Live TV channels, programs and recordings are the server's own). */
-const NOT_EDITABLE = new Set<string>(['TvChannel', 'LiveTvChannel', 'LiveTvProgram', 'Program', 'Recording', 'UserView', 'Playlist'])
-
-export function isEditableType(type: BaseItemKind | string | null | undefined): boolean {
-  return !!type && !NOT_EDITABLE.has(type)
 }
 
 export type FieldKey =
@@ -99,6 +92,11 @@ export const STATUSES = ['Continuing', 'Ended', 'Unreleased'] as const
 export const DISPLAY_ORDERS = ['Aired', 'Absolute', 'DVD', 'AiredEpisodeOrder', 'Digital', 'StoryArc', 'Production', 'TV'] as const
 export const AIR_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
 export const LOCKABLE_FIELDS: readonly MetadataField[] = ['Name', 'Overview', 'Genres', 'Studios', 'Tags', 'Cast', 'Runtime', 'OfficialRating', 'ProductionLocations']
+
+/** The locked fields after the editor's ticks: `chosen` among LOCKABLE_FIELDS, in their order, and any other field the server had locked (one a newer server adds), kept. */
+export function lockedFieldsAfter(current: readonly MetadataField[], chosen: readonly string[]): MetadataField[] {
+  return [...current.filter((f) => !LOCKABLE_FIELDS.includes(f)), ...LOCKABLE_FIELDS.filter((f) => chosen.includes(f))]
+}
 export const PERSON_KINDS: readonly PersonKind[] = ['Actor', 'Director', 'Composer', 'Writer', 'GuestStar', 'Producer', 'Conductor', 'Lyricist', 'Arranger', 'Engineer', 'Mixer', 'Remixer', 'Creator', 'Artist', 'AlbumArtist', 'Author', 'Illustrator', 'Penciller', 'Inker', 'Colorist', 'Letterer', 'CoverArtist', 'Editor', 'Translator']
 
 /** `2024-03-05T00:00:00.0000000Z` to `2024-03-05` (dates are the day in UTC, as the server keeps them). */
@@ -114,6 +112,11 @@ export function dayToIso(day: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null
   const ms = Date.parse(`${d}T00:00:00.000Z`)
   return Number.isNaN(ms) ? null : new Date(ms).toISOString()
+}
+
+/** The day as saved: the original time when the day is unchanged (as jellyfin-web keeps it), else midnight UTC. */
+function savedDay(day: string, original: string | null | undefined): string | null {
+  return original && dateOnly(original) === day.trim() ? original : dayToIso(day)
 }
 
 const text = (v: string | null | undefined) => v ?? ''
@@ -175,11 +178,25 @@ export function cleanList(values: readonly string[]): string[] {
   return out
 }
 
-/** The saved DTO: the title as it was read, with only the editor's fields replaced (everything else is sent back unchanged). */
+/**
+ * Every field `POST /Items/{id}` reads (ItemUpdateController.UpdateItem, 10.11 and 12.4). The save sends only these:
+ * the server overwrites several of them even when they are missing, so each is sent back as read, and nothing else is
+ * sent because 12.4 answers 500 to a whole title (its `Trickplay` map no longer deserializes).
+ */
+const SAVED_FIELDS = [
+  'Name', 'OriginalTitle', 'OriginalLanguage', 'ForcedSortName', 'CommunityRating', 'CriticRating', 'IndexNumber',
+  'ParentIndexNumber', 'Overview', 'Genres', 'AirsAfterSeasonNumber', 'AirsBeforeEpisodeNumber', 'AirsBeforeSeasonNumber',
+  'Height', 'Taglines', 'Studios', 'DateCreated', 'SeriesName', 'EndDate', 'PremiereDate', 'ProductionYear',
+  'OfficialRating', 'CustomRating', 'Tags', 'ProductionLocations', 'PreferredMetadataCountryCode',
+  'PreferredMetadataLanguage', 'DisplayOrder', 'AspectRatio', 'LockData', 'LockedFields', 'RunTimeTicks', 'ProviderIds',
+  'Video3DFormat', 'AlbumArtists', 'ArtistItems', 'Album', 'Status', 'AirDays', 'AirTime', 'People',
+] as const satisfies readonly (keyof BaseItemDto)[]
+
+/** The saved DTO: the fields the server reads, as they were read, with the editor's fields replaced. */
 export function itemOfDraft(original: BaseItemDto, d: MetadataDraft): BaseItemDto {
   const type = original.Type
   const out: BaseItemDto = {
-    ...original,
+    ...Object.fromEntries(SAVED_FIELDS.filter((k) => k in original).map((k) => [k, original[k]])),
     Name: d.name.trim(),
     OriginalTitle: orNull(d.originalTitle),
     ForcedSortName: orNull(d.sortName),
@@ -190,8 +207,8 @@ export function itemOfDraft(original: BaseItemDto, d: MetadataDraft): BaseItemDt
     Overview: orNull(d.overview),
     Taglines: orNull(d.tagline) ? [d.tagline.trim()] : [],
     ProductionYear: numberOrNull(d.productionYear, true),
-    PremiereDate: dayToIso(d.premiereDate),
-    DateCreated: dayToIso(d.dateCreated) ?? original.DateCreated,
+    PremiereDate: savedDay(d.premiereDate, original.PremiereDate),
+    DateCreated: savedDay(d.dateCreated, original.DateCreated) ?? original.DateCreated,
     Genres: cleanList(d.genres),
     Tags: cleanList(d.tags),
     Studios: cleanList(d.studios).map((Name) => ({ Name })),
@@ -202,7 +219,7 @@ export function itemOfDraft(original: BaseItemDto, d: MetadataDraft): BaseItemDt
     PreferredMetadataLanguage: orNull(d.language),
     PreferredMetadataCountryCode: orNull(d.country),
   }
-  if (showsField(type, 'endDate')) out.EndDate = dayToIso(d.endDate)
+  if (showsField(type, 'endDate')) out.EndDate = savedDay(d.endDate, original.EndDate)
   if (showsField(type, 'index')) out.IndexNumber = numberOrNull(d.indexNumber, true)
   if (showsField(type, 'parentIndex')) out.ParentIndexNumber = numberOrNull(d.parentIndexNumber, true)
   if (showsField(type, 'series')) {

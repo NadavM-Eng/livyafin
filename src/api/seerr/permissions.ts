@@ -81,8 +81,6 @@ export interface RequestFlags {
   request4kMovieEnabled: boolean
   requestTvEnabled: boolean
   request4kTvEnabled: boolean
-  /** REQUEST_ADVANCED: may pick server / quality profile / root folder. */
-  advanced: boolean
 }
 
 export function requestFlags(user: SeerrUser | null | undefined, settings: PublicSettings | null | undefined): RequestFlags {
@@ -91,6 +89,5 @@ export function requestFlags(user: SeerrUser | null | undefined, settings: Publi
     request4kMovieEnabled: !!settings?.movie4kEnabled && hasPermission(user, 'REQUEST_4K_MOVIE'),
     requestTvEnabled: hasPermission(user, 'REQUEST_TV'),
     request4kTvEnabled: !!settings?.series4kEnabled && hasPermission(user, 'REQUEST_4K_TV'),
-    advanced: hasPermission(user, 'REQUEST_ADVANCED'),
   }
 }

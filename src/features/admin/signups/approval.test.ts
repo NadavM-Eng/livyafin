@@ -1,10 +1,12 @@
-// Approval against the sign-up mock and a fake Jellyfin: exact libraries, the safety values, delete on a failed or wrong policy, finishing and removing an unfinished approval, a fresh password for an expired link.
+// Approval against the sign-up rules in memory (plainApi.ts) and a fake Jellyfin: exact libraries, the safety values, delete on a failed or wrong policy, finishing and removing an unfinished approval, a fresh password for an expired link.
 import type { UserPolicy } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
-import { createMockSignupApi } from '../../../api/signup/mock'
+import { fixtureSeeds } from '../../../api/signup/fixtures'
+import { plainSignupApi } from '../../../api/signup/plainApi'
 import type { SignupRow } from '../../../api/signup'
 import { kindOf } from './signupsModel'
-import { ApprovalError, buildPolicy, isReset, makeSetupLink, oneTimePassword, policyMismatch, removeUnfinished, renewLink, runApproval, runReset, type ApprovalChoices, type JellyfinAccounts } from './approval'
+import { oneTimePassword, policyMismatch, type JellyfinAccounts } from '../api/accounts'
+import { ApprovalError, buildPolicy, isReset, makeSetupLink, removeUnfinished, renewLink, runApproval, runReset, type ApprovalChoices } from './approval'
 
 /** Jellyfin's defaults for a new user (UserEntityExtensions.AddDefaultPermissions): every library, downloads, Live TV. */
 const JF_DEFAULT: UserPolicy = {
@@ -61,8 +63,11 @@ function fakeJellyfin(opts: { failSetPolicy?: boolean; ignoreFolders?: boolean; 
 
 const CHOICES: ApprovalChoices = { libraryIds: ['lib-a'], downloads: false, liveTv: false, maxSessions: 0 }
 
+/** The ticket a made-up request was stored with. */
+const fixtureTicket = (id: string) => fixtureSeeds(0).find((r) => r.id === id)!.ticketKey!
+
 function setup(jfOpts?: Parameters<typeof fakeJellyfin>[0]) {
-  const signup = createMockSignupApi()
+  const signup = plainSignupApi({ fixtures: true })
   const jf = fakeJellyfin(jfOpts)
   return { signup, ...jf, deps: { signup: signup.admin, jellyfin: jf.jf } }
 }
@@ -99,7 +104,7 @@ describe('runApproval', () => {
     const [id, user] = [...users.entries()][0]!
     expect(done.jellyfinUserId).toBe(id)
     expect(user.policy).toMatchObject({ EnableAllFolders: false, EnabledFolders: ['lib-a'], EnableContentDownloading: false, EnableLiveTvAccess: false, IsHidden: true })
-    expect((await signup.claim(signup.control.ticketOf(row.id)!)).oneTimePassword).toBe(user.password)
+    expect((await signup.claim(fixtureTicket(row.id))).oneTimePassword).toBe(user.password)
   })
 
   it('deletes the account and puts the request back when the policy call fails', async () => {
@@ -122,7 +127,7 @@ describe('runApproval', () => {
 
   it('leaves the request unfinished when Jellyfin refuses the delete', async () => {
     let t = Date.now()
-    const signup = createMockSignupApi({ now: () => t })
+    const signup = plainSignupApi({ now: () => t, fixtures: true })
     const jf = fakeJellyfin({ failSetPolicy: true, failRemove: true })
     const row = (await signup.admin.list()).find((r) => r.id === 'fx-pending-en')!
     await expect(runApproval({ signup: signup.admin, jellyfin: jf.jf }, row, 'movies4all', CHOICES)).rejects.toMatchObject({ account: 'left' })
@@ -191,14 +196,14 @@ describe('runReset', () => {
     const user = users.get('jf-dana')!
     expect(user.policy.IsDisabled).toBe(false)
     expect(user.password).not.toBe('forgotten')
-    expect((await signup.claim(signup.control.ticketOf(row.id)!)).oneTimePassword).toBe(user.password)
+    expect((await signup.claim(fixtureTicket(row.id))).oneTimePassword).toBe(user.password)
   })
 
   it('F3: a reset sent as a link retires the ticket of the device that asked; the new link from the owner claims the password', async () => {
     const { signup, deps, users } = setup()
     users.set('jf-dana', { name: 'Dana', password: 'old', policy: { ...JF_DEFAULT } })
     const row = asReset((await signup.admin.list()).find((r) => r.id === 'fx-pending-he')!)
-    const asking = signup.control.ticketOf(row.id)!
+    const asking = fixtureTicket(row.id)
     const approved = await runReset(deps, row, 'jf-dana', { enable: false, deliver: 'link' })
     const link = await makeSetupLink(deps, approved, Date.now())
     await expect(signup.claim(asking)).rejects.toBeTruthy()
@@ -239,7 +244,7 @@ describe('renewLink', () => {
   it('answers "ask for a new one" with a fresh password on the same ticket', async () => {
     const { signup, deps, users } = setup()
     users.set('fx-jf-link-expired', { name: 'Shir', password: 'old', policy: { ...JF_DEFAULT } })
-    const ticket = signup.control.ticketOf('fx-approved-link-expired')!
+    const ticket = fixtureTicket('fx-approved-link-expired')
     await signup.askNewLink(ticket)
     const row = (await signup.admin.list()).find((r) => r.id === 'fx-approved-link-expired')!
     expect(row.linkAskedAt).not.toBeNull()

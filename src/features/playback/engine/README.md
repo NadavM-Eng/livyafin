@@ -45,7 +45,7 @@ the next item plays in it, which keeps the document's autoplay permission (iOS i
 - lifecycle: `status` (`idle | loading | playing | paused | buffering | ended | error`), `error` (`PlaybackError.kind` + `code`/`detail`; map to text with `playbackErrorText` in `../playbackErrors.ts`), `exit` (set when the UI should leave), `autoplayBlocked` (show a play button), `showControlsSignal` (increments when the engine wants the controls shown).
 - queue: `queue` (`{ kind: 'media' | 'intro', item }[]`), `index`, `hasNext`, `hasPrevious`, `item` (full DTO of the current entry), `entryKind`, `isLiveTv`.
 - stream: `source` (PlaybackInfo source: per-subtitle `DeliveryMethod`/`DeliveryUrl`), `playMethod` (server label), `videoCopy` (a server "Transcode" that only remuxes), `transcodeReasons`, `backend` (`native | native-hls | hlsjs`), `streamUrl`, `playSessionId`, `liveStreamId`, `fallbackPath`, `allowDirectPlay`/`allowDirectStream` (current ladder rung), `transcodeInfo` (polled for TRANSCODE, for the debug overlay), `maxBitrate` (session cap).
-- tracks: `audioStreams` (server order), `subtitleStreams` (server profile language first), `audioIndex`, `subtitleChoice` (the raw pick: an index, `TrackIndex.DISABLED` -2 or `TrackIndex.ONLY_FORCED` -3 - show this as selected), `subtitleIndex` (the concrete stream shown), `audioReason`/`subtitleReason` (`StreamChoiceReason`: Item / Series / Season / UserPreferences / Unknown, for the "chosen by" line), `subtitle` (`text` cues / `ass` content + fonts / `burn-in` / `unavailable`), `subtitleLoading`, `subtitleDelayMs`.
+- tracks: `audioStreams` (server order), `subtitleStreams` (server profile language first), `audioIndex`, `subtitleChoice` (the raw pick: an index, `TrackIndex.DISABLED` -2 or `TrackIndex.ONLY_FORCED` -3 - show this as selected), `subtitleIndex` (the concrete stream shown), `audioReason`/`subtitleReason` (`StreamChoiceReason`: Item / Series / Season / UserPreferences / Unknown, for the "chosen by" line), `subtitle` (`text` cues / `ass` content + fonts / `burn-in` / `unavailable`), `subtitleLoading`.
 - time: `positionMs`, `durationMs`, `bufferedMs`, `paused`, `muted`, `volume`, `playbackRate`, `videoWidth`, `videoHeight`.
 - features: `chapters` (`{ index, startMs, name, imageTag }`, sorted), `trickplay` (`TrickplayInfoDto`), `segments`, `segment` (`{ segment, interacted }`: show the floating Skip button when `!interacted && !nextUp && controls hidden`), `nextUp` (`{ index, item, countdown }`; `countdown` null = no autoplay), `autoSkipped` (last automatic segment skip, for the UI toast), `stats` (frames, dropped, bandwidth), `lastReport`.
 
@@ -60,7 +60,6 @@ the next item plays in it, which keeps the document's autoplay permission (iOS i
 | `setAudio(index)`, `setSubtitle(index or TrackIndex.DISABLED / ONLY_FORCED)` | `changeAudioStream`, `changeSubtitleStream` (choice saved per item, season and series) |
 | `setMaxBitrate(bps)` | `changeMaxBitrate` (session only; values in `BITRATE_VALUES`) |
 | `setPlaybackRate(r)` (`PLAYBACK_SPEEDS`), `setVolume(v)`, `setMuted(m)` | speed dialog; web additions |
-| `setSubtitleDelay(ms)`, `adjustSubtitleDelay(deltaMs)` | `updateSubtitleDelay` (works on every backend; saved after 1.5 s) |
 | `skipSegment()`, `dismissSegment()` | `updateSegment(id, dismissed)`; the controls' text button is a plain `seekTo(end)` |
 | `playNextUp()`, `cancelNextUpCountdown()`, `cancelNextUp()`, `handleBack()` (Skip button -> countdown -> panel; returns false when the page should leave) | Next Up panel and Back handlers |
 | `retry(forceTranscode)` | error screen Retry / "Play with transcoding": replays the current entry where it failed (web addition) |
@@ -71,7 +70,7 @@ the next item plays in it, which keeps the document's autoplay permission (iOS i
 | `attachSurface(el)` | done by `PlayerSurface` |
 | `deviceProfile()`, `capabilities()`, `debugFail(reason)` | debug page |
 
-Helpers exported for the controls: `calculateSeekAccelerationMultiplier`, `HOLD_TO_SEEK_REPEAT_START_COUNT`, `repeatCountFromHold`, `SKIP_BUTTON_TIMEOUT_MS`, `MAX_SEEK_TO_PREVIOUS_MS`, `trickplayTile`, trailers (`getLocalTrailers`, `getRemoteTrailers`, `openRemoteTrailer`).
+Helpers exported for the controls: `calculateSeekAccelerationMultiplier`, `HOLD_TO_SEEK_REPEAT_START_COUNT`, `repeatCountFromHold`, `SKIP_BUTTON_TIMEOUT_MS`, `MAX_SEEK_TO_PREVIOUS_MS`, `trickplayTile`.
 
 ## How a start works (spec 05 §1)
 
@@ -124,4 +123,4 @@ movie track choices leaking to the whole folder (stores/playbackChoices.ts); sen
 
 ## Files
 
-`engine.ts` orchestration + store, `types.ts` public types, `capabilities.ts`, `probeMedia.ts` (embedded probe clips), `deviceProfile.ts`, `playbackInfo.ts`, `streamChoice.ts`, `trackSelection.ts`, `queue.ts`, `backends.ts`, `fallback.ts`, `watchdog.ts`, `reporting.ts`, `segments.ts`, `nextUp.ts`, `trickplay.ts`, `seekAcceleration.ts`, `platform.ts`, `trailers.ts`, `subtitles/` (`cues.ts`, `loader.ts`, `style.ts`), `SubtitleLayer.tsx`, `AssSubtitles.tsx`, `PgsSubtitles.tsx`, `PlayerSurface.tsx`, `usePlaybackSession.ts`, `__dev/PlaybackDevPage.tsx` (DEV only: `/play/:id?debug=1`). The TV-style UI on top of it is `../PlayerView.tsx` and `../ui/` (see the header comment of each file for the upstream source). URL builders live in `src/api/playback/urls.ts`, remembered choices in `src/stores/playbackChoices.ts`.
+`engine.ts` orchestration, `store.ts` the published state and its starting values, `types.ts` public types, `capabilities.ts`, `probeMedia.ts` (embedded probe clips), `deviceProfile.ts`, `playbackInfo.ts`, `streamChoice.ts`, `trackSelection.ts`, `queue.ts`, `backends.ts`, `fallback.ts`, `watchdog.ts`, `reporting.ts`, `segments.ts`, `nextUp.ts`, `trickplay.ts`, `seekAcceleration.ts`, `platform.ts`, `subtitles/` (`cues.ts`, `loader.ts`, `style.ts`), `SubtitleLayer.tsx`, `AssSubtitles.tsx`, `PgsSubtitles.tsx`, `PlayerSurface.tsx`, `usePlaybackSession.ts`. The TV-style UI on top of it is `../PlayerView.tsx` and `../ui/` (see the header comment of each file for the upstream source). URL builders live in `src/api/playback/urls.ts`, remembered choices in `src/stores/playbackChoices.ts`.

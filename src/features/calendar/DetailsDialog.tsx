@@ -1,10 +1,10 @@
 // The details of a release: poster, title, episode line or "2026 · Film", type and "In your library" / "Requested", the date and time in the person's zone, the overview, and Play / Go to show or film / Request.
-import { CalButton } from './CalButton'
-import cal from './calendar.module.css'
+import { WebButton } from '../../ui/web/WebButton'
+import cal from '../../ui/webLook/webLook.module.css'
 import { isRequested } from './calendarEntries'
-import { formatRelative, formatWhen } from './calendarFormat'
+import { relativeTime } from '../../lib/relativeTime'
+import { formatWhen } from './calendarFormat'
 import { useCalendarUi } from './calendarUiContext'
-import { CalIcon } from './CalIcon'
 import styles from './DetailsDialog.module.css'
 import { DetailsPoster } from './DetailsPoster'
 import { finaleLabel, typeLabel } from './entryText'
@@ -13,6 +13,7 @@ import { TypeMark } from './TypeMark'
 import type { CalendarEntry } from './types'
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type DetailsDialogProps = {
   entry: CalendarEntry
@@ -33,7 +34,7 @@ export function DetailsDialog({ entry, onClose }: DetailsDialogProps) {
   const when = formatWhen(entry.at, entry.allDay, ui.locale)
   const note = entry.allDay
     ? null
-    : t(entry.at <= ui.now ? 'web_calendar_your_time_past' : 'web_calendar_your_time_future', { when: formatRelative(entry.at, ui.now, ui.locale) })
+    : t(entry.at <= ui.now ? 'web_calendar_your_time_past' : 'web_calendar_your_time_future', { when: relativeTime(entry.at - ui.now, ui.locale, { numeric: 'always' }) })
   const run = (fn: () => unknown) => () => {
     onClose()
     void fn()
@@ -52,7 +53,7 @@ export function DetailsDialog({ entry, onClose }: DetailsDialogProps) {
         {finale && <span className={cal.secondary}>{finale}</span>}
         {entry.available ? (
           <span className={styles.library}>
-            <CalIcon name="play" size={12} />
+            <LineIcon name="playFilled" size={12} />
             {t('web_calendar_in_library')}
           </span>
         ) : requested ? (
@@ -81,30 +82,37 @@ export function DetailsDialog({ entry, onClose }: DetailsDialogProps) {
       )}
       <div className={styles.buttons}>
         {a.canPlay(entry) && (
-          <CalButton variant="filled" size={ui.phone ? 48 : 40} fullWidth={ui.phone} icon={<CalIcon name="play" size={16} />} onClick={run(() => a.play(entry))} data-calendar-action="play">
+          <WebButton kind="primary" size={ui.phone ? 48 : 40} fullWidth={ui.phone} onClick={run(() => a.play(entry))} data-calendar-action="play">
+            <LineIcon name="playFilled" size={16} />
             {t('web_calendar_play')}
-          </CalButton>
+          </WebButton>
         )}
-        <CalButton
+        <WebButton
+          kind="outline"
           size={ui.phone ? 48 : 40}
           fullWidth={ui.phone}
-          icon={ui.phone ? undefined : <span className={cal.mirror}><CalIcon name="arrow" size={16} /></span>}
           onClick={run(() => a.goToTitle(entry))}
           data-calendar-action="title"
         >
+          {!ui.phone && (
+            <span className={cal.mirror}>
+              <LineIcon name="open" size={16} />
+            </span>
+          )}
           {isSeries ? t('web_calendar_go_show') : t('web_calendar_go_film')}
-        </CalButton>
+        </WebButton>
         {showRequest && (
-          <CalButton
+          <WebButton
+            kind="outline"
             size={ui.phone ? 48 : 40}
             fullWidth={ui.phone}
             disabled={block === 'requested'}
-            icon={<CalIcon name="request" size={16} />}
             onClick={() => void a.request(entry)}
             data-calendar-action="request"
           >
+            <LineIcon name="request" size={16} />
             {block === 'requested' ? t('web_calendar_requested') : t('web_calendar_request')}
-          </CalButton>
+          </WebButton>
         )}
       </div>
     </>
@@ -126,7 +134,6 @@ export function DetailsDialog({ entry, onClose }: DetailsDialogProps) {
         {head}
         {rest}
       </div>
-      <CalButton variant="bare" label={t('web_calendar_close')} className={styles.close} onClick={onClose} icon={<CalIcon name="close" />} />
     </div>
   )
 }

@@ -1,7 +1,7 @@
 // A setting's value in words for the admin panel, with Jellyfin's language names and the app's interface language names.
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { localeDisplayName } from '../../settings/uiLocales'
+import { localeDisplayName } from '../../../i18n/uiLocales'
 import { useLanguageName } from './useLanguageName'
 import { valueText, type SettingDesc } from './settingsModel'
 

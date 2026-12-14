@@ -1,6 +1,7 @@
-// The Plugins subject's pure logic: Jellyfin's four-part versions, which catalogue versions a server can run (targetAbi), whether an update is available, and one merged list of installed and catalogue plugins (built-ins get jellyfin-web's category fallback).
+// The Plugins subject's pure logic: Jellyfin's four-part versions, which catalogue versions a server can run (targetAbi) and which build of a version number Jellyfin installs, whether an update or a reinstall is on offer, and one merged list of installed and catalogue plugins (built-ins get jellyfin-web's category fallback).
 import type { PackageInfo, PluginInfo, VersionInfo } from '@jellyfin/sdk/lib/generated-client/models'
-import { normaliseId } from '../overview/statsModel'
+import { compareVersions as compareParts } from '../../../lib/serverVersion'
+import { normaliseId } from '../api/ids'
 
 /** "10.11.11" or "14.0.0.0" → [10, 11, 11, 0]; parts that are not numbers count as 0. */
 export function versionParts(v: string | null | undefined): [number, number, number, number] {
@@ -9,26 +10,47 @@ export function versionParts(v: string | null | undefined): [number, number, num
 }
 
 /** Negative when a is older than b, 0 when equal, positive when newer. */
-export function compareVersions(a: string | null | undefined, b: string | null | undefined): number {
-  const x = versionParts(a)
-  const y = versionParts(b)
-  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return (x[i] ?? 0) - (y[i] ?? 0)
-  return 0
-}
+export const compareVersions = (a: string | null | undefined, b: string | null | undefined): number => compareParts(versionParts(a), versionParts(b))
 
 /** A version runs on the server when its target ABI is not newer than the server (no ABI: assumed to run). */
 export const runsOn = (v: Pick<VersionInfo, 'targetAbi'>, serverVersion: string | null | undefined): boolean =>
   !v.targetAbi || !serverVersion || compareVersions(v.targetAbi, serverVersion) <= 0
 
-/** The catalogue's versions newest first, each marked whether it runs on this server. */
-export function versionsFor(pkg: PackageInfo | undefined, serverVersion: string | null | undefined): (VersionInfo & { compatible: boolean })[] {
-  return [...(pkg?.versions ?? [])]
-    .sort((a, b) => compareVersions(b.version, a.version))
-    .map((v) => ({ ...v, compatible: runsOn(v, serverVersion) }))
+/** One version number of the catalogue: the build Jellyfin would install for it. */
+export type CatalogueVersion = VersionInfo & {
+  compatible: boolean
+  /**
+   * The target ABI of a build of the same number for a newer Jellyfin that this server could run, but that Jellyfin
+   * will not install because the repository lists another build of that number first; null when there is none.
+   */
+  passedOverAbi: string | null
+}
+
+/**
+ * The catalogue's versions newest first, one row per version number, each marked whether it runs on this server.
+ * Authors ship the 10.11 and 12 builds of a plugin under one number (Jellyfin 12 lists both); the install call names
+ * only the number, and Jellyfin takes the first build of it the server can run in the catalogue's order
+ * (InstallationManager.GetCompatibleVersions at v12.4: a stable sort by number). The row is that build, so the page
+ * shows, and installs, exactly what Jellyfin will install.
+ */
+export function versionsFor(pkg: PackageInfo | undefined, serverVersion: string | null | undefined): CatalogueVersion[] {
+  const sorted = [...(pkg?.versions ?? [])].sort((a, b) => compareVersions(b.version, a.version))
+  const out: CatalogueVersion[] = []
+  for (let i = 0; i < sorted.length; ) {
+    let j = i + 1
+    while (j < sorted.length && compareVersions(sorted[j]!.version, sorted[i]!.version) === 0) j++
+    const builds = sorted.slice(i, j)
+    const runnable = builds.filter((b) => runsOn(b, serverVersion))
+    const chosen = runnable[0] ?? builds[0]!
+    const best = runnable.reduce<VersionInfo | null>((a, b) => (!a || compareVersions(b.targetAbi, a.targetAbi) > 0 ? b : a), null)
+    out.push({ ...chosen, compatible: runnable.length > 0, passedOverAbi: best && compareVersions(best.targetAbi, chosen.targetAbi) > 0 ? (best.targetAbi ?? null) : null })
+    i = j
+  }
+  return out
 }
 
 /** The newest version this server can run, or null. */
-export function newestCompatible(pkg: PackageInfo | undefined, serverVersion: string | null | undefined): VersionInfo | null {
+export function newestCompatible(pkg: PackageInfo | undefined, serverVersion: string | null | undefined): CatalogueVersion | null {
   return versionsFor(pkg, serverVersion).find((v) => v.compatible) ?? null
 }
 
@@ -52,6 +74,12 @@ export interface PluginEntry {
   pkg: PackageInfo | null
   /** Installed and the catalogue has a newer version this server can run. */
   update: VersionInfo | null
+  /**
+   * Installed (not built in) and the catalogue has a build of the installed version number this server can run: what a
+   * reinstall installs. Jellyfin cannot replace an installed version in place, and it offers no update for a 12 build
+   * that shares the 10.11 build's number, so the page offers this instead (remove, restart, install again).
+   */
+  reinstall?: CatalogueVersion | null
   /** Built-in: cannot be uninstalled or disabled. */
   builtIn: boolean
 }
@@ -68,7 +96,9 @@ export function mergePlugins(installed: readonly PluginInfo[] | undefined, packa
     const id = normaliseId(p.Id)
     if (!id) continue
     const had = byId.get(id)
-    const newest = had?.pkg ? newestCompatible(had.pkg, serverVersion) : null
+    const versions = had?.pkg ? versionsFor(had.pkg, serverVersion) : []
+    const newest = versions.find((v) => v.compatible) ?? null
+    const same = versions.find((v) => v.compatible && compareVersions(v.version, p.Version) === 0) ?? null
     byId.set(id, {
       id,
       name: p.Name || had?.name || '',
@@ -78,6 +108,7 @@ export function mergePlugins(installed: readonly PluginInfo[] | undefined, packa
       installed: p,
       pkg: had?.pkg ?? null,
       update: newest && compareVersions(newest.version, p.Version) > 0 ? newest : null,
+      reinstall: p.CanUninstall === false ? null : same,
       builtIn: p.CanUninstall === false,
     })
   }

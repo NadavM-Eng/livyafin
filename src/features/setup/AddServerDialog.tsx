@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { connectToServer, type SavedServer } from '../../api/session'
-import { CircularProgress, TextButton, TextField } from '../../ui'
+import { CircularProgress } from '../../ui'
+import { TextInput } from '../../ui/web/TextInput'
 import styles from './setup.module.css'
 import { SetupDialog } from './SetupDialog'
 import { addServerErrorMessage } from './setupHelpers'
+import { WebButton } from '../../ui/web/WebButton'
 
 export type AddServerDialogProps = {
   open: boolean
@@ -49,8 +51,8 @@ export function AddServerDialog({ open, onClose, onAdded }: AddServerDialogProps
   return (
     <SetupDialog open={open} onClose={close} label={t('add_server')} elevation={10}>
       <p className={styles.dialogLabel}>{t('enter_server_url')}</p>
-      <TextField
-        className={styles.fullField}
+      <TextInput
+        width="full"
         label={t('enter_server_url')}
         value={url}
         onChange={(v) => {
@@ -74,13 +76,14 @@ export function AddServerDialog({ open, onClose, onAdded }: AddServerDialogProps
           <span>{state.message}</span>
         </div>
       )}
-      <TextButton
+      <WebButton
+        kind="text"
         disabled={!url.trim() || state.kind !== 'pending'}
         onClick={() => void submit()}
         label={state.kind === 'loading' ? t('loading') : undefined}
       >
         {state.kind === 'loading' ? <CircularProgress size={32} /> : t('submit')}
-      </TextButton>
+      </WebButton>
     </SetupDialog>
   )
 }

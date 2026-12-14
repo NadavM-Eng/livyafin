@@ -70,7 +70,7 @@ for (const c of CASES) {
     const row = { itemId: norm(c.id), sourceId: norm(c.id), audioIndex: -1, subtitleIndex: c.subtitle, updated: Date.now() }
     await ctx.addInitScript(({ key, row }) => {
       try {
-        const doc = JSON.parse(localStorage.getItem(key) ?? 'null') ?? { items: {}, stc: {}, delays: {} }
+        const doc = JSON.parse(localStorage.getItem(key) ?? 'null') ?? { items: {}, stc: {} }
         doc.items = { ...doc.items, [row.itemId]: row }
         localStorage.setItem(key, JSON.stringify(doc))
       } catch {}

@@ -2,24 +2,16 @@
 // HomeLibraryRowTypeList.kt, HomeSettingsAddRow.kt, HomeRowSettings.kt). Unit-tested in editorModel.test.ts.
 import type { BaseItemKind, CollectionType, ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Library } from '../../common/libraries'
-import { CARD_HEIGHT } from '../../common/viewOptions'
-import {
-  defaultViewOptionsFor,
-  encodeRow,
-  GENRE_VIEW_OPTIONS,
-  LIVE_TV_VIEW_OPTIONS,
-  viewOptions,
-  type HomeRowConfig,
-  type HomeRowViewOptions,
-  type SortAndDirection,
-} from '../model/homeRowConfig'
+import { CARD_HEIGHT } from '../../../lib/library/viewOptions'
+import type { SortAndDirection } from '../../../lib/library/sort'
+import { defaultViewOptionsFor, encodeRow, type HomeRowConfig } from '../model/homeRowConfig'
+import { GENRE_VIEW_OPTIONS, LIVE_TV_VIEW_OPTIONS, viewOptions, type HomeRowViewOptions } from '../../common/rowViewOptions'
 import { PRESET_DEFAULT, presetForItemKind, viewOptionsForCollectionType } from '../model/homeRowPresets'
 
 /** `HomeRowConfigDisplay`: a row with the editor's stable id (ids are never persisted). */
 export type EditorRow = { id: number; config: HomeRowConfig }
 
 export const withIds = (rows: readonly HomeRowConfig[], from = 0): EditorRow[] => rows.map((config, i) => ({ id: from + i, config }))
-export const nextIdOf = (rows: readonly EditorRow[]) => rows.reduce((m, r) => Math.max(m, r.id + 1), 0)
 
 export type MoveDirection = 'UP' | 'DOWN'
 
@@ -73,55 +65,6 @@ export function nextSort(current: SortAndDirection | null, picked: ItemSortBy): 
   if (current?.sort === picked) return { sort: picked, direction: current.direction === 'Ascending' ? 'Descending' : 'Ascending' }
   if (picked === 'Default') return null
   return { sort: picked, direction: 'Ascending' }
-}
-
-/** `BoxSetSortOptions` (SortAndDirection.kt:102-115). */
-export const BOX_SET_SORT_OPTIONS: readonly ItemSortBy[] = [
-  'Default',
-  'SortName',
-  'PremiereDate',
-  'DateCreated',
-  'DatePlayed',
-  'CommunityRating',
-  'CriticRating',
-  'OfficialRating',
-  'Runtime',
-  'PlayCount',
-  'Random',
-]
-
-/** `getStringRes(ItemSortBy)` (SortAndDirection.kt:157-190). */
-export function sortLabelKey(sort: ItemSortBy): string {
-  switch (sort) {
-    case 'SortName':
-    case 'SeriesSortName':
-      return 'sort_by_name'
-    case 'PremiereDate':
-      return 'sort_by_date_released'
-    case 'DateCreated':
-      return 'sort_by_date_added'
-    case 'DateLastContentAdded':
-      return 'sort_by_date_episode_added'
-    case 'DatePlayed':
-    case 'SeriesDatePlayed':
-      return 'sort_by_date_played'
-    case 'Random':
-      return 'sort_by_random'
-    case 'CommunityRating':
-      return 'community_rating'
-    case 'CriticRating':
-      return 'critic_rating'
-    case 'OfficialRating':
-      return 'official_rating'
-    case 'PlayCount':
-      return 'play_count'
-    case 'AiredEpisodeOrder':
-      return 'aired_episode_order'
-    case 'Runtime':
-      return 'runtime_sort'
-    default:
-      return 'default_track'
-  }
 }
 
 // ---- add row ----

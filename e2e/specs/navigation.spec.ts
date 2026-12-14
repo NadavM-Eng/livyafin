@@ -106,6 +106,8 @@ test('a deep-linked inner page goes Back to Home', { tag: [TAG.desktop, TAG.phon
 
 test('phone: Back in the top bar returns to Home', { tag: [TAG.phone] }, async ({ page, app }) => {
   await app.goto('/')
+  // the card must open its item page, not play (a Continue watching card plays by default)
+  await app.setPreference('homeClickToPlay', false)
   await app.expectHome()
   await expect(app.backButton).toHaveCount(0)
   const card = app.homeCard('0:0')
@@ -129,6 +131,8 @@ test('keyboard: Escape right behind Enter on a card is answered by the page that
     }
   })
   await app.goto('/')
+  // the card must open its item page, not play (a Continue watching card plays by default)
+  await app.setPreference('homeClickToPlay', false)
   await app.expectHome()
   await expect.poll(() => app.focusedHomePos()).toBe('0:0')
   await app.press('ArrowRight')
@@ -169,6 +173,8 @@ test('keyboard: Escape at the moment the router is through, before the new page 
   const arm = () => page.evaluate(() => void ((window as unknown as { __escapeAtPush: boolean }).__escapeAtPush = true))
   const sent = () => page.evaluate(() => (window as unknown as { __sent: string[] }).__sent.splice(0))
   await app.goto('/')
+  // the card must open its item page, not play (a Continue watching card plays by default)
+  await app.setPreference('homeClickToPlay', false)
   await app.expectHome()
   await expect.poll(() => app.focusedHomePos()).toBe('0:0')
 

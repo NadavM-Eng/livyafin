@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-describe('docs/CODE-MAP.md', () => {
-  // The map is only worth having while it is true. When this fails: run `npm run map` (a file was added, moved or
-  // its comment changed), or correct the entry of tools/code-map/ that names a file that is gone.
-  it('is up to date, and every file its hand-kept lists name exists', () => {
+describe('the code map (npm run map)', () => {
+  // The map itself is written on demand and not stored in git; its hand-kept lists in tools/code-map/ are. When this
+  // fails, correct the entry that names a file that is gone.
+  it('names only files that exist in its hand-kept lists', () => {
     let output = ''
     let ok = true
     try {

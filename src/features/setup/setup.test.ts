@@ -1,40 +1,10 @@
 import type { TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
 import { SessionError } from '../../api/session'
-import { hasArrowKeys, isPinLongEnough, pinKeyFor, profileProtectionOf } from './pin'
 import { addServerErrorMessage, errorDetail, fieldNeedsCentering, hasNoPassword, peopleListError, safeNext } from './setupHelpers'
 
 // Echo translator: "key" or "key(p1)".
 const t = ((key: string, opts?: { p1?: string }) => (opts?.p1 != null ? `${key}(${opts.p1})` : key)) as unknown as TFunction
-
-describe('pin', () => {
-  it('maps keys to PIN characters', () => {
-    expect(pinKeyFor('ArrowUp')).toBe('U')
-    expect(pinKeyFor('ArrowRight')).toBe('R')
-    expect(pinKeyFor('ArrowDown')).toBe('D')
-    expect(pinKeyFor('ArrowLeft')).toBe('L')
-    expect(pinKeyFor('7')).toBe('7')
-    expect(pinKeyFor('a')).toBeNull()
-    expect(pinKeyFor('Enter')).toBeNull()
-  })
-
-  it('requires 4 keys', () => {
-    expect(isPinLongEnough('12U')).toBe(false)
-    expect(isPinLongEnough('12UL')).toBe(true)
-  })
-
-  it('keeps the arrow row on touch only for a PIN that holds arrows (flow test F10)', () => {
-    expect(hasArrowKeys('1234')).toBe(false)
-    expect(hasArrowKeys('12UL')).toBe(true)
-    expect(hasArrowKeys(null)).toBe(false)
-  })
-
-  it('derives protection login > pin > none', () => {
-    expect(profileProtectionOf({ pin: '1234', requireLogin: true })).toBe('LOGIN')
-    expect(profileProtectionOf({ pin: '1234', requireLogin: false })).toBe('PIN')
-    expect(profileProtectionOf({ pin: '  ', requireLogin: false })).toBe('NONE')
-  })
-})
 
 describe('setup helpers', () => {
   it('a user has no password only when the server says so', () => {

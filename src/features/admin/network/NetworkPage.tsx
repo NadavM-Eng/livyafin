@@ -3,28 +3,27 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApi } from '../../../api/session'
-import { AdminSwitch } from '../ui/AdminSwitch'
 import { adminKeys } from '../api/keys'
 import { networkKeys, saveNetwork, useNetworkConfig } from '../api/network'
-import { describeAdminError } from '../api/useAdminMutation'
 import { useDraft } from '../api/useDraft'
-import { BlockError, BlockLoading } from '../overview/BlockStates'
+import { useDraftSave } from '../api/useDraftSave'
 import { isForbiddenError } from '../shell/gate'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
 import { AdminForbidden } from '../ui/AdminForbidden'
-import { CheckBox } from '../ui/CheckBox'
-import { FormRow } from '../ui/FormRow'
-import { LineIcon } from '../ui/LineIcon'
-import { notice } from '../ui/notices'
-import { NumberField } from '../ui/NumberField'
+import { CheckBox } from '../../../ui/web/CheckBox'
+import { FormRow } from '../../../ui/web/FormRow'
+import { LineIcon } from '../../../ui/web/LineIcon'
+import { NumberField } from '../../../ui/web/NumberField'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelColumns } from '../ui/Panel'
 import { SaveBar } from '../ui/SaveBar'
-import { Select } from '../ui/Select'
-import { TextInput } from '../ui/TextInput'
+import { Select } from '../../../ui/web/Select'
+import { TextInput } from '../../../ui/web/TextInput'
 import styles from './Network.module.css'
 import { fieldOf, NET_FIELDS, netChanges, netProblems, parseList, type NetField, type NetKey, type NetworkConfig, type Panel as PanelId } from './networkModel'
+import { BlockError, BlockLoading } from '../ui/BlockStates'
+import { Switch } from '../../../ui/inputs/Switch'
 
 export default function NetworkPage() {
   const { t } = useTranslation()
@@ -32,11 +31,10 @@ export default function NetworkPage() {
   const qc = useQueryClient()
   const config = useNetworkConfig()
   const draft = useDraft<NetworkConfig>(config.data)
+  const { saving, error: saveError, save: saveDraft } = useDraftSave(draft)
   const [lists, setLists] = useState<Partial<Record<NetKey, string>>>({})
   const [reviewing, setReviewing] = useState(false)
   const [reachable, setReachable] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
 
   const c = draft.value
   const before = config.data
@@ -80,7 +78,7 @@ export default function NetworkPage() {
       case 'port':
         return <NumberField value={(v as number | undefined) ?? null} onChange={(n) => set(n ?? 0)} label={name} min={1} max={65535} integer invalid={!!fieldError(f.key)} />
       case 'switch':
-        return <AdminSwitch checked={!!v} onChange={set} label={name} />
+        return <Switch checked={!!v} onChange={set} label={name} />
       case 'filterMode':
         return <Select value={v ? 'block' : 'allow'} onChange={(x) => set(x === 'block')} options={[{ value: 'allow', label: words.allow }, { value: 'block', label: words.block }]} label={name} width={200} name={f.key} />
       case 'list':
@@ -111,22 +109,13 @@ export default function NetworkPage() {
       </FormRow>
     ))
 
-  const save = async () => {
-    setSaving(true)
-    setSaveError(null)
-    try {
+  const save = () =>
+    saveDraft(async () => {
       await saveNetwork(api, draft.changes)
       await Promise.all([qc.invalidateQueries({ queryKey: networkKeys.config() }), qc.invalidateQueries({ queryKey: adminKeys.systemInfo() })])
-      draft.reset()
       setLists({})
       setReviewing(false)
-      notice(t(restartNeeded ? 'web_admin_net_saved_restart' : 'web_admin_net_saved'))
-    } catch (e) {
-      setSaveError(describeAdminError(e))
-    } finally {
-      setSaving(false)
-    }
-  }
+    }, t(restartNeeded ? 'web_admin_net_saved_restart' : 'web_admin_net_saved'))
 
   return (
     <DashPage name="network">
@@ -163,7 +152,6 @@ export default function NetworkPage() {
         dirty={draft.dirty}
         changeCount={changes.length}
         names={changes.map((ch) => t(`web_admin_net_f_${ch.key}`))}
-        saving={saving}
         saveLabel={t('web_admin_net_review')}
         onSave={() => {
           setReachable(false)
@@ -175,7 +163,7 @@ export default function NetworkPage() {
         }}
         blocker={draft.blocker}
       />
-      <AdminDialog
+      <WebDialog
         open={reviewing}
         onClose={() => setReviewing(false)}
         title={t('web_admin_net_review_title')}
@@ -185,12 +173,12 @@ export default function NetworkPage() {
         marker="admin-network-review"
         buttons={
           <>
-            <AdminButton kind="text" onClick={() => setReviewing(false)} disabled={saving}>
+            <WebButton kind="text" onClick={() => setReviewing(false)} disabled={saving}>
               {t('web_admin_net_back')}
-            </AdminButton>
-            <AdminButton kind="primary" onClick={() => void save()} disabled={errors.length > 0 || (risky && !reachable)} loading={saving} data-admin-network-save>
+            </WebButton>
+            <WebButton kind="primary" onClick={() => void save()} disabled={errors.length > 0 || (risky && !reachable)} loading={saving} data-admin-network-save>
               {t('web_admin_net_save')}
-            </AdminButton>
+            </WebButton>
           </>
         }
       >
@@ -237,7 +225,7 @@ export default function NetworkPage() {
             {saveError}
           </p>
         )}
-      </AdminDialog>
+      </WebDialog>
     </DashPage>
   )
 }

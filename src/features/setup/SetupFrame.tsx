@@ -4,49 +4,31 @@ import styles from './SetupFrame.module.css'
 
 export type SetupFrameProps = {
   title: string
-  /** Second header line (server name). `null` keeps an invisible placeholder line, as the server picker does. */
-  subtitle: string | null
   children: ReactNode
   /** Red message at the bottom (`SwitchErrorMessage`): version warning or connection error. */
   message?: string | null
   /** A dialog is open on top: `Modifier.dimAndBlur` (alpha .5, blur 16dp). */
   dimmed?: boolean
-  /**
-   * Slide the message when it changes (SwitchServerContent.kt:229-240 AnimatedContent: the new one slides
-   * in from half its height below while the old one slides out by its full height). The user picker has none.
-   */
-  animateMessage?: boolean
 }
 
 /**
- * Shared frame of the server and user pickers (SwitchServerContent / SwitchUserContent): a centred
- * column (24dp gap, 16dp padding) with the displaySmall title and titleLarge subtitle (8dp apart), and the
- * message at the bottom edge of the window.
+ * Frame of the server picker (SwitchServerContent): a centred column (24dp gap, 16dp padding) with the displaySmall
+ * title over an invisible titleLarge placeholder line (8dp apart), and the message at the bottom edge of the window.
  */
-export function SetupFrame({ title, subtitle, children, message, dimmed, animateMessage }: SetupFrameProps) {
+export function SetupFrame({ title, children, message, dimmed }: SetupFrameProps) {
   return (
     <div className={clsx(styles.frame, dimmed && styles.dimmed)} aria-hidden={dimmed || undefined}>
       <div className={styles.column}>
         <header className={styles.header}>
           <h1 className={styles.title}>{title}</h1>
-          {subtitle != null ? (
-            <p className={styles.subtitle}>{subtitle}</p>
-          ) : (
-            <p className={clsx(styles.subtitle, styles.placeholder)} aria-hidden>
-              &nbsp;
-            </p>
-          )}
+          <p className={clsx(styles.subtitle, styles.placeholder)} aria-hidden>
+            &nbsp;
+          </p>
         </header>
         {children}
       </div>
       <div className={styles.bottom}>
-        {animateMessage ? (
-          <AnimatedMessage message={message ?? ''} />
-        ) : (
-          <p className={styles.message} role={message ? 'alert' : undefined}>
-            {message}
-          </p>
-        )}
+        <AnimatedMessage message={message ?? ''} />
       </div>
     </div>
   )
@@ -54,6 +36,10 @@ export function SetupFrame({ title, subtitle, children, message, dimmed, animate
 
 type Slot = { key: number; text: string }
 
+/**
+ * The message slides when it changes (SwitchServerContent.kt:229-240 AnimatedContent: the new one slides in from half
+ * its height below while the old one slides out by its full height).
+ */
 function AnimatedMessage({ message }: { message: string }) {
   const [shown, setShown] = useState<{ current: Slot; leaving: Slot | null }>({
     current: { key: 0, text: message },

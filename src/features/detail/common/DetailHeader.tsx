@@ -1,17 +1,15 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import clsx from 'clsx'
-import type { ReactNode } from 'react'
-import { useSessionStore } from '../../../stores/session'
+import type { MouseEvent, ReactNode } from 'react'
 import { usePrefs } from '../../../stores/preferences'
-import { dp } from '../../../theme/scale'
 import { OverviewText, QuickDetails, TitleOrLogo } from '../../../ui'
-import { quickDetailsFor, type DisplayToggle } from '../../common/itemText'
-import { logoUrl } from '../../common/logo'
+import { quickDetailsFor } from '../../common/itemText'
+import { useDisplayToggles, useLogoUrl } from './detailShared'
 import { useTranslate } from '../../common/useTranslate'
-import { directorNames, genreText } from './detailText'
+import { directorNames, genreText } from '../../common/detailText'
 import styles from './DetailHeader.module.css'
 import { StreamChips } from './StreamChips'
-import type { ChosenStreams } from './streams'
+import type { ChosenStreams } from '../../common/streams'
 import { useMinuteClock } from './useMinuteClock'
 
 export type DetailHeaderProps = {
@@ -25,6 +23,8 @@ export type DetailHeaderProps = {
   chosen?: ChosenStreams | null
   /** Overview click: the Media Information dialog upstream. */
   onOverview?: () => void
+  /** Web: a right-click on the title (or logo) opens the page's More menu at the pointer (owner, d14). */
+  onTitleMenu?: (e: MouseEvent<HTMLElement>) => void
   className?: string
   children?: ReactNode
 }
@@ -33,31 +33,30 @@ export type DetailHeaderProps = {
  * The text block of the movie / episode / box-set detail pages. Widths follow upstream (title 75%, details
  * column 60%) on wide screens and take the full width on phones.
  */
-export function DetailHeader({ item, variant, chosen, onOverview, className, children }: DetailHeaderProps) {
+export function DetailHeader({ item, variant, chosen, onOverview, onTitleMenu, className, children }: DetailHeaderProps) {
   const { t, locale } = useTranslate()
   const showLogos = usePrefs('showLogos')
-  const toggles = usePrefs('displayToggles') as readonly DisplayToggle[]
-  const baseUrl = useSessionStore((s) => s.current?.api.basePath ?? null)
+  const toggles = useDisplayToggles()
   const now = useMinuteClock()
   const qd = quickDetailsFor(t, item, { toggles, nowMs: now, locale })
   const genres = variant === 'episode' ? null : genreText(item.Genres)
   const tagline = item.Taglines?.[0] ?? null
   const directors = variant === 'collection' ? null : directorNames(item)
-  const logo = logoUrl(baseUrl, item, Math.round(dp(60) * (window.devicePixelRatio || 1)))
+  const logo = useLogoUrl(item)
   return (
     <header className={clsx(styles.header, variant === 'episode' && styles.episodeGap, className)}>
       {variant === 'episode' ? (
         <>
-          <h1 className={clsx(styles.title, styles.seriesName)} dir="auto">
+          <h1 className={clsx(styles.title, styles.seriesName)} dir="auto" onContextMenu={onTitleMenu}>
             {item.SeriesName ?? ''}
           </h1>
-          <p className={clsx(styles.title, styles.episodeName)} dir="auto">
+          <p className={clsx(styles.title, styles.episodeName)} dir="auto" onContextMenu={onTitleMenu}>
             {item.Name ?? ''}
           </p>
         </>
       ) : (
-        <div className={clsx(styles.title, styles.padStart)}>
-          <TitleOrLogo title={variant === 'collection' ? item.Name : item.Name} logoSrc={logo} showLogo={showLogos} dir="auto" />
+        <div className={clsx(styles.title, styles.padStart)} onContextMenu={onTitleMenu}>
+          <TitleOrLogo title={item.Name} logoSrc={logo} showLogo={showLogos} dir="auto" />
         </div>
       )}
       <div className={styles.details}>

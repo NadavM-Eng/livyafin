@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { swallowNextClick } from './swallowNextClick'
 
 /** Hold time before a touch press counts as a long-press (Android's default long-press timeout is 400-500 ms). */
 export const LONG_PRESS_MS = 500
@@ -16,21 +17,6 @@ export type LongPressHandlers = {
   onPointerCancel: () => void
   /** Wraps the element's own contextmenu handler so one gesture never opens the menu twice. */
   wrapContextMenu: <E extends ReactMouseEvent<HTMLElement>>(handler?: (e: E) => void) => ((e: E) => void) | undefined
-}
-
-/** Swallows the next click anywhere in the page (capture phase) if it comes within RELEASE_CLICK_MS. */
-function swallowNextClick() {
-  const swallow = (e: MouseEvent) => {
-    e.preventDefault()
-    e.stopImmediatePropagation()
-    done()
-  }
-  const done = () => {
-    window.clearTimeout(timer)
-    window.removeEventListener('click', swallow, true)
-  }
-  window.addEventListener('click', swallow, true)
-  const timer = window.setTimeout(done, RELEASE_CLICK_MS)
 }
 
 /**
@@ -94,7 +80,7 @@ export function useLongPress(onLongPress: ((target: HTMLElement) => void) | unde
       cancel()
       if (!armed.current) return
       armed.current = false
-      swallowNextClick()
+      swallowNextClick(RELEASE_CLICK_MS)
     },
     onPointerCancel: () => {
       cancel()

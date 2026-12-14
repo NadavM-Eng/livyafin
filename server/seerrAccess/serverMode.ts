@@ -1,14 +1,16 @@
 // Puts "Request content without a Seerr sign-in" together when SEERR_SERVER_MODE is on: the key store, the one Seerr client, the user list, the connection check, and the three routers (viewer, asks, admin).
-import { createAdminCheck } from '../adminCheck.ts'
+import { createAdminCheck, type AdminCheck } from '../adminCheck.ts'
 import type { ServerConfig } from '../config.ts'
 import { openJsonStore } from '../dataStore.ts'
-import { createUserCheck } from '../qcPopup/userCheck.ts'
+import { createUserCheck, type UserCheck } from '../qcPopup/userCheck.ts'
 import { createSignupEvents } from '../signup/events.ts'
 import { createAccessAdminRoutes } from './accessAdminRoutes.ts'
 import { reviveAccessData, type AccessData } from './accessStore.ts'
 import { createAccessViewerRoutes } from './accessViewerRoutes.ts'
 import { createConnection } from './connection.ts'
 import { createGrant } from './grantAccess.ts'
+import { createSignupGrant } from './signupGrant.ts'
+import { createPersonAccess } from './personAccess.ts'
 import { createKeyStore } from './keyStore.ts'
 import { ownerActor } from './ownerActor.ts'
 import { createSeerrClient, type SeerrClient } from './seerrClient.ts'
@@ -40,11 +42,15 @@ export async function listSeerrUsers(client: SeerrClient): Promise<SeerrUserLink
 }
 
 export interface SeerrServerModeOptions {
+  /** On the list of accounts left without a password (server/noPasswordList.ts): refused everywhere here. */
+  noPassword: (jellyfinUserId: string) => boolean
+  /** The server's one user and administrator check (app.ts); built here when not given. */
+  checks?: { checkUser: UserCheck; checkAdmin: AdminCheck }
   fetchImpl?: typeof fetch
   now?: () => number
 }
 
-export function createSeerrServerMode(cfg: ServerConfig, o: SeerrServerModeOptions = {}) {
+export function createSeerrServerMode(cfg: ServerConfig, o: SeerrServerModeOptions) {
   const s = cfg.seerrServer
   if (!s || !cfg.seerrUrl || !cfg.dataDir) return null
   const now = o.now ?? Date.now
@@ -54,15 +60,20 @@ export function createSeerrServerMode(cfg: ServerConfig, o: SeerrServerModeOptio
   const connection = createConnection({ client, keys, directory, address: cfg.seerrUrl, now })
   const connectionState = async () => (await connection.current()).state
   const store = openJsonStore<AccessData>({ dir: cfg.dataDir, name: 'seerr-access.json', init: () => ({ asks: [] }), revive: reviveAccessData })
-  const checkUser = createUserCheck({ jellyfinUrl: s.jellyfinInternalUrl, fetchImpl: o.fetchImpl, now })
-  const checkAdmin = createAdminCheck({ jellyfinUrl: s.jellyfinInternalUrl, fetchImpl: o.fetchImpl, now })
+  const noPassword = o.noPassword
+  const { checkUser, checkAdmin } = o.checks ?? {
+    checkUser: createUserCheck({ jellyfinUrl: s.jellyfinInternalUrl, fetchImpl: o.fetchImpl, now }),
+    checkAdmin: createAdminCheck({ jellyfinUrl: s.jellyfinInternalUrl, fetchImpl: o.fetchImpl, now }),
+  }
   const events = createSignupEvents({ version: () => store.version(), statusOf: async () => null, checkAdmin, now })
-  const grant = createGrant({ client, directory, jellyfinUrl: s.jellyfinInternalUrl, fetchImpl: o.fetchImpl })
+  const grant = createGrant({ client, directory, jellyfinUrl: s.jellyfinInternalUrl, noPassword, fetchImpl: o.fetchImpl })
   const routeCfg = { trustProxy: cfg.trustProxy }
   return {
-    viewer: createSeerrViewerRoutes({ cfg: routeCfg, checkUser, client, directory, connectionState, now }),
-    access: createAccessViewerRoutes({ cfg: routeCfg, checkUser, store, directory, client, connectionState, poke: () => events.poke(), now }),
-    admin: createAccessAdminRoutes({ cfg: routeCfg, checkAdmin, store, keys, connection, grant, events, now }),
+    viewer: createSeerrViewerRoutes({ cfg: routeCfg, checkUser, client, directory, connectionState, noPassword, now }),
+    access: createAccessViewerRoutes({ cfg: routeCfg, checkUser, store, directory, client, connectionState, poke: () => events.poke(), noPassword, now }),
+    admin: createAccessAdminRoutes({ cfg: routeCfg, checkAdmin, store, keys, connection, grant, person: createPersonAccess({ client, directory, jellyfinPerson: grant.person }), events, now }),
+    /** The sign-up "Requests" tick, given when the person finishes (server/signup/routes.ts afterDone). */
+    afterSignupDone: createSignupGrant({ grant, store, connectionState, noPassword, poke: () => events.poke(), now }),
     /** Where the key comes from, for the start-up line (never the key). */
     keySource: () => keys.source(),
     closeStreams: () => events.closeAll(),

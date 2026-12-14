@@ -1,12 +1,11 @@
+// @vitest-environment jsdom
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { TrackIndex } from '../features/playback/engine/streamChoice'
+import { TrackIndex } from '../api/playback/streamChoice'
 import {
   deleteChosenStreams,
   getItemPlayback,
   getSeriesTrackChoices,
-  getSubtitleDelay,
-  saveSubtitleDelay,
   saveTrackSelection,
   usePlaybackChoicesStore,
 } from './playbackChoices'
@@ -32,7 +31,7 @@ const movie = (id: string): BaseItemDto => ({ Id: id, Type: 'Movie', ParentId: '
 describe('playback choices store', () => {
   beforeEach(() => {
     localStorage.clear()
-    usePlaybackChoicesStore.setState({ user: null, doc: { items: {}, stc: {}, delays: {} } })
+    usePlaybackChoicesStore.setState({ user: null, doc: { items: {}, stc: {} } })
     useSessionStore.setState({
       current: { server: { id: 'srv' }, user: { id: 'usr' } } as unknown as CurrentSession,
     })
@@ -67,10 +66,8 @@ describe('playback choices store', () => {
     expect(getItemPlayback('ep1')).toBeNull()
   })
 
-  it('reset and subtitle delay', () => {
+  it('reset', () => {
     saveTrackSelection(episode, null, 4, 'Subtitle')
-    saveSubtitleDelay('ep1', 4, 750)
-    expect(getSubtitleDelay('ep1', 4)).toBe(750)
     deleteChosenStreams(episode)
     expect(getItemPlayback('ep1')).toBeNull()
     expect(getSeriesTrackChoices(episode, 'SUBTITLE')).toEqual([])

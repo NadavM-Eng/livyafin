@@ -2,7 +2,7 @@
 //   node tools/perf/load.mjs [wholphin|jfweb] [runs=5]
 // Per load: bytes on the wire (by host and kind), number of requests, first content (FCP), largest content (LCP),
 // "settled" (last network response before 1 s of quiet = page usable and done loading), long tasks, JS heap.
-import { APP, TS, launchEdge, signIn, signedInContext, trafficRecorder, save, stats, sleep, OUT } from './lib.mjs'
+import { APP, OBSERVE, TS, launchEdge, signIn, signedInContext, trafficRecorder, save, stats, sleep, OUT } from './lib.mjs'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -63,13 +63,6 @@ async function jfwebContext(browser, sess) {
     { creds, dev: sess.deviceId, origin: new URL(TS.url).origin },
   )
   return ctx
-}
-
-const OBSERVE = () => {
-  window.__perf = { lcp: 0, fcp: 0, long: 0, longN: 0 }
-  new PerformanceObserver((l) => l.getEntries().forEach((e) => (window.__perf.lcp = e.startTime))).observe({ type: 'largest-contentful-paint', buffered: true })
-  new PerformanceObserver((l) => l.getEntries().forEach((e) => e.name === 'first-contentful-paint' && (window.__perf.fcp = e.startTime))).observe({ type: 'paint', buffered: true })
-  new PerformanceObserver((l) => l.getEntries().forEach((e) => ((window.__perf.long += Math.max(0, e.duration - 50)), window.__perf.longN++))).observe({ type: 'longtask', buffered: true })
 }
 
 function summarize(reqs, appOrigin) {

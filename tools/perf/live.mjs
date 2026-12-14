@@ -4,7 +4,7 @@
 //
 // Output: shots/out/perf/live-<label>.json. One headless muted Edge. Every change it makes on the test server is undone,
 // and its three sign-ins are signed out at the end.
-import { APP, jf, launchEdge, save, signedInContext, signIn, sleep } from './lib.mjs'
+import { APP, jf, launchEdge, save, signedInContext, signIn, sleep, trafficRecorder } from './lib.mjs'
 
 const label = process.argv[2] ?? 'run'
 const withScan = process.argv.includes('--scan')
@@ -27,45 +27,21 @@ try {
     Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => vis() === 'hidden' })
   })
   const page = await ctx.newPage()
-  const cdp = await ctx.newCDPSession(page)
-  await cdp.send('Network.enable')
+  const rec = await trafficRecorder(page)
+  const { cdp, frames } = rec
   await cdp.send('Performance.enable')
-
-  // ---- recorders ----
-  const http = []
-  const reqs = new Map()
-  cdp.on('Network.requestWillBeSent', (e) => reqs.set(e.requestId, { url: e.request.url, type: e.type, method: e.request.method, wall: Date.now() }))
-  cdp.on('Network.loadingFinished', (e) => {
-    const r = reqs.get(e.requestId)
-    if (r && r.type !== 'WebSocket') http.push({ ...r, bytes: e.encodedDataLength, end: Date.now() })
-  })
-  const frames = []
-  cdp.on('Network.webSocketFrameReceived', (e) => {
-    let type = '?'
-    try {
-      type = JSON.parse(e.response.payloadData).MessageType
-    } catch {}
-    frames.push({ dir: 'in', type, bytes: e.response.payloadData.length, wall: Date.now() })
-  })
-  cdp.on('Network.webSocketFrameSent', (e) => {
-    let type = '?'
-    try {
-      type = JSON.parse(e.response.payloadData).MessageType
-    } catch {}
-    frames.push({ dir: 'out', type, bytes: e.response.payloadData.length, wall: Date.now() })
-  })
-  let sockets = 0
-  cdp.on('Network.webSocketCreated', () => sockets++)
+  // finished HTTP requests, in finishing order; end = wall time of the finish
+  const http = () => rec.finished().filter((r) => !r.failed && r.type !== 'WebSocket').map((r) => ({ ...r, end: r.wallEnd }))
   const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]))
 
   async function phase(name, fn) {
     const t0 = Date.now()
-    const h0 = http.length
+    const h0 = http().length
     const f0 = frames.length
     const m0 = await metrics()
     const extra = (await fn()) ?? {}
     const m1 = await metrics()
-    const hs = http.slice(h0)
+    const hs = http().slice(h0)
     const fs = frames.slice(f0)
     const byType = {}
     for (const f of fs) byType[`${f.dir}:${f.type}`] = (byType[`${f.dir}:${f.type}`] ?? 0) + 1
@@ -92,7 +68,7 @@ try {
   async function quiet(since, quietMs = 2500, maxMs = 20_000) {
     const start = Date.now()
     for (;;) {
-      const last = Math.max(since, ...http.filter((r) => r.end >= since && r.type !== 'Image').map((r) => r.end))
+      const last = Math.max(since, ...http().filter((r) => r.end >= since && r.type !== 'Image').map((r) => r.end))
       if (Date.now() - last >= quietMs || Date.now() - start > maxMs) return last
       await sleep(200)
     }
@@ -150,7 +126,7 @@ try {
   await page.goto(APP + '/', { waitUntil: 'load' })
   await page.waitForSelector('[data-home-rows] img', { timeout: 30_000 })
   await quiet(Date.now(), 3000, 30_000)
-  out.socketsOpened = sockets
+  out.socketsOpened = rec.ws.length
 
   await phase('idle-60s', () => sleep(IDLE_MS))
 
@@ -248,7 +224,7 @@ try {
       return { scanSeconds: Math.round((Date.now() - t) / 1000), before: before3, after: await look.check(), sawRunning: running, ran }
     })
   }
-  out.totalSocketsOpened = sockets
+  out.totalSocketsOpened = rec.ws.length
 } finally {
   await browser.close()
   for (const s of [me, other, admin]) await jf(s, '/Sessions/Logout', { method: 'POST' }).catch(() => {})

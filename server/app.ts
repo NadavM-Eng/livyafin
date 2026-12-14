@@ -2,30 +2,61 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import { compress } from 'hono/compress'
-import { createAdminCheck } from './adminCheck.ts'
+import { createAdminCheck, type AdminCheck } from './adminCheck.ts'
 import { SEERR_MOUNT, type ServerConfig } from './config.ts'
 import { openJsonStore } from './dataStore.ts'
 import { createQcPopupRoutes, QC_MOUNT } from './qcPopup/routes.ts'
-import { createUserCheck } from './qcPopup/userCheck.ts'
+import { createUserCheck, type UserCheck } from './qcPopup/userCheck.ts'
 import { createHomeTest } from './qcPopup/home.ts'
 import { createQcQrRoutes, QC_QR_MOUNT } from './qcPopup/qrRoutes.ts'
 import { createSeerrProxy } from './seerrProxy.ts'
 import { SEERR_ACCESS_ADMIN_MOUNT } from './seerrAccess/accessAdminRoutes.ts'
 import { SEERR_ACCESS_MOUNT } from './seerrAccess/accessViewerRoutes.ts'
 import { createSeerrServerMode } from './seerrAccess/serverMode.ts'
+import { createNoPasswordList, NO_PASSWORD_ADMIN_MOUNT, NO_PASSWORD_MOUNT } from './noPasswordList.ts'
 import { SEERR_VIEWER_MOUNT } from './seerrAccess/viewerRoutes.ts'
 import { securityHeaders } from './security.ts'
 import { createBotCheck } from './signup/botCheck.ts'
 import { noMail } from './signup/mail.ts'
-import { createSignupRoutes, reviveSignupData, SIGNUP_MOUNT } from './signup/routes.ts'
+import { createSignupRoutes, reviveSignupData, SIGNUP_MOUNT, type SignupRouteDeps } from './signup/routes.ts'
 import { initCatalog, reviveCatalog } from './settings/catalog.ts'
 import { createSettingsRoutes, SETTINGS_MOUNT } from './settings/routes.ts'
 import { createSignupSecrets } from './signup/secrets.ts'
 import { createStaticHandler } from './static.ts'
 import { defaultSignupSettings } from '../src/api/signup/engine.ts'
 
-/** Sign-up and password-reset routes, when SIGNUP_ENABLED (docs/spec/auth/registration-plan.md 6.8). */
-function signupRoutes(cfg: ServerConfig) {
+/**
+ * One user check and one administrator check per Jellyfin address, shared by every router: one cache of who a token
+ * belongs to per server, not one per router (security, refactor wave 2).
+ */
+function jellyfinChecks() {
+  const byUrl = new Map<string, { checkUser: UserCheck; checkAdmin: AdminCheck }>()
+  return (jellyfinUrl: string) => {
+    let checks = byUrl.get(jellyfinUrl)
+    if (!checks) byUrl.set(jellyfinUrl, (checks = { checkUser: createUserCheck({ jellyfinUrl }), checkAdmin: createAdminCheck({ jellyfinUrl }) }))
+    return checks
+  }
+}
+type ChecksFor = ReturnType<typeof jellyfinChecks>
+
+/** Where the list of accounts left without a password asks Jellyfin, when sign-up or Request content is configured. */
+function noPasswordListConfig(cfg: ServerConfig): { dataDir: string; jellyfinUrl: string } | null {
+  const jellyfinUrl = cfg.signup?.jellyfinInternalUrl ?? cfg.seerrServer?.jellyfinInternalUrl
+  return cfg.dataDir && jellyfinUrl ? { dataDir: cfg.dataDir, jellyfinUrl } : null
+}
+
+/** The list of accounts left without a password (docs/spec/auth/seerr-no-sign-in-plan.md 4c). */
+function noPasswordList(cfg: ServerConfig, checks: ChecksFor) {
+  const c = noPasswordListConfig(cfg)
+  if (!c) return null
+  return createNoPasswordList({ dataDir: c.dataDir, cfg: { trustProxy: cfg.trustProxy }, ...checks(c.jellyfinUrl) })
+}
+
+/**
+ * Sign-up and password-reset routes, when SIGNUP_ENABLED (docs/spec/auth/registration-plan.md 6.8). `afterDone`: the
+ * "Requests" tick given at the end of a sign-up, when Request content is configured (security review 17, S1).
+ */
+function signupRoutes(cfg: ServerConfig, checks: ChecksFor, afterDone?: SignupRouteDeps['afterDone']) {
   const signup = cfg.signup
   if (!signup || !cfg.dataDir) return null
   const secrets = createSignupSecrets(signup.secret)
@@ -34,41 +65,37 @@ function signupRoutes(cfg: ServerConfig) {
     store: openJsonStore({ dir: cfg.dataDir, name: 'signup.json', init: () => ({ settings: defaultSignupSettings(), requests: [] }), revive: reviveSignupData }),
     secrets,
     botCheck: createBotCheck({ secret: secrets.altchaSecret, keySecret: secrets.altchaKeySecret }),
-    checkAdmin: createAdminCheck({ jellyfinUrl: signup.jellyfinInternalUrl }),
+    checkAdmin: checks(signup.jellyfinInternalUrl).checkAdmin,
     mailer: noMail,
+    afterDone,
   })
 }
 
 /** Default settings and presets for everyone, when SETTINGS_DEFAULTS_ENABLED (docs/spec/settings/default-settings-research.md, option B). */
-function settingsRoutes(cfg: ServerConfig) {
+function settingsRoutes(cfg: ServerConfig, checks: ChecksFor) {
   const s = cfg.settingsDefaults
   if (!s || !cfg.dataDir) return null
   return createSettingsRoutes({
     cfg: { trustProxy: cfg.trustProxy },
     store: openJsonStore({ dir: cfg.dataDir, name: 'settings.json', init: () => initCatalog(Date.now()), revive: reviveCatalog }),
-    checkAdmin: createAdminCheck({ jellyfinUrl: s.jellyfinInternalUrl }),
-    checkUser: createUserCheck({ jellyfinUrl: s.jellyfinInternalUrl }),
+    ...checks(s.jellyfinInternalUrl),
   })
 }
 
 /** "Someone wants to sign in as you", when QC_POPUP_ENABLED (docs/spec/auth/quick-connect-popup-plan.md). */
-function qcPopupRoutes(cfg: ServerConfig) {
+function qcPopupRoutes(cfg: ServerConfig, checks: ChecksFor) {
   const qc = cfg.qcPopup
   if (!qc) return null
-  return createQcPopupRoutes({
-    cfg: { trustProxy: cfg.trustProxy },
-    checkUser: createUserCheck({ jellyfinUrl: qc.jellyfinInternalUrl }),
-    checkAdmin: createAdminCheck({ jellyfinUrl: qc.jellyfinInternalUrl }),
-  })
+  return createQcPopupRoutes({ cfg: { trustProxy: cfg.trustProxy }, ...checks(qc.jellyfinInternalUrl) })
 }
 
 /** One-tap QR sign-in at home, when QC_ONE_TAP (docs/spec/auth/qr-one-tap-plan.md). */
-function qcQrRoutes(cfg: ServerConfig) {
+function qcQrRoutes(cfg: ServerConfig, checks: ChecksFor) {
   const qr = cfg.qcQr
   if (!qr) return null
   return createQcQrRoutes({
     cfg: { trustProxy: cfg.trustProxy },
-    checkUser: createUserCheck({ jellyfinUrl: qr.jellyfinInternalUrl }),
+    checkUser: checks(qr.jellyfinInternalUrl).checkUser,
     home: createHomeTest({ enabled: true, homeName: qr.homeName, interfaceNames: qr.interfaces }),
   })
 }
@@ -102,6 +129,9 @@ async function buildClientConfig(cfg: ServerConfig): Promise<Record<string, stri
   // Request content without a Seerr sign-in (SEERR_SERVER_MODE): the app asks our server, never Seerr's sign-in.
   // Whether a working key is set is the routes' own answer (not_configured), not this flag.
   if (cfg.seerrServer && cfg.seerrUrl && cfg.dataDir) out.seerrServer = true
+  // The list of accounts left without a password exists (with sign-up or Request content): the sign-up and reset
+  // finish writes the person on it before emptying their password (security review 17, M1).
+  if (noPasswordListConfig(cfg)) out.noPasswordList = true
   if (cfg.jellyfinUrl) out.serverUrl = cfg.jellyfinUrl
   if (cfg.serverName) out.serverName = cfg.serverName
   if (cfg.seerrUrl) out.seerrProxyPath = SEERR_MOUNT
@@ -147,17 +177,29 @@ export function createApp(cfg: ServerConfig): Hono {
   app.all(SEERR_MOUNT, (c) => seerr(c))
   app.all(`${SEERR_MOUNT}/*`, (c) => seerr(c))
 
-  const signup = signupRoutes(cfg)
+  const checks = jellyfinChecks()
+  // the list of accounts left without a password and Request content first: sign-up's done hands them the "Requests" tick
+  const noPassword = noPasswordList(cfg, checks)
+  const seerrServer = createSeerrServerMode(cfg, {
+    noPassword: (id) => noPassword?.has(id) ?? false,
+    checks: cfg.seerrServer ? checks(cfg.seerrServer.jellyfinInternalUrl) : undefined,
+  })
+  const signup = signupRoutes(cfg, checks, seerrServer?.afterSignupDone)
   if (signup) app.route(SIGNUP_MOUNT, signup)
-  const settings = settingsRoutes(cfg)
+  const settings = settingsRoutes(cfg, checks)
   if (settings) app.route(SETTINGS_MOUNT, settings)
   // the QR routes first: the pop-up's router is mounted on the folder above them
-  const qcQr = qcQrRoutes(cfg)
+  const qcQr = qcQrRoutes(cfg, checks)
   if (qcQr) app.route(QC_QR_MOUNT, qcQr)
-  const qcPopup = qcPopupRoutes(cfg)
+  const qcPopup = qcPopupRoutes(cfg, checks)
   if (qcPopup) app.route(QC_MOUNT, qcPopup)
+  // the list of accounts left without a password first: its routes sit inside Request content's folders, and it runs
+  // whether or not Request content is switched on (security review 17, M1)
+  if (noPassword) {
+    app.route(NO_PASSWORD_ADMIN_MOUNT, noPassword.admin)
+    app.route(NO_PASSWORD_MOUNT, noPassword.viewer)
+  }
   // the admin routes first: the asks' router is mounted on the folder above them
-  const seerrServer = createSeerrServerMode(cfg)
   if (seerrServer) {
     app.route(SEERR_ACCESS_ADMIN_MOUNT, seerrServer.admin)
     app.route(SEERR_ACCESS_MOUNT, seerrServer.access)

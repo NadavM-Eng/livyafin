@@ -8,7 +8,7 @@ import { useApi, useSession } from '../../../api/session'
 import { useGoBack } from '../../../app/shell'
 import { toast } from '../../../app/toast'
 import { usePrefs } from '../../../stores/preferences'
-import { invalidateItemDeps, removeItemFromCaches } from '../../common/itemCache'
+import { invalidateItemDeps, removeItemFromCaches } from '../../../api/itemCache'
 import { canDeleteItem } from '../../common/useItemActions'
 import { useTranslate } from '../../common/useTranslate'
 

@@ -5,6 +5,7 @@
 // Also here, in Chromium too: the paused player's sheets in Hebrew (values such as ".25" read left to right).
 import { uiText } from '../../tools/shots/uiText.ts'
 import { TAG, expect, test } from '../fixtures'
+import { videoState, waitForPicture } from '../fixtures/player'
 
 const CLIP: Record<string, string> = { firefox: 'Clips', webkit: 'FOTE: More Clips', chromium: 'Clips' }
 
@@ -24,12 +25,9 @@ test('a short H.264 clip plays, pauses and Back leaves the player', { tag: [TAG.
   const stopped = page.waitForRequest((r) => /\/Sessions\/Playing\/Stopped/.test(r.url()), { timeout: 30_000 })
   await page.goto(`/play/${item.Id}`)
   // decoding and advancing
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && v.currentTime > 2
-  }, null, { timeout: 30_000 })
+  await waitForPicture(page, 2)
   await page.keyboard.press('k')
-  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  await expect.poll(() => videoState(page).then((v) => v.paused)).toBe(true)
 
   // Back: Escape hides the controls first, then leaves
   await page.keyboard.press('Escape')
@@ -65,24 +63,24 @@ test.describe('Hebrew interface', () => {
 
     const stopped = page.waitForRequest((r) => /\/Sessions\/Playing\/Stopped/.test(r.url()), { timeout: 30_000 })
     await page.goto(`/play/${item.Id}`)
-    await page.waitForFunction(() => {
-      const v = document.querySelector('video')
-      return !!v && v.readyState >= 2 && v.currentTime > 0.5
-    }, null, { timeout: 30_000 })
+    await waitForPicture(page, 0.5)
     await page.keyboard.press('k')
-    await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+    await expect.poll(() => videoState(page).then((v) => v.paused)).toBe(true)
 
-    // Settings: the bitrate row's value is a number and a Latin unit (the right-to-left line drew "Mbps 100")
     await page.mouse.move(640, 360)
     await page.mouse.move(660, 380)
     await page.getByRole('button', { name: uiText('he', 'settings'), exact: true }).first().click()
     const sheet = page.locator('[data-player-sheet]')
-    const bitrate = sheet.getByText(/^\d+ [kM]bps$/)
-    await expect(bitrate).toBeVisible()
-    expect(await app.drawnText(bitrate)).toBe(((await bitrate.textContent()) ?? '').replace(/\s/g, ''))
     // a translated value keeps the interface's direction: its letters are drawn right to left
     const scale = uiText('he', 'content_scale_fit')
     expect(await app.drawnText(sheet.getByText(scale, { exact: true }))).toBe([...scale.replace(/\s/g, '')].reverse().join(''))
+
+    // Quality: a size is a number and a Latin letter (a right-to-left line would draw "p720"); Escape returns to Settings
+    await sheet.getByText(uiText('he', 'web_quality'), { exact: true }).click()
+    const size = sheet.getByText(/^\d{3,4}p$/).first()
+    await expect(size).toBeVisible()
+    expect(await app.drawnText(size)).toBe((await size.textContent()) ?? '')
+    await app.press('Escape')
 
     // Playback speed: ".25" starts with a full stop (drawn "25." before)
     await sheet.getByText(uiText('he', 'playback_speed'), { exact: true }).click()

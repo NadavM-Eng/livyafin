@@ -1,10 +1,9 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { useTranslation } from 'react-i18next'
-import type { DiscoverGenre } from '../../api/seerr'
-import { ErrorMessage, GenreCard, ItemRow } from '../../ui'
-import { isFocusReturn, isHoverPointer, useHoverIntent } from '../common/hoverIntent'
-import styles from './DiscoverRow.module.css'
-import { useSpaLink } from './useSpaLink'
+import { pictureAt, type DiscoverGenre } from '../../api/seerr'
+import { GenreCard, ItemRow } from '../../ui'
+import { hoverIntentProps, useHoverIntent } from '../common/hoverIntent'
+import { useLinkClick } from '../common/links'
+import { DiscoverRowState } from './DiscoverRowState'
 
 export type DiscoverGenreRowProps = {
   title: string
@@ -19,21 +18,10 @@ const CARD_HEIGHT = 128
 
 /** Upstream `DiscoverGenreRow`: colored genre cards over a random backdrop of the genre. */
 export function DiscoverGenreRow({ title, query, hrefOf, onActive, restoreKey }: DiscoverGenreRowProps) {
-  const { t } = useTranslation()
-  const link = useSpaLink()
+  const link = useLinkClick()
   // Mouse hover takes the header and backdrop only after the shared intent delay; keyboard focus is immediate.
   const hover = useHoverIntent<number>()
-  if (query.isError) {
-    return <ErrorMessage title={t('web_seerr_error_occurred')} message={title} detail={query.error?.message} />
-  }
-  if (query.isPending) {
-    return (
-      <section className={styles.loading} aria-busy>
-        <h2 className={styles.title}>{title}</h2>
-        <p className={styles.loadingText}>{t('loading')}</p>
-      </section>
-    )
-  }
+  if (query.isError || query.isPending) return <DiscoverRowState title={title} query={query} />
   const genres = query.data ?? []
   const width = (CARD_HEIGHT * 16) / 9
   return (
@@ -42,20 +30,16 @@ export function DiscoverGenreRow({ title, query, hrefOf, onActive, restoreKey }:
       count={genres.length}
       itemWidth={width}
       restoreKey={restoreKey}
-      previousLabel={t('web_previous')}
-      nextLabel={t('web_next')}
       getItemKey={(i) => genres[i].id}
       renderItem={(i) => (
         <div
           dir="auto"
-          onFocus={onActive ? (e) => !isFocusReturn(e) && onActive(genres[i], i) : undefined}
-          onPointerEnter={onActive ? (e) => isHoverPointer(e) && hover.over(i, () => onActive(genres[i], i)) : undefined}
-          onPointerLeave={onActive ? hover.leave : undefined}
+          {...hoverIntentProps(hover, i, onActive && (() => onActive(genres[i], i)))}
         >
           <GenreCard
             id={String(genres[i].id)}
             name={genres[i].name}
-            imageSrc={genres[i].imageUrl}
+            imageSrc={pictureAt(genres[i].imageUrl, width)}
             width={width}
             href={hrefOf(genres[i])}
             onClick={link(hrefOf(genres[i]))}

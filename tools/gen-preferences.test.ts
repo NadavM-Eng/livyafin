@@ -23,9 +23,10 @@ describe('gen-preferences', () => {
     expect(defaultFor(byId('SkipBackOnResume'))).toBe(0)
     expect(defaultFor(byId('PassOutProtection'))).toBe(7_200_000)
     expect(defaultFor(byId('MaxBitrate'))).toBe(104_857_600)
-    expect(defaultFor(byId('DecodeAv1'))).toBe(false)
     expect(defaultFor(byId('ScreensaverDimToggle'))).toBe(false)
     expect(defaultFor(byId('ScreensaverDimPercent'))).toBe(75)
+    // web: Continue watching / Next up cards play (upstream click_to_play defaults to off)
+    expect(defaultFor(byId('HomeClickToPlay'))).toBe(true)
   })
 
   it('maps types and scopes', () => {
@@ -37,34 +38,40 @@ describe('gen-preferences', () => {
     expect(scopeOf(byId('ThemeColors'))).toBe('app')
   })
 
-  it('splits portable and device-only keys (research section 2: 63 portable, 47 device-only)', () => {
-    const out = generate(spec)
+  it('splits portable and device-only keys (research section 2, plus three decoding keys since 2026-12-11: 66 portable, 43 device-only)', () => {
+    const { prefs: out } = generate(spec)
     const block = out.slice(out.indexOf('export const PREFERENCE_PORTABILITY'), out.indexOf('/** Subtitle style keys'))
-    expect((block.match(/: 'device',/g) ?? []).length).toBe(47)
-    expect((block.match(/: 'portable',/g) ?? []).length).toBe(63)
+    expect((block.match(/: 'device',/g) ?? []).length).toBe(43)
+    expect((block.match(/: 'portable',/g) ?? []).length).toBe(66)
     expect(block).toContain("themeColors: 'portable'")
+    // how a browser decodes and draws follows the person; what the device is attached to stays with the device
+    for (const k of ['webDecodeAudioInBrowser', 'assSubtitleMode', 'directPlayPgs']) expect(block).toContain(`${k}: 'portable'`)
+    for (const k of ['ac3Supported', 'downMixStereo', 'webInterfaceScale', 'hdr10Override']) expect(block).toContain(`${k}: 'device'`)
     expect(block).toContain("maxBitrate: 'device'")
     expect(block).toContain("hdrSubFontSize: 'device'")
     expect(block).toContain("userInterfaceLanguage: 'portable'")
   })
 
   it('omits android-only preferences from the type', () => {
-    const out = generate(spec)
+    const { prefs: out, meta } = generate(spec)
     const typeBlock = out.slice(out.indexOf('export interface Preferences'), out.indexOf('export type PreferenceKey'))
     expect(typeBlock).not.toContain('playerBackend')
     expect(typeBlock).toContain('webInterfaceScale: number')
     // web-only: the TV scrim over the whole video while the controls of the player show, off unless the user turns it on
     expect(typeBlock).toContain('webPlayerDimVideo: boolean')
     expect(out).toContain('  webPlayerDimVideo: false,')
-    expect(out).toContain('{ id: "PlayerBackendPref"')
+    expect(meta).toContain('{ id: "PlayerBackendPref"')
+    // AV1 software decoding does nothing in a browser (the browser decides AV1): not shown on the web (owner, 2026-12-11)
+    expect(typeBlock).not.toContain('decodeAv1')
+    expect(meta).toContain('{ id: "DecodeAv1"')
   })
 
   it('adds the HDR subtitle copy and reclassifies its toggle for the web', () => {
-    const out = generate(spec)
+    const { prefs: out, meta } = generate(spec)
     expect(out).toContain('hdrSubFontSize: number')
     expect(out).toContain('subSeparateHdr: boolean')
     expect(out).toContain("subFontSize: 'hdrSubFontSize',")
     expect(out).not.toContain('hdrSubSeparateHdr')
-    expect(out).toContain(`{ id: "SubHdrSettings", key: null, widget: 'destination'`)
+    expect(meta).toContain(`{ id: "SubHdrSettings", key: null, widget: 'destination'`)
   })
 })

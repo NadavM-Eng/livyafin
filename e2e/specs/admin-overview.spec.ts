@@ -146,7 +146,7 @@ async function mockServer(page: Page, ownDeviceId: string): Promise<Call[]> {
 
 /**
  * Answers the chart reads: the plugin list (with or without Playback Reporting), its SQL endpoint (recording every
- * statement), two libraries (an item id starting with "a" is a movie, "b" a show), two people. Returns the statements.
+ * statement), two libraries (an item id starting with "a" is a movie, "b" a show, as its ancestors say), two people. Returns the statements.
  */
 async function mockCharts(page: Page, plugin: boolean): Promise<string[]> {
   const statements: string[] = []
@@ -161,14 +161,16 @@ async function mockCharts(page: Page, plugin: boolean): Promise<string[]> {
     r.fulfill({ json: [{ Name: 'Mock Movies', ItemId: LIB_MOVIES, CollectionType: 'movies' }, { Name: 'Mock Shows', ItemId: LIB_SHOWS, CollectionType: 'tvshows' }] }),
   )
   await page.route(/\/Users(\?|$)/, (r) => r.fulfill({ json: [{ Name: 'Mock A', Id: USER_A }, { Name: 'Mock B', Id: USER_B }] }))
+  // the library lookup: the played items by id (like 10.11, whatever library), then each one's folders up to its library
   await page.route(/\/Items\?/, (r) => {
-    const u = new URL(r.request().url())
-    const parent = u.searchParams.get('parentId')
-    const ids = u.searchParams.getAll('ids').join(',').split(',').filter(Boolean)
-    if (!parent || ids.length === 0) return r.fallback()
-    const prefix = parent === LIB_MOVIES ? 'a' : parent === LIB_SHOWS ? 'b' : '-'
-    const found = ids.filter((id) => id.startsWith(prefix))
-    return r.fulfill({ json: { Items: found.map((Id) => ({ Id })), TotalRecordCount: found.length } })
+    const ids = new URL(r.request().url()).searchParams.getAll('ids').join(',').split(',').filter(Boolean)
+    if (ids.length === 0) return r.fallback()
+    return r.fulfill({ json: { Items: ids.map((Id) => ({ Id })), TotalRecordCount: ids.length } })
+  })
+  await page.route(/\/Items\/(\w+)\/Ancestors/, (r) => {
+    const id = /\/Items\/(\w+)\/Ancestors/.exec(r.request().url())![1]!
+    const library = id.startsWith('a') ? LIB_MOVIES : id.startsWith('b') ? LIB_SHOWS : null
+    return r.fulfill({ json: library ? [{ Id: library }, { Id: 'e9d5075a555c1cbc394eec4cef295274' }] : [] })
   })
   return statements
 }
@@ -193,12 +195,13 @@ test.describe('Overview, read-only against the seeded server', () => {
     await app.goto('/admin')
     const root = app.pageRoot
     await expect(root.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible()
-    for (const name of ['Plays by library', 'When people watch', 'Plays per day', 'Plays by app', 'Now playing', 'Sign-ins', 'Disks', 'Running tasks']) {
+    // Disks and Running tasks show only when they have something to say (owner, d04): checked with mocks below
+    for (const name of ['Plays by library', 'When people watch', 'Plays per day', 'Plays by app', 'Now playing', 'Sign-ins']) {
       await expect(root.getByRole('heading', { level: 2, name })).toBeVisible()
     }
-    // the four tiles: three links to their panels, and the attention tile that opens its list
+    // the three tiles (owner, d04: no Tasks tile): two links to their panels, and the attention tile that opens its list
     const tiles = root.getByRole('navigation', { name: 'Server at a glance' })
-    await expect(tiles.getByRole('link')).toHaveCount(3)
+    await expect(tiles.getByRole('link')).toHaveCount(2)
     await expect(tiles.getByRole('button')).toHaveCount(1)
     // the filters
     await expect(root.getByRole('combobox', { name: 'Period' })).toBeVisible()
@@ -209,8 +212,6 @@ test.describe('Overview, read-only against the seeded server', () => {
     await expect(root.locator('[data-admin-quick-actions]').getByRole('button', { name: 'Scan all libraries' })).toBeVisible()
     await expect(root.locator('[data-admin-action="addUser"]')).toBeVisible()
     await expect(root.locator('[data-admin-action="customise"]')).toBeVisible()
-    await expect(root.getByRole('heading', { level: 2, name: 'Disks' })).toBeVisible()
-    await expect(root.locator('[data-admin-disk]').first()).toBeVisible()
   })
 
   test('draws no backdrop picture on admin pages, and does on Home', { tag: [TAG.admin] }, async ({ app, page }) => {
@@ -256,7 +257,9 @@ test.describe('Overview with mocked live data', () => {
     // the tiles count the mocked sessions and tasks
     await expect(root.locator('[data-admin-figure="streams"]')).toContainText('3')
     await expect(root.locator('[data-admin-figure="streams"]')).toContainText('1 transcoding')
-    await expect(root.locator('[data-admin-figure="tasks"]')).toContainText('Mock Scan at 42%')
+    // the running task is in its panel, and there is no Tasks tile (owner, d04)
+    await expect(root.getByRole('heading', { level: 2, name: 'Running tasks' })).toBeVisible()
+    await expect(root.locator('[data-admin-figure="tasks"]')).toHaveCount(0)
 
     const idle = root.locator('[data-admin-idle-session="mock-idle"]')
     // the names sit in direction isolates (invisible): compare without them
@@ -268,13 +271,30 @@ test.describe('Overview with mocked live data', () => {
     const signIns = page.locator('[data-admin-attention-dialog] [data-admin-attention="signins"]')
     await expect(signIns).toContainText('1 failed sign-in in 7 days')
     await expect(signIns).toContainText('Last: Failed login attempt from mockguest')
-    await page.getByRole('dialog').locator('[data-admin-dialog-buttons]').getByRole('button', { name: 'Close' }).click()
+    await page.getByRole('dialog').locator('[data-web-dialog-buttons]').getByRole('button', { name: 'Close' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     // every tile leads somewhere: the streams tile reaches Now playing and outlines it for a moment
     await root.locator('[data-admin-figure="streams"]').click()
     await expect(root.locator('[data-admin-panel][data-admin-flash], [data-admin-flash]').first()).toBeAttached()
     await expect(page.locator('[data-admin-flash]')).toHaveCount(0, { timeout: 4000 })
+  })
+
+  test('Disks only while a disk is nearly full, Running tasks only while a task runs (owner, d04)', { tag: [TAG.admin] }, async ({ page, app }) => {
+    const disk = (used: number) => ({ Libraries: [{ Id: 'l', Name: 'Mock Movies', Folders: [{ Path: '/mock/movies', UsedSpace: used, FreeSpace: 100 - used, DeviceId: 'd' }] }] })
+    let used = 50
+    await page.route(/\/System\/Info\/Storage/, (r) => r.fulfill({ json: disk(used) }))
+    await page.route(/\/ScheduledTasks(\?|$)/, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: [tasks[1]] }) : r.fallback()))
+    await app.goto('/admin')
+    const root = app.pageRoot
+    await expect(root.getByRole('heading', { level: 2, name: 'Sign-ins' })).toBeVisible()
+    await expect(root.getByRole('heading', { level: 2, name: 'Disks' })).toHaveCount(0)
+    await expect(root.getByRole('heading', { level: 2, name: 'Running tasks' })).toHaveCount(0)
+    used = 95
+    await page.reload()
+    await expect(root.getByRole('heading', { level: 2, name: 'Disks' })).toBeVisible()
+    await expect(root.locator('[data-admin-disk]').first()).toBeVisible()
+    await expect(root.getByRole('heading', { level: 2, name: 'Running tasks' })).toHaveCount(0)
   })
 
   test('reasons panel: opens after a short hover and on keyboard focus, Escape closes it', { tag: [TAG.admin] }, async ({ page, app }) => {
@@ -461,7 +481,8 @@ test.describe('Charts', () => {
     await expect(root.locator(`[data-admin-library-bar="${LIB_SHOWS.toLowerCase()}"]`)).toHaveAttribute('aria-label', 'Mock Shows: 1 plays, 1 transcoded')
     // apps with their shares
     await expect(root.locator('[data-admin-app="Wholphin"]')).toContainText('67%')
-    await expect(root.locator('[data-admin-app="Wholphin Web"]')).toContainText('33%')
+    // plays from before the rename count under the app's name now
+    await expect(root.locator('[data-admin-app="Livyafin"]')).toContainText('33%')
     expect(statements.length).toBeGreaterThanOrEqual(2)
 
     // the numbers behind the charts: hover a dot of the hour grid (plays and time watched), arrows move it, Escape hides it

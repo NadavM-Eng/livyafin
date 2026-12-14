@@ -2,15 +2,9 @@
 // (HomeSettingsService.viewOptionsForCollectionType) and the default row set (createDefault).
 import type { BaseItemKind, CollectionType } from '@jellyfin/sdk/lib/generated-client/models'
 import type { Library } from '../../common/libraries'
-import { CARD_HEIGHT } from '../../common/viewOptions'
-import {
-  DEFAULT_VIEW_OPTIONS,
-  GENRE_VIEW_OPTIONS,
-  LIVE_TV_VIEW_OPTIONS,
-  viewOptions,
-  type HomeRowConfig,
-  type HomeRowViewOptions,
-} from './homeRowConfig'
+import { CARD_HEIGHT } from '../../../lib/library/viewOptions'
+import { type HomeRowConfig } from './homeRowConfig'
+import { DEFAULT_VIEW_OPTIONS, GENRE_VIEW_OPTIONS, LIVE_TV_VIEW_OPTIONS, viewOptions, type HomeRowViewOptions } from '../../common/rowViewOptions'
 
 export type HomeRowPresets = {
   continueWatching: HomeRowViewOptions

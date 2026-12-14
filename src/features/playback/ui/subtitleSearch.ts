@@ -3,6 +3,7 @@ import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto, MediaSourceInfo, RemoteSubtitleInfo } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getSubtitleApi } from '@jellyfin/sdk/lib/utils/api/subtitle-api'
+import { normalizeId } from '../../../lib/ids'
 
 /** Sorted by hash match, then community rating, then download count, all descending. */
 export function sortRemoteSubtitles(list: readonly RemoteSubtitleInfo[]): RemoteSubtitleInfo[] {
@@ -43,8 +44,6 @@ export interface DownloadParams {
   sleep?: (ms: number) => Promise<void>
 }
 
-const norm = (id: string | null | undefined) => id?.replace(/-/g, '').toLowerCase() ?? null
-
 /**
  * `downloadAndSwitchSubtitles`: POST the download, then poll the item (at most 4 times, 1.5 s apart) until its
  * subtitle count changes, and identify the new external stream. Upstream checks `maxAttempts == 0` after the loop,
@@ -64,7 +63,7 @@ export async function downloadAndFindSubtitle(p: DownloadParams): Promise<Downlo
     attempts--
     await sleep(p.pollDelayMs ?? 1500)
     item = (await getLibraryApi(p.api).getItem({ itemId: p.itemId, userId: p.userId })).data
-    source = item.MediaSources?.find((s) => norm(s.Id) === norm(p.source.Id)) ?? null
+    source = item.MediaSources?.find((s) => normalizeId(s.Id) === normalizeId(p.source.Id)) ?? null
     if (!source) return { kind: 'source-gone' }
     count = (source.MediaStreams ?? []).filter((s) => s.Type === 'Subtitle').length
   }

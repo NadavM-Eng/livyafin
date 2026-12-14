@@ -1,6 +1,7 @@
 // Screenshot scenes of Devices and activity (/admin/activity, /admin/devices, a device): the server as it is, and a busy household answered in the browser with invented people, devices and plays (nothing is written anywhere).
-import type { Page, Route } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import type { Scene } from '../types.ts'
+import { adminScene, hex } from './adminScene.ts'
 
 // TESTSRV_INSTANCE=admin npx tsx tools/shots/cli.ts --as admin --scene 'admin-activity*,admin-device*' --theme PURPLE --viewport admin-1536x864 --channel msedge
 // Scenes never click Remove, Sign out all others or the clean-up's Remove button.
@@ -9,9 +10,7 @@ const PLUGIN_ID = '5c53438191a343cb907a35aa02eb9d2c'
 const MINUTE = 60_000
 const DAY = 86_400_000
 const TICKS = 10_000_000
-const hex = (n: number, len = 31) => n.toString(16).padStart(len, '0').slice(-len)
 const userId = (i: number) => `d${hex(i)}`
-const json = (route: Route, body: unknown) => route.fulfill({ json: body })
 
 const PEOPLE = ['Sam', 'Dana', 'Alex', 'Robin', 'Jo', 'Kids', 'Guest', 'Avery', 'Harper', 'Oakley', 'Casey', 'Jules', 'Quinn', 'Emery', 'Lane', 'Sage']
 const DEVICES: { id: string; name: string; app: string; version: string; user: number; daysAgo: number }[] = [
@@ -98,20 +97,20 @@ async function fill(page: Page, opts: { people: number; playsPerDay: number }) {
     { Id: 's2', UserId: userId(1), UserName: people[1], DeviceId: 'dev-living', DeviceName: 'Living room TV', Client: 'Wholphin', IsActive: true, LastActivityDate: new Date(now).toISOString(), NowPlayingItem: { Id: ITEMS[5]!.id, Name: ITEMS[5]!.name, RunTimeTicks: 12 * 60 * TICKS, Type: 'Movie' }, PlayState: { PositionTicks: 8 * 60 * TICKS, PlayMethod: 'Transcode' } },
   ]
   await page.routeWebSocket(/\/socket/, (ws) => ws.close())
-  await page.route(/\/Users(\?|$)/, (r) => json(r, people.map((Name, i) => ({ Name, Id: userId(i), Policy: {} }))))
-  await page.route(/\/Plugins(\?|$)/, (r) => json(r, [{ Name: 'Playback Reporting', Version: '17.0.0.0', Id: PLUGIN_ID, Status: 'Active' }]))
-  await page.route(/\/Sessions(\?|$)/, (r) => json(r, sessions))
+  await page.route(/\/Users(\?|$)/, (r) => r.fulfill({ json: people.map((Name, i) => ({ Name, Id: userId(i), Policy: {} })) }))
+  await page.route(/\/Plugins(\?|$)/, (r) => r.fulfill({ json: [{ Name: 'Playback Reporting', Version: '17.0.0.0', Id: PLUGIN_ID, Status: 'Active' }] }))
+  await page.route(/\/Sessions(\?|$)/, (r) => r.fulfill({ json: sessions }))
   await page.route(/\/Devices(\?|$)/, (r) => {
     const u = new URL(r.request().url()).searchParams.get('userId')
     const items = u ? devices.filter((d) => d.LastUserId === u) : devices
-    return r.request().method() === 'GET' ? json(r, { Items: items, TotalRecordCount: items.length }) : r.abort()
+    return r.request().method() === 'GET' ? r.fulfill({ json: { Items: items, TotalRecordCount: items.length } }) : r.abort()
   })
   await page.route(/\/user_usage_stats\/submit_custom_query/, (r) => {
     const sql = String((r.request().postDataJSON() as { CustomQueryString?: string }).CustomQueryString ?? '')
-    if (/localtime/.test(sql)) return json(r, { colums: ['x'], results: [[String(offset)]], message: '' })
+    if (/localtime/.test(sql)) return r.fulfill({ json: { colums: ['x'], results: [[String(offset)]], message: '' } })
     const since = /'([^']+)'/.exec(sql)?.[1] ?? ''
-    if (/GROUP BY UserId/.test(sql)) return json(r, { colums: [], results: [], message: '' })
-    return json(r, { colums: [], results: plays.filter((p) => p[0]! >= since), message: '' })
+    if (/GROUP BY UserId/.test(sql)) return r.fulfill({ json: { colums: [], results: [], message: '' } })
+    return r.fulfill({ json: { colums: [], results: plays.filter((p) => p[0]! >= since), message: '' } })
   })
   await page.route(/\/System\/ActivityLog\/Entries/, (r) => {
     const u = new URL(r.request().url())
@@ -119,12 +118,12 @@ async function fill(page: Page, opts: { people: number; playsPerDay: number }) {
     const limit = Number(u.searchParams.get('limit') ?? 100)
     const min = u.searchParams.get('minDate')
     const items = min ? log.filter((e) => String(e.Date) >= min) : log
-    return json(r, { Items: items.slice(start, start + limit), TotalRecordCount: items.length, StartIndex: start })
+    return r.fulfill({ json: { Items: items.slice(start, start + limit), TotalRecordCount: items.length, StartIndex: start } })
   })
   await page.route(/\/Items\?/, (r) => {
     const ids = new URL(r.request().url()).searchParams.getAll('ids').join(',').split(',')
     const found = ITEMS.filter((i) => ids.includes(i.id)).map((i) => ({ Id: i.id, Name: i.name, Type: i.series ? 'Episode' : 'Movie', SeriesName: i.series, ParentIndexNumber: i.s, IndexNumber: i.e, RunTimeTicks: i.min * 60 * TICKS }))
-    return found.length || !ids[0] ? json(r, { Items: found, TotalRecordCount: found.length }) : r.fallback()
+    return found.length || !ids[0] ? r.fulfill({ json: { Items: found, TotalRecordCount: found.length } }) : r.fallback()
   })
   await page.reload()
 }
@@ -217,32 +216,21 @@ async function device(page: Page) {
   await page.locator('[data-admin-panel="recent"] [data-admin-log-row]').first().waitFor()
 }
 
-const scene = (name: string, path: string, prepare?: (page: Page) => Promise<void>, fullPage = true): Scene => ({
-  name,
-  group: 'admin',
-  path,
-  adminOnly: true,
-  servers: ['test'],
-  waitFor: 'h1',
-  ...(prepare ? { prepare } : {}),
-  fullPage,
-})
-
 export const adminDevicesScenes: Scene[] = [
   // the test server as it is
-  scene('admin-activity', '/admin/activity', logReady),
-  scene('admin-devices', '/admin/devices', (p) => p.locator('[data-admin-device]').first().waitFor()),
+  adminScene('admin-activity', '/admin/activity', logReady),
+  adminScene('admin-devices', '/admin/devices', (p) => p.locator('[data-admin-device]').first().waitFor()),
   // boards P-Activity (drop-down open), P-Activity-busy, P-Activity-person, P-Devices, P-CleanDevices, P-Device
-  scene('admin-activity-household', '/admin/activity', activityQuiet),
-  scene('admin-activity-kind', '/admin/activity', kindOpen, false),
-  scene('admin-activity-columns', '/admin/activity', columnsOpen, false),
-  scene('admin-activity-people-all', '/admin/activity', peopleAll, false),
-  scene('admin-activity-people', '/admin/activity', peopleOpen, false),
-  scene('admin-activity-people-none', '/admin/activity', peopleNone, false),
-  scene('admin-activity-people-busy', '/admin/activity', peopleBusy, false),
-  scene('admin-activity-busy', '/admin/activity', activityBusy),
-  scene('admin-activity-person', '/admin/activity', person),
-  scene('admin-devices-household', '/admin/devices', devicesBusy),
-  scene('admin-devices-clean', '/admin/devices', clean, false),
-  scene('admin-device', '/admin/devices', device),
+  adminScene('admin-activity-household', '/admin/activity', activityQuiet),
+  adminScene('admin-activity-kind', '/admin/activity', kindOpen, false),
+  adminScene('admin-activity-columns', '/admin/activity', columnsOpen, false),
+  adminScene('admin-activity-people-all', '/admin/activity', peopleAll, false),
+  adminScene('admin-activity-people', '/admin/activity', peopleOpen, false),
+  adminScene('admin-activity-people-none', '/admin/activity', peopleNone, false),
+  adminScene('admin-activity-people-busy', '/admin/activity', peopleBusy, false),
+  adminScene('admin-activity-busy', '/admin/activity', activityBusy),
+  adminScene('admin-activity-person', '/admin/activity', person),
+  adminScene('admin-devices-household', '/admin/devices', devicesBusy),
+  adminScene('admin-devices-clean', '/admin/devices', clean, false),
+  adminScene('admin-device', '/admin/devices', device),
 ]

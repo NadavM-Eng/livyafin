@@ -4,16 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { signupApi } from '../../api/signup'
 import { nav } from '../../app/nav'
+import { isolate } from '../../lib/bidi'
 import { CircularProgress } from '../../ui'
-import { CalButton } from '../calendar/CalButton'
-import f from './formFields.module.css'
+import { WebButton } from '../../ui/web/WebButton'
+import f from '../../ui/inputs/formFields.module.css'
 import styles from './OtherRequestNotice.module.css'
-import { SignInIcon } from './SignInIcon'
 import { clearStoredRequest, type StoredRequest } from './signupStore'
 import { viewOf } from './signupView'
 import { useRequestStatus } from './useSignupQueries'
-
-const isolate = (s: string) => `⁨${s}⁩`
+import { LineIcon } from '../../ui/web/LineIcon'
 
 /** Views where a request still waits on someone, so a second one is held back. */
 const OPEN_VIEWS = new Set(['waiting', 'choose-password', 'link-expired'])
@@ -72,17 +71,17 @@ export function OtherRequestNotice({ stored, onCleared }: OtherRequestNoticeProp
 
   return (
     <div className={styles.notice} role="status" data-other-request={stored.kind}>
-      <SignInIcon name="info" size={20} className={styles.icon} />
+      <LineIcon name="info" size={20} className={styles.icon} />
       <div className={styles.text}>
         <p className={styles.title}>{t('web_request_busy_title')}</p>
         <p className={styles.body}>{text}</p>
         <div className={f.row}>
-          <CalButton variant="filled" disabled={busy} onClick={() => void cancel()} data-other-request-cancel>
+          <WebButton kind="primary" disabled={busy} onClick={() => void cancel()} data-other-request-cancel>
             {t('web_request_busy_cancel')}
-          </CalButton>
-          <CalButton onClick={() => void navigate(nav.signup())} data-other-request-open>
+          </WebButton>
+          <WebButton kind="outline" onClick={() => void navigate(nav.signup())} data-other-request-open>
             {t('web_request_busy_open')}
-          </CalButton>
+          </WebButton>
         </div>
       </div>
     </div>

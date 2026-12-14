@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { cacheSummary, clearCacheStorage, getCacheUsage, type CacheUsage } from './cacheTools'
-import { ClickPreference } from './ClickPreference'
+import { ClickPreference } from '../../ui/prefs/ClickPreference'
 
 /** ClearImageCache: summary from the storage estimate; click clears Cache Storage and refreshes the summary. */
 export function ClearImageCachePreference({ id, title }: { id: string; title: string }) {

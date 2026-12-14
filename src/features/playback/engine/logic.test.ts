@@ -4,14 +4,14 @@
 import type { MediaSegmentDto, MediaSourceInfo, PlaybackInfoResponse } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
 import { PREFERENCE_DEFAULTS } from '../../../stores/preferences'
-import { BITRATE_VALUES } from './constants'
-import { describePath, initialLadder, isVideoCopy, restartFlags, stepDown, transcodeReasons } from './fallback'
+import { describePath, initialLadder, isVideoCopy, onStreamFailure, restartFlags, stepDown, transcodeReasons, type StreamFailure } from './fallback'
 import { endOfItemAction, nextUpCountdownStart, previousAction, shouldAutoPlayNextUp } from './nextUp'
 import { buildPlaybackInfoDto, resolvePlaybackInfo } from './playbackInfo'
 import { calculateSeekAccelerationMultiplier } from './seekAcceleration'
 import { evaluateSegments, type SegmentPrefs } from './segments'
 import { activeCues, parseAssAsText, parseJsonTrackEvents, parseVtt } from './subtitles/cues'
-import { containedVideoRect, PHONE_SUBTITLE_FLOOR, RAISED_BY, RAISED_SHIFT, rgba, subtitleBottomMargin, subtitleStyle } from './subtitles/style'
+import { rgba } from '../../../lib/color'
+import { containedVideoRect, PHONE_SUBTITLE_FLOOR, RAISED_BY, RAISED_SHIFT, subtitleBottomMargin, subtitleStyle } from './subtitles/style'
 import { createTrackSelections, getPlayerIndex, sortById, type PlayerTrack } from './trackSelection'
 import { pickTrickplayInfo, trickplaySheetCount, trickplayTile } from './trickplay'
 import { FrameWatchdogState } from './watchdog'
@@ -173,6 +173,37 @@ describe('fallback ladder', () => {
     const l = stepDown(initialLadder(false), { method: 'DirectStream', reason: 'media-error' })!
     expect(restartFlags(l)).toEqual({ enableDirectPlay: false, enableDirectStream: false })
   })
+})
+
+describe('onStreamFailure', () => {
+  const failure = { method: 'DirectPlay', reason: 'media-error', detail: 'bad' } as const
+  const f = (o: Partial<StreamFailure> = {}): StreamFailure => ({
+    ladder: initialLadder(false),
+    failure,
+    fileState: 'present',
+    canCheckFile: true,
+    request: { videoIndex: null, positionMs: 0 },
+    positionMs: 60_000,
+    ...o,
+  })
+  const remux = { allowDirectPlay: false, allowDirectStream: true, path: [failure] }
+  const bottom = { allowDirectPlay: false, allowDirectStream: false, path: [] }
+  const unavailable = { kind: 'final', step: { method: 'DirectPlay', reason: 'file-missing' }, error: { kind: 'unavailable', detail: 'the file is not on the server' } }
+  it.each<[string, StreamFailure, unknown]>([
+    ['checks the file first', f({ fileState: null }), { kind: 'check-file' }],
+    ['a file it cannot check goes straight down', f({ fileState: null, canCheckFile: false }), { kind: 'restart', ladder: remux, positionMs: 60_000 }],
+    ['a missing file is the final error, no ladder', f({ fileState: 'missing' }), unavailable],
+    ['a file the check could not judge goes down', f({ fileState: 'unknown' }), { kind: 'restart', ladder: remux, positionMs: 60_000 }],
+    ['resumes at the start point when it had barely moved', f({ positionMs: 300, request: { videoIndex: null, positionMs: 600_000 } }), { kind: 'restart', ladder: remux, positionMs: 600_000 }],
+    ['a chosen picture the next rung would re-encode is refused', f({ ladder: { ...remux, path: [] }, failure: { method: 'Transcode', reason: 'media-error' }, request: { videoIndex: 2, positionMs: 0 } }), { kind: 'refuse-video' }],
+    ['a chosen picture still copied on the next rung steps down', f({ request: { videoIndex: 2, positionMs: 0 } }), { kind: 'restart', ladder: remux, positionMs: 60_000 }],
+    [
+      'the bottom rung names every step',
+      f({ ladder: { ...bottom, path: [{ method: 'DirectPlay', reason: 'no-frames' }] }, failure: { method: 'Transcode', reason: 'media-error', detail: 'bad' } }),
+      { kind: 'final', step: { method: 'Transcode', reason: 'media-error', detail: 'bad' }, error: { kind: 'playback-failed', detail: 'DirectPlay (no-frames) -> Transcode (media-error): bad' } },
+    ],
+    ['no stream asked for is the final error', f({ request: null, failure: { method: 'DirectPlay', reason: 'x' } }), { kind: 'final', step: { method: 'DirectPlay', reason: 'x' }, error: { kind: 'playback-failed', detail: 'DirectPlay (x)' } }],
+  ])('%s', (_, input, want) => expect(onStreamFailure(input)).toEqual(want))
 })
 
 describe('watchdog', () => {
@@ -350,7 +381,7 @@ describe('subtitle data', () => {
     const ass = `[Script Info]\nTitle: x\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\an8}Hello, world\\NSecond`
     expect(parseAssAsText(ass)).toEqual([{ startMs: 1500, endMs: 3000, text: 'Hello, world\nSecond' }])
   })
-  it('active cues honour the delay (positive = later)', () => {
+  it('active cues: every cue on screen at a time, overlaps included', () => {
     const cues = [
       { startMs: 1000, endMs: 2000, text: 'a' },
       { startMs: 1500, endMs: 4000, text: 'b' },
@@ -358,8 +389,8 @@ describe('subtitle data', () => {
     ]
     expect(activeCues(cues, 1800).map((c) => c.text)).toEqual(['a', 'b'])
     expect(activeCues(cues, 2500).map((c) => c.text)).toEqual(['b'])
-    expect(activeCues(cues, 5200, 500).map((c) => c.text)).toEqual([])
-    expect(activeCues(cues, 5600, 500).map((c) => c.text)).toEqual(['c'])
+    expect(activeCues(cues, 4500).map((c) => c.text)).toEqual([])
+    expect(activeCues(cues, 5100).map((c) => c.text)).toEqual(['c'])
   })
   it('style maps preferences and scales with the video height', () => {
     expect(rgba('#FF0000', 50)).toBe('rgba(255, 0, 0, 0.5)')
@@ -380,14 +411,6 @@ describe('subtitle data', () => {
     expect(r.y).toBeCloseTo(218.75)
     expect(r.width).toBeCloseTo(1000)
     expect(r.height).toBeCloseTo(562.5)
-  })
-})
-
-describe('constants', () => {
-  it('bitrate ladder matches AppPreference.bitrateValues', () => {
-    expect(BITRATE_VALUES.length).toBe(23)
-    expect(BITRATE_VALUES[0]).toBe(512_000)
-    expect(BITRATE_VALUES.at(-1)).toBe(200 * 1024 * 1024)
   })
 })
 

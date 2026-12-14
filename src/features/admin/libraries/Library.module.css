@@ -19,14 +19,14 @@
 }
 
 .folderHead {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   padding-bottom: 8px;
-  border-bottom: 1PX solid var(--admin-grid);
+  border-bottom: 1PX solid var(--web-grid);
   color: var(--c-on-surface-variant);
 }
 
 .folderRow {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   min-height: 58px;
 }
 
@@ -38,12 +38,6 @@
 .mono {
   font-family: 'Roboto Mono', ui-monospace, monospace;
   overflow-wrap: anywhere;
-}
-
-.error {
-  composes: secondary from '../ui/AdminType.module.css';
-  margin: 0;
-  color: var(--c-error);
 }
 
 .langs {
@@ -75,19 +69,10 @@
   }
 }
 
-/* the Rename dialog (S-Server-Libraries): the field with its label, and the warm note that a scan follows */
-.dialogField {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dialogLabel {
-  composes: label from '../ui/AdminType.module.css';
-}
+/* the Rename dialog (S-Server-Libraries): the warm note that a scan follows */
 
 .dialogWarn {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   gap: 10px;
   margin: 0;
@@ -99,14 +84,4 @@
 
 .dialogWarn > svg {
   margin-block-start: 2px;
-}
-
-.dialogRule {
-  border-block-start: 1PX solid var(--admin-pop-line);
-}
-
-.dialogNote {
-  composes: secondary from '../ui/AdminType.module.css';
-  margin: 0;
-  color: var(--c-on-surface-variant);
 }

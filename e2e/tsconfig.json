@@ -7,5 +7,5 @@
     "module": "esnext",
     "moduleResolution": "bundler"
   },
-  "include": [".", "../playwright.config.ts", "../tools/shots/settle.ts"]
+  "include": [".", "../playwright.config.ts", "../tools/shots/settle.ts", "../tools/shots/devServer.ts"]
 }

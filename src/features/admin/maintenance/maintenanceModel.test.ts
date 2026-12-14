@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fullWhenText, fromDraft, isFromPlugin, nextRun, taskRow, TICKS_PER_HOUR, toDraft, tookText } from './maintenanceModel'
+import { fullWhenText, fromDraft, isFromPlugin, nextRun, progressText, runningTasks, taskRow, TICKS_PER_HOUR, toDraft, tookText } from './maintenanceModel'
 
 describe('maintenance model', () => {
   it('reads a task as a row', () => {
@@ -48,6 +48,33 @@ describe('fullWhenText', () => {
     expect(fullWhenText(new Date(2026, 11, 4, 4, 35).getTime(), now, 'en')).toBe('Dec 4 · 4:35 AM')
     expect(fullWhenText(new Date(2026, 11, 8, 4, 35).getTime(), now, 'en')).toBe('Today, Dec 8 · 4:35 AM')
     expect(fullWhenText(new Date(2026, 11, 7, 16, 5).getTime(), now, 'en')).toBe('Yesterday, Dec 7 · 4:05 PM')
+    // the past day is yesterday and the next one tomorrow, in both languages (the shared dayWord counts the other way)
+    expect(fullWhenText(new Date(2026, 11, 9, 4, 35).getTime(), now, 'en')).toBe('Tomorrow, Dec 9 · 4:35 AM')
+    expect(fullWhenText(new Date(2026, 11, 7, 16, 5).getTime(), now, 'he').startsWith('אתמול, ')).toBe(true)
+    expect(fullWhenText(new Date(2026, 11, 9, 4, 35).getTime(), now, 'he').startsWith('מחר, ')).toBe(true)
     expect(fullWhenText(new Date(2025, 11, 4, 4, 35).getTime(), now, 'en')).toBe('Dec 4, 2025 · 4:35 AM')
+  })
+})
+
+describe('runningTasks', () => {
+  it('keeps running and cancelling visible tasks, sorted by name, with the share clamped to 0-100', () => {
+    const rows = runningTasks([
+      { Id: '2', Name: 'Scan', State: 'Running', CurrentProgressPercentage: 140 },
+      { Id: '1', Name: 'Clean', State: 'Cancelling' },
+      { Id: '3', Name: 'Idle', State: 'Idle' },
+      { Id: '4', Name: 'Hidden', State: 'Running', IsHidden: true },
+    ])
+    expect(rows.map((r) => r.name)).toEqual(['Clean', 'Scan'])
+    expect(rows[0]).toMatchObject({ cancelling: true, percent: null })
+    expect(rows[1].percent).toBe(100)
+  })
+})
+
+describe('progressText', () => {
+  it('says the share, Cancelling, or Waiting', () => {
+    const t = (k: string) => k.replace('web_admin_overview_task_', '')
+    expect(progressText({ percent: 41.6, cancelling: false }, t)).toBe('42%')
+    expect(progressText({ percent: 41.6, cancelling: true }, t)).toBe('cancelling')
+    expect(progressText({ percent: null, cancelling: false }, t)).toBe('waiting')
   })
 })

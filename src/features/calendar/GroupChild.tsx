@@ -1,6 +1,6 @@
 // One episode of an opened group in a month cell: "S01E01 · The Bell", indented, with its own end mark.
 import clsx from 'clsx'
-import cal from './calendar.module.css'
+import cal from '../../ui/webLook/webLook.module.css'
 import { endMark } from './calendarEntries'
 import { useCalendarUi } from './calendarUiContext'
 import { EntryEndMark } from './EntryEndMark'

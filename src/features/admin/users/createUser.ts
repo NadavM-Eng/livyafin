@@ -1,6 +1,6 @@
-// "Add user" in a safe order: the account is made with a throwaway password nobody knows, its libraries are saved and read back, and only then does it get the password the owner typed; any failure on the way deletes it again.
+// "Add user" in a safe order: the account is made with a throwaway password nobody knows, its libraries (and, without a password, the shared-account mark) are saved and read back, and only then does it get the password the owner typed; any failure on the way deletes it again.
 import type { UserPolicy } from '@jellyfin/sdk/lib/generated-client/models'
-import { normaliseId } from '../overview/statsModel'
+import { oneTimePassword, policyMismatch } from '../api/accounts'
 
 /** The Jellyfin calls this needs, made with the owner's token (tests pass fakes). */
 export interface NewUserCalls {
@@ -40,28 +40,17 @@ export class CreateUserError extends Error {
   }
 }
 
-const sameIds = (a: readonly string[] | null | undefined, b: readonly string[]) => {
-  const x = new Set((a ?? []).map((id) => normaliseId(id) ?? id))
-  const y = new Set(b.map((id) => normaliseId(id) ?? id))
-  return x.size === y.size && [...x].every((id) => y.has(id))
-}
-
-/** A password nobody knows, for the moments before the libraries are saved: 24 random bytes, base64url. */
-function throwaway(): string {
-  const b = new Uint8Array(24)
-  globalThis.crypto.getRandomValues(b)
-  let s = ''
-  for (const x of b) s += String.fromCharCode(x)
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
 /**
  * Jellyfin gives a new account every library (EnableAllFolders true) until its policy is saved, and an account made
  * without a password can be signed in to with an empty one. So: create with a throwaway password; read the fresh
  * policy; save it with exactly the chosen libraries; read it back and compare; only then set the owner's password
  * (or none). If any step fails, the account is deleted. Returns the new user's id.
+ *
+ * Without a password the account is shared: it may not change its own name or password (EnableUserPreferenceAccess
+ * off), so nobody can claim it by setting one. That switch is the only mark of a shared account Jellyfin 12 keeps, where
+ * HasPassword is always true (security review 14 J3).
  */
-export async function createUserSafely(calls: NewUserCalls, user: NewUser, makePassword: () => string = throwaway): Promise<string> {
+export async function createUserSafely(calls: NewUserCalls, user: NewUser, makePassword: () => string = oneTimePassword): Promise<string> {
   let id: string
   try {
     id = await calls.create(user.name, makePassword())
@@ -79,18 +68,26 @@ export async function createUserSafely(calls: NewUserCalls, user: NewUser, makeP
   }
 
   const folders = user.allFolders ? [] : [...user.folders]
+  const shared = !user.password
+  let sent: UserPolicy
   try {
     const base = await calls.getPolicy(id)
     if (!base) throw new Error('No policy')
-    await calls.setPolicy(id, { ...base, EnableAllFolders: user.allFolders, EnabledFolders: folders, LoginAttemptsBeforeLockout: user.lockoutAfter ?? -1 })
+    sent = {
+      ...base,
+      EnableAllFolders: user.allFolders,
+      EnabledFolders: folders,
+      LoginAttemptsBeforeLockout: user.lockoutAfter ?? -1,
+      ...(shared ? { EnableUserPreferenceAccess: false } : {}),
+    }
+    await calls.setPolicy(id, sent)
   } catch (e) {
     return undo('policy', e)
   }
   try {
-    const saved = await calls.getPolicy(id)
-    if (!saved || !!saved.EnableAllFolders !== user.allFolders || (!user.allFolders && !sameIds(saved.EnabledFolders, folders))) {
-      throw new Error('The saved libraries differ from the chosen ones')
-    }
+    // the libraries, the shared mark and every field approval checks, as sent
+    const diff = policyMismatch(await calls.getPolicy(id), sent)
+    if (diff.length) throw new Error(`Saved policy differs: ${diff.join(', ')}`)
   } catch (e) {
     return undo('verify', e)
   }

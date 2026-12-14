@@ -16,16 +16,14 @@
 }
 
 .remove {
+  composes: w-bare-button from global;
   inline-size: 24px;
   block-size: 24px;
   padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: transparent;
   color: var(--c-on-surface-variant);
   font-size: 18px;
   line-height: 1;
-  cursor: pointer;
   outline: none;
 }
 
@@ -36,7 +34,7 @@
 }
 
 .remove:focus-visible {
-  outline: 2px solid var(--admin-ring);
+  outline: 2px solid var(--web-ring);
   outline-offset: 2px;
 }
 

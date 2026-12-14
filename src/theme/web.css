@@ -1,0 +1,96 @@
+/* The web kit's shared colours, text sizes and pop-up surface (dev/local design: one web look, from the admin panel's
+   design D), loaded on every page so any web page can use them. Colours derive from the theme's roles, so they follow
+   data-theme; the PURPLE values noted are approximate. */
+
+:root {
+  /* the keyboard ring and a focused field's edge (PURPLE: about #A071F8, halfway between the accent and the primary) */
+  --web-ring: color-mix(in srgb, rgb(from var(--c-border) r g b) 50%, var(--c-primary));
+  /* a hovered field's edge and a hovered or dragged scrollbar (about #6A6278) */
+  --web-field-hover: color-mix(in srgb, var(--c-on-surface-variant) 25%, var(--c-surface-variant));
+  /* a chosen table row: the primary at 14% */
+  --web-chosen: color-mix(in srgb, var(--c-primary) 14%, transparent);
+  /* the thin rule between sections (about #7A7485, at least 3.5:1 on the surface) and the chart grid / top bar rule */
+  --web-line: color-mix(in srgb, var(--c-on-surface-variant) 55%, var(--c-surface));
+  --web-grid: color-mix(in srgb, var(--c-on-surface-variant) 20%, var(--c-surface));
+  /* the raised surface of menus, lists, tips and pop-overs, its line and shadow (about #2A2433 and #3A3446) */
+  --web-pop: color-mix(in srgb, var(--c-on-surface) 3%, var(--c-surface-3));
+  --web-pop-line: color-mix(in srgb, var(--c-on-surface) 11%, var(--c-surface-3));
+  --web-pop-shadow: 0 0.625rem 1.75rem color-mix(in srgb, var(--fx-black) 50%, transparent);
+  /* design D's filled panel, and the search field that sits on one */
+  --web-panel: color-mix(in srgb, var(--c-surface-1) 50%, var(--c-surface-3));
+  /* a dialog's panel (about #1F1B28) and the dimmed page behind it (60%) */
+  --web-dialog: var(--c-surface-1);
+  --web-scrim: color-mix(in srgb, var(--fx-black) 60%, transparent);
+}
+
+/* The web text sizes (the Material scale has no 30 or 18 step). Big: page titles and status figures, 30/38. */
+.w-big {
+  font-size: 30px;
+  line-height: 38px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* a row's label: 18/26; headings and dialog titles: the same at weight 500 */
+.w-primary,
+.w-heading {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 400;
+  letter-spacing: 0.2px;
+}
+
+.w-heading {
+  font-weight: 500;
+}
+
+/* help, fields, menu items: 16/22 */
+.w-secondary {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0.2px;
+}
+
+/* buttons and column labels: the secondary size at weight 500 */
+.w-label {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+/* The one surface of everything that appears above a page (tooltips, menus, pop-overs, notices): the raised surface, a 1px line, 4px corners, a soft shadow. */
+.w-pop {
+  border: 1PX solid var(--web-pop-line);
+  border-radius: 4px;
+  background: var(--web-pop);
+  box-shadow: var(--web-pop-shadow);
+  color: var(--c-on-surface);
+}
+
+/* Layout patterns the kit and many pages share (compose them; the module keeps whatever else the element needs): a column, a 6-gap stack, a row of controls that wraps, and a button with no box of its own. */
+.w-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.w-stack-6 {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.w-wrap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.w-bare-button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}

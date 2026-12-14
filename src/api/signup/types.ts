@@ -1,4 +1,4 @@
-// The contract of the sign-up API (/wh-api/signup): states, rows, settings, bodies and error codes shared by the client, the mock and the server.
+// The contract of the sign-up API (/wh-api/signup): states, rows, settings, bodies and error codes shared by the client, the server and the tests.
 // Source of truth: docs/spec/auth/registration-plan.md 6.8 and password-reset-plan.md. server/ imports this file too, so it imports nothing.
 
 /** Every state a request can be in. `unfinished` is an approval whose lease ran out after the Jellyfin account was created. */
@@ -12,27 +12,8 @@ export type RequestKind = 'signup' | 'reset'
 export type PublicSignupState = 'pending' | 'approved' | 'done' | 'rejected' | 'withdrawn' | 'expired'
 
 /** Error codes the server answers with, as `{ code, message }`. */
-export const SIGNUP_ERROR_CODES = [
-  'not_found',
-  'wrong_state',
-  'lease_taken',
-  'closed',
-  'cap_reached',
-  'mail_failed',
-  'stale',
-  'invalid',
-  'bot_check_failed',
-  'rate_limited',
-  'unauthorized',
-  'forbidden',
-  'cross_origin',
-  'too_large',
-  'unavailable',
-] as const
-export type SignupErrorCode = (typeof SIGNUP_ERROR_CODES)[number]
-
-/** HTTP status of each error code (the server and the mock answer the same). */
-export const SIGNUP_ERROR_STATUS: Record<SignupErrorCode, number> = {
+/** HTTP status of each error code, as the server answers it. */
+export const SIGNUP_ERROR_STATUS = {
   not_found: 404,
   wrong_state: 409,
   lease_taken: 409,
@@ -49,12 +30,9 @@ export const SIGNUP_ERROR_STATUS: Record<SignupErrorCode, number> = {
   too_large: 413,
   /** Jellyfin could not be asked who the administrator is. */
   unavailable: 503,
-}
-
-export interface SignupErrorBody {
-  code: SignupErrorCode
-  message: string
-}
+} as const satisfies Record<string, number>
+export type SignupErrorCode = keyof typeof SIGNUP_ERROR_STATUS
+export const SIGNUP_ERROR_CODES = Object.keys(SIGNUP_ERROR_STATUS) as SignupErrorCode[]
 
 export type MailState = 'none' | 'queued' | 'sent' | 'failed'
 
@@ -231,6 +209,11 @@ export interface ApproveBody {
   oneTimePassword: string
   presets: string[]
   deliver?: Deliver
+  /**
+   * The "Requests" tick (sign-ups only): request access is given when the person finishes setting up, not now, so
+   * someone who then leaves the account without a password never gets it (security review 17, S1).
+   */
+  requests?: boolean
 }
 export interface RejectBody {
   notify: boolean
@@ -249,7 +232,7 @@ export interface LinkResult {
   oneTimeExpiresAt: string
 }
 
-/** Everything the app can ask of the sign-up API. The HTTP client and the mock both implement it. */
+/** Everything the app can ask of the sign-up API. The HTTP client implements it, and the tests' in-memory copy (plainApi.ts). */
 export interface SignupApi {
   info(): Promise<SignupInfo>
   challenge(): Promise<SignupChallenge>
@@ -258,7 +241,8 @@ export interface SignupApi {
   requestReset(body: ResetSubmitBody): Promise<{ ticket: string }>
   status(ticket: string): Promise<SignupStatus>
   claim(ticket: string): Promise<SignupClaim>
-  done(ticket: string): Promise<void>
+  /** `authorization`: the person's own Jellyfin sign-in from the finish, so a "Requests" tick can be given then. */
+  done(ticket: string, authorization?: string | null): Promise<void>
   withdraw(ticket: string): Promise<void>
   /** The link expired: ask the owner for a new one. Idempotent. */
   askNewLink(ticket: string): Promise<void>
@@ -316,11 +300,19 @@ export const NOTE_MAX = 300
 /** The form must stay open at least this long; quicker sends are treated as bots. */
 export const MIN_FILL_MS = 3000
 
-/** True when a username passes the rule the server applies. */
+/**
+ * Latin mixed with Greek or Cyrillic letters: lookalike names (Jellyfin's uniqueness check does not see 'a' and Cyrillic 'а'
+ * as the same). Hebrew with Latin is fine.
+ */
+export function mixesScripts(name: string): boolean {
+  return /\p{Script=Latin}/u.test(name) && /[\p{Script=Greek}\p{Script=Cyrillic}]/u.test(name)
+}
+
+/** True when a username passes the rule the server applies. Dots only ("..") is refused: Jellyfin 10.11 stores the picture under the name, so it would land in its config folder. */
 export function isValidUsername(name: string): boolean {
   const n = name.normalize('NFC')
   const len = [...n].length
-  return len >= USERNAME_MIN && len <= USERNAME_MAX && !n.includes('  ') && USERNAME_RE.test(n)
+  return len >= USERNAME_MIN && len <= USERNAME_MAX && !n.includes('  ') && !/^\.+$/.test(n) && USERNAME_RE.test(n) && !mixesScripts(n)
 }
 
 /** A reset names an account that already exists, whatever rule made it: only Jellyfin's own character rule, up to 64 characters. */
@@ -328,9 +320,4 @@ export function isValidResetName(name: string): boolean {
   const n = name.normalize('NFC').trim()
   const len = [...n].length
   return len >= 1 && len <= 64 && USERNAME_RE.test(n)
-}
-
-/** Two account names as Jellyfin compares them: case-insensitive (NFC, then upper case). */
-export function sameName(a: string, b: string): boolean {
-  return a.normalize('NFC').trim().toUpperCase() === b.normalize('NFC').trim().toUpperCase()
 }

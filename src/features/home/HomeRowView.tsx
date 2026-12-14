@@ -1,10 +1,9 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useCallback, useMemo } from 'react'
-import { nav } from '../../app/nav'
+import { itemDestination, nav } from '../../app/nav'
 import type { Translate } from '../../lib/format'
 import { ItemRow, LoadingRow } from '../../ui'
 import type { CardContext } from '../common/cardAdapters'
-import { itemHref } from '../common/cardAdapters'
 import { resumeMs } from '../common/itemMenu'
 import type { ItemMenuOptions } from '../common/itemMenu'
 import { useLinkClick } from '../common/links'
@@ -12,10 +11,11 @@ import type { ItemContextMenu } from '../common/useItemContextMenu'
 import type { HomeRowState } from './data/useHomeData'
 import { configTitle } from './data/rowFetchers'
 import { rowTitleText } from './data/rowTitle'
-import { HomeCard, HomeViewMoreCard } from './HomeCard'
-import { cardWidthDp, viewMoreWidthDp } from './homeCardLayout'
+import { HomeCard, HomeViewMoreCard } from '../common/HomeCard'
+import { cardWidthDp, viewMoreWidthDp } from '../common/homeCardLayout'
 import { isWatchingRow } from './model/homeRowConfig'
 import type { Library } from '../common/libraries'
+import { errorMessage } from '../../lib/errors'
 
 type Props = {
   row: HomeRowState
@@ -41,11 +41,6 @@ type Props = {
 
 const NO_MENU = {}
 const noop = () => {}
-
-/** Upstream shows the exception's `localizedMessage` as the row subtitle. */
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
 
 export function HomeRowView({ row, libraries, t, ctx, menu, clickToPlay, restoreKey, focusColumn, tabColumn, preview }: Props) {
   const { config, index, query } = row
@@ -78,7 +73,7 @@ export function HomeRowView({ row, libraries, t, ctx, menu, clickToPlay, restore
     const id = item.Id ?? ''
     if (data.hrefOverrides?.[id]) return data.hrefOverrides[id]
     if (clickToPlay && watching) return nav.play(id, { t: resumeMs(item) })
-    return itemHref(item)
+    return itemDestination(item)
   }
 
   return (
@@ -88,8 +83,6 @@ export function HomeRowView({ row, libraries, t, ctx, menu, clickToPlay, restore
       gap={o.spacing}
       itemWidth={widthOf}
       restoreKey={restoreKey}
-      previousLabel={t('web_previous')}
-      nextLabel={t('web_next')}
       getItemKey={(i) => (i < items.length ? `${items[i].Id}:${i}` : 'view-more')}
       renderItem={(i) => {
         if (i >= items.length) {

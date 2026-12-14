@@ -1,7 +1,10 @@
 // The Maintenance pages' arithmetic: a scheduled task as a table row (category, from a plugin, last run, how long it took, its result), how long things took, what a trigger says, when a task runs next, and the trigger the add/edit dialog builds.
 import type { TaskInfo, TaskTriggerInfo } from '@jellyfin/sdk/lib/generated-client/models'
+import { visibleTasks } from '../api/queries'
+import { dateText, daysApart } from '../ui/adminWhen'
+import { formatTimeOfDay, TICKS_PER_MS } from '../../../lib/format'
+import { dayWord, relativeTime } from '../../../lib/relativeTime'
 
-export const TICKS_PER_MS = 10_000
 export const TICKS_PER_HOUR = 3600 * 1000 * TICKS_PER_MS
 
 /** Task categories of the server itself; any other category is a plugin's. */
@@ -52,16 +55,28 @@ export function taskRow(task: TaskInfo): TaskRow {
   const status = last?.Status
   return {
     id: task.Id ?? '',
-    name: task.Name ?? task.Key ?? '',
+    name: task.Name ?? task.Key ?? task.Id ?? '',
     category: task.Category ?? '',
     fromPlugin: isFromPlugin(task.Category),
     lastRan: Number.isFinite(start) ? start : null,
     took: Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null,
     result: running ? 'running' : !last ? 'never' : status === 'Failed' || status === 'Aborted' ? 'failed' : status === 'Cancelled' ? 'cancelled' : 'completed',
-    percent: running ? (task.CurrentProgressPercentage ?? null) : null,
+    percent: running && task.CurrentProgressPercentage != null ? Math.min(100, Math.max(0, task.CurrentProgressPercentage)) : null,
     cancelling: task.State === 'Cancelling',
     error: last?.ErrorMessage ?? null,
   }
+}
+
+/** Tasks that are running (or being cancelled), hidden ones left out, by name. */
+export const runningTasks = (tasks: readonly TaskInfo[] | undefined): TaskRow[] =>
+  visibleTasks(tasks)
+    .map(taskRow)
+    .filter((r) => r.id && r.result === 'running')
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+/** A running task's state in a few words: "42%", "Cancelling", or "Waiting" until the server reports a share. */
+export function progressText(r: Pick<TaskRow, 'percent' | 'cancelling'>, t: (key: string) => string): string {
+  return r.cancelling ? t('web_admin_overview_task_cancelling') : r.percent != null ? `${Math.round(r.percent)}%` : t('web_admin_overview_task_waiting')
 }
 
 /** Intl.DurationFormat (2025 browsers; not in this TypeScript's lib yet). */
@@ -150,33 +165,18 @@ export function nextRun(triggers: readonly TaskTriggerInfo[] | null | undefined,
   return best
 }
 
-/** "Today 2:00 PM", "Yesterday 3:00 AM", or the date ("Nov 28"). */
 /**
  * A moment in full on the task page: "Today, Dec 8 · 4:35 AM" (also Yesterday and Tomorrow), else "Dec 4 · 4:35 AM",
  * with the year when it is not this year. The date is said once (audit F03: "Dec 4, Dec 4 · 4:35 AM").
  */
 export function fullWhenText(ms: number, now: number, lang: string): string {
-  const d = new Date(ms)
-  const n = new Date(now)
-  const days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000)
-  const date = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', ...(d.getFullYear() !== n.getFullYear() ? { year: 'numeric' } : {}) }).format(d)
-  const time = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }).format(d)
-  if (Math.abs(days) <= 1) {
-    const word = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-days, 'day')
-    return `${word.charAt(0).toLocaleUpperCase(lang) + word.slice(1)}, ${date} · ${time}`
-  }
-  return `${date} · ${time}`
+  const days = daysApart(ms, now)
+  // daysApart counts the past as positive, the shared dayWord the future
+  const head = Math.abs(days) <= 1 ? `${dayWord(-days, lang)}, ` : ''
+  return `${head}${dateText(ms, now, lang)} · ${formatTimeOfDay(new Date(ms), lang)}`
 }
 
-export function whenText(ms: number, now: number, lang: string, withTime = true): string {
-  const d = new Date(ms)
-  const n = new Date(now)
-  const days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000)
-  const time = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }).format(d)
-  if (days === 0 || days === 1) {
-    const word = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-days, 'day')
-    const cap = word.charAt(0).toLocaleUpperCase(lang) + word.slice(1)
-    return withTime ? `${cap} ${time}` : cap
-  }
-  return new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', ...(d.getFullYear() !== n.getFullYear() ? { year: 'numeric' } : {}) }).format(d)
+/** "in 5 minutes" or "in 3 hours" until a coming moment, at least one minute. */
+export function untilText(ms: number, now: number, lang: string): string {
+  return relativeTime(Math.max(60_000, ms - now), lang, { units: ['hour', 'minute'] })
 }

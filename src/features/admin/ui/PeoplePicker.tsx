@@ -1,16 +1,17 @@
 // The admin people filter as a multiple choice in the drop-down's look: the trigger sums the choice up ("All people", "Everyone except Test", "3 people"); its pop-up has "All people" (a toggle: everyone or nobody, a dash when some are chosen), a search from nine people on, and one checkbox with an avatar per person.
 import clsx from 'clsx'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { useFollowAnchor } from '../../../ui/web/usePopupEvents'
 import { SETTLE_MS } from './settle'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { menuPositionBelow } from '../../../ui/lib/menuPosition'
-import { useCloseOnBack } from '../../../ui/lib/useCloseOnBack'
+import { useAnchoredOverlay } from '../../../ui/lib/useAnchoredOverlay'
 import { Avatar } from './Avatar'
 import { ALL_PEOPLE, includesPerson, isAllPeople, peopleSummary, togglePerson, type PeopleChoice } from './peopleChoice'
-import { CheckInput } from './CheckInput'
+import { CheckInput } from '../../../ui/web/CheckInput'
 import styles from './PeoplePicker.module.css'
-import selectStyles from './Select.module.css'
+import selectStyles from '../../../ui/web/Select.module.css'
 
 /** From this many people on, the pop-up offers a search. */
 const SEARCH_FROM = 9
@@ -54,11 +55,10 @@ export function PeoplePicker({ value: given, onChange: report, people, label, wi
   useEffect(() => () => flushRef.current(), [])
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(false)
+  // the trigger while the list is open (null: closed); the list is at least as wide
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const open = anchor != null
   const [query, setQuery] = useState('')
-  const [pos, setPos] = useState<{ left: number; top: number; minWidth: number } | null>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const pop = useRef<HTMLDivElement>(null)
   const ids = people.map((p) => p.id)
   const names = new Map(people.map((p) => [p.id, p.name]))
   const summary = peopleSummary(given, (x) => names.get(x))
@@ -67,53 +67,25 @@ export function PeoplePicker({ value: given, onChange: report, people, label, wi
   const q = query.trim().toLocaleLowerCase()
   const shown = q ? people.filter((p) => p.name.toLocaleLowerCase().includes(q)) : people
 
-  const close = (refocus = true) => {
-    flush()
-    setOpen(false)
-    setPos(null)
-    setQuery('')
-    if (refocus) trigger.current?.focus()
-  }
-  useCloseOnBack(open, () => close())
-
-  useLayoutEffect(() => {
-    if (!open) return
-    const place = () => {
-      const a = trigger.current
-      const m = pop.current
-      if (a && m) setPos({ ...menuPositionBelow(a, { width: Math.max(a.offsetWidth, m.offsetWidth), height: m.offsetHeight }), minWidth: a.offsetWidth })
-    }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (open && pos) pop.current?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true })
-  }, [open, pos])
-
-  useEffect(() => {
-    if (!open) return
-    const outside = (e: PointerEvent) => {
-      const target = e.target as Node
-      if (pop.current?.contains(target) || trigger.current?.contains(target)) return
+  // the list follows its trigger while the page scrolls: placed again on every scroll
+  const [scrolls, setScrolls] = useState(0)
+  useFollowAnchor(open, () => setScrolls((n) => n + 1))
+  // every way out keeps the choice: Escape, Back, a press outside, a resize; focus goes back to the trigger
+  const { ref: pop, style: placed, close } = useAnchoredOverlay({
+    open,
+    anchor,
+    onClose: () => {
       flushRef.current()
-      setOpen(false)
-      setPos(null)
+      setAnchor(null)
       setQuery('')
-    }
-    document.addEventListener('pointerdown', outside, true)
-    return () => document.removeEventListener('pointerdown', outside, true)
-  }, [open])
+    },
+    place: menuPositionBelow,
+    placeKey: String(scrolls),
+  })
 
   return (
     <>
       <button
-        ref={trigger}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -121,7 +93,7 @@ export function PeoplePicker({ value: given, onChange: report, people, label, wi
         aria-label={`${label}: ${t(summary.key, { p1: summary.p1, count: summary.count })}`}
         className={clsx(selectStyles.select, styles.trigger, open && selectStyles.open)}
         style={{ maxWidth: width }}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={(e) => (open ? close() : setAnchor(e.currentTarget))}
         data-focusable
         data-admin-people={name}
       >
@@ -140,7 +112,7 @@ export function PeoplePicker({ value: given, onChange: report, people, label, wi
             role="dialog"
             aria-label={label}
             className={styles.pop}
-            style={pos ? { left: pos.left, top: pos.top, minWidth: pos.minWidth } : { visibility: 'hidden', left: 0, top: 0 }}
+            style={{ ...placed, minWidth: anchor?.offsetWidth }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault()

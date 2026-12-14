@@ -1,7 +1,7 @@
 import type { MediaSourceInfo, MediaStream } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
 import { browserDecodePlan } from './browserDecode'
-import { emptyCapabilities, type Capabilities } from './capabilities'
+import { emptyCapabilities, type Capabilities } from '../../../api/playback/capabilities'
 
 /** Desktop Chromium: plays Matroska, decodes no AC-3, cannot switch a file's audio tracks; the library runs. */
 function chromium(): Capabilities {

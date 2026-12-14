@@ -1,11 +1,11 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useMemo } from 'react'
-import { useApi, useSession } from '../../api/session'
-import { LibraryGrid } from '../browse/components/LibraryGrid'
-import { folderSource } from '../browse/data/librarySource'
-import { DEFAULT_FILTER_OPTIONS, type GetItemsFilter } from '../browse/model/filter'
-import { MOVIE_SORT_OPTIONS, VIDEO_SORT_OPTIONS } from '../browse/model/sort'
-import { VIEW_OPTIONS_DEFAULT, VIEW_OPTIONS_POSTER } from '../browse/model/viewOptions'
+import { useApi, useUserId } from '../../api/session'
+import { LibraryGrid } from '../common/library/LibraryGrid'
+import { folderSource } from '../../api/library/librarySource'
+import { DEFAULT_FILTER_OPTIONS, type GetItemsFilter } from '../../lib/library/filter'
+import { MOVIE_SORT_OPTIONS, VIDEO_SORT_OPTIONS } from '../../lib/library/sort'
+import { VIEW_OPTIONS_DEFAULT, VIEW_OPTIONS_POSTER } from '../../lib/library/viewOptions'
 
 const EMPTY_FILTER: GetItemsFilter = Object.freeze({})
 
@@ -28,7 +28,7 @@ type Props = {
  */
 export function RecordingFolderGrid({ folder, variant, onScrolled }: Props) {
   const api = useApi()
-  const userId = useSession()?.user.id ?? ''
+  const userId = useUserId()
   const source = useMemo(() => folderSource(api, userId, folder, false), [api, userId, folder])
   const page = variant === 'page'
   return (

@@ -1,19 +1,26 @@
 // The search requests (W/ui/search/SearchViewModel.kt searchType / searchCombined / searchSeerr).
 import type { Api } from '@jellyfin/sdk'
-import type { BaseItemDto, BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models'
+import type { BaseItemDto, BaseItemKind, ItemFields } from '@jellyfin/sdk/lib/generated-client/models'
 import { getArtistApi } from '@jellyfin/sdk/lib/utils/api/artist-api'
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { getPersonApi } from '@jellyfin/sdk/lib/utils/api/person-api'
 import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { qk } from '../../api/queryKeys'
 import { useApi } from '../../api/session'
-import { itemQueryMeta } from '../common/itemCache'
-import { PROGRAM_ITEM_FIELDS, SLIM_ITEM_FIELDS } from '../common/itemFields'
+import { itemQueryMeta } from '../../api/itemCache'
+import { PROGRAM_ITEM_FIELDS } from '../../api/itemFields'
 import type { SearchDiscoverProvider, SearchDiscoverResult } from './searchExtensions'
 import { sortByRelevance } from './searchRelevance'
+import { errorMessage } from '../../lib/errors'
 
 /** SEARCH_LIMIT: every request asks for 50 results; there is no paging upstream. */
 export const SEARCH_LIMIT = 50
+
+/**
+ * What the result cards read: the versions badge and the menu's Delete. Upstream asks SlimItemFields; its Overview and
+ * SortName are never shown here (no header, no letters), and Overview is the bulk of each answer.
+ */
+const SEARCH_FIELDS: ItemFields[] = ['MediaSourceCount', 'CanDelete']
 
 export type SearchResult<T> =
   | { status: 'searching' }
@@ -26,13 +33,13 @@ export async function searchType(api: Api, type: BaseItemKind, query: string, si
   let items: BaseItemDto[]
   if (type === 'MusicArtist') {
     const res = await getArtistApi(api).getArtists(
-      { searchTerm: query, fields: SLIM_ITEM_FIELDS, limit: SEARCH_LIMIT, enableTotalRecordCount: false },
+      { searchTerm: query, fields: SEARCH_FIELDS, limit: SEARCH_LIMIT, enableTotalRecordCount: false },
       opt,
     )
     items = res.data.Items ?? []
   } else if (type === 'Person') {
     // GET /Persons has no enableTotalRecordCount
-    const res = await getPersonApi(api).getPersons({ searchTerm: query, fields: SLIM_ITEM_FIELDS, limit: SEARCH_LIMIT }, opt)
+    const res = await getPersonApi(api).getPersons({ searchTerm: query, fields: SEARCH_FIELDS, limit: SEARCH_LIMIT }, opt)
     items = res.data.Items ?? []
   } else {
     const res = await getLibraryApi(api).getItems(
@@ -40,7 +47,7 @@ export async function searchType(api: Api, type: BaseItemKind, query: string, si
         searchTerm: query,
         recursive: true,
         includeItemTypes: [type],
-        fields: type === 'LiveTvProgram' ? PROGRAM_ITEM_FIELDS : SLIM_ITEM_FIELDS,
+        fields: type === 'LiveTvProgram' ? PROGRAM_ITEM_FIELDS : SEARCH_FIELDS,
         limit: SEARCH_LIMIT,
         enableTotalRecordCount: false,
       },
@@ -61,7 +68,7 @@ export async function searchCombined(api: Api, types: readonly BaseItemKind[], q
       searchTerm: query,
       recursive: true,
       includeItemTypes: types.length > 0 ? [...types] : undefined,
-      fields: SLIM_ITEM_FIELDS,
+      fields: SEARCH_FIELDS,
       limit: SEARCH_LIMIT,
     },
     { signal },
@@ -69,14 +76,9 @@ export async function searchCombined(api: Api, types: readonly BaseItemKind[], q
   return sortByRelevance(res.data.Items ?? [], query)
 }
 
-function errorText(err: unknown): string {
-  if (err instanceof Error && err.message) return err.message
-  return String(err)
-}
-
 function toResult<T>(q: Pick<UseQueryResult<T[]>, 'data' | 'error' | 'isError'>): SearchResult<T> {
   if (q.data) return { status: 'success', items: q.data }
-  if (q.isError) return { status: 'error', message: errorText(q.error) }
+  if (q.isError) return { status: 'error', message: errorMessage(q.error) }
   return { status: 'searching' }
 }
 

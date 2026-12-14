@@ -5,7 +5,7 @@ import { useNavigate, type NavigateOptions } from 'react-router'
 
 type Query = Record<string, string | number | boolean | null | undefined>
 
-function withQuery(path: string, query?: Query): string {
+export function withQuery(path: string, query?: Query): string {
   if (!query) return path
   const q = new URLSearchParams()
   for (const [k, v] of Object.entries(query)) {
@@ -144,7 +144,7 @@ export const nav = {
     }),
   settings: (screen?: SettingsScreen) => (screen && screen !== 'basic' ? `/settings/${screen}` : '/settings'),
   subtitleSettings: (opts: { hdr?: boolean } = {}) => withQuery('/settings/subtitles', { hdr: opts.hdr }),
-  /** one subject of Settings (web-only regrouping: src/features/settings/topics.ts) */
+  /** one subject of Settings (web-only regrouping: src/features/common/topics.ts) */
   settingsTopic: (topic: string) => `/settings/topic/${seg(topic)}`,
   license: () => '/license',
   debug: () => '/debug',
@@ -187,7 +187,6 @@ export const nav = {
   },
 
   // dev
-  devGallery: () => '/dev/gallery',
   devLogin: (opts: { next?: string; server?: 'test' } = {}) => withQuery('/dev/login', { next: opts.next, server: opts.server }),
 } as const
 

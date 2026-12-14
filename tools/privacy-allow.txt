@@ -1,0 +1,88 @@
+# Known harmless hits for tools/privacy-scan.mjs. This file is public: list only what is harmless everywhere.
+#   <kind> <value regex>               allowed wherever it is found
+#   <kind> <path glob> <value regex>   allowed only in those files (private-ip, machine-path, email and env-value only)
+# Regexes are matched without regard to case and hold no spaces (write \s). Owner terms and local secrets are never allowed.
+# This file is scanned like any other, so write a rule so it does not read as what it allows: ^/Users/(u1)$, C:\\+name.
+email @example\.(com|org|net)$
+email \.(test|example|invalid|localhost)$
+email ^noreply@
+email @users\.noreply\.github\.com$
+email src/features/settings/licenseTexts.gen.json .
+env-value \bexample\b
+env-value \$\{
+env-value \bchangeme\b
+password ^web_[a-z0-9_]+$
+password \$\{
+password ^<.*>$
+password ^changeme$
+password \bexample\b
+public-ip ^1\.1\.1\.1$
+public-ip ^1\.0\.0\.1$
+public-ip ^8\.8\.8\.8$
+public-ip ^8\.8\.4\.4$
+public-ip ^9\.9\.9\.9$
+private-ip **/*.test.ts .
+private-ip **/*.test.tsx .
+# Jellyfin API routes (/Users/Me, /Users/AuthenticateByName…) and the app's Home routes: not folders (a macOS home is lowercase)
+machine-path ^/Users/(Me|Public|Password|New|AuthenticateByName|ForgotPassword|Configuration|AuthenticateWithQuickConnect)$
+machine-path ^/home/(settings|row)$
+# Windows system folders and placeholder paths in user-facing examples (C:\Users\you\…, C:\Users\<you>\…, D:\...)
+machine-path ^C:\\+ProgramData\\+Jellyfin\\+Server$
+machine-path ^C:\\+Program$
+machine-path ^[A-Za-z]:\\+Users\\+(you(\\+|$)|$)
+machine-path ^[A-Za-z]:\\+\.\.\.
+# the fake drives of tests and screenshot scenes (no real drive here uses them; real roots are owner terms), and the
+# browser's own stand-in path for a picked file
+machine-path ^[YZ]:\\
+machine-path ^C:\\+fakepath\\
+# the Android emulator's fixed address for its host, and Jellyfin versions and plugin ABI targets (10.minor.patch.0), not hosts
+private-ip ^10\.0\.2\.2$
+private-ip docs/spec/admin/mockup/*.html ^10\.\d+\.\d+\.0$
+private-ip e2e/specs/admin-plugins.spec.ts ^10\.\d+\.\d+\.0$
+private-ip tools/admin/RESEARCH-PLUGINS-AND-REMAINING.md ^10\.\d+\.\d+\.0$
+private-ip tools/shots/scenes/admin-plugins.ts ^10\.\d+\.\d+\.0$
+# the docker host name, loopback URLs, and the Windows README's bullets that name a setting in prose
+env-value ^[A-Z0-9_]+_URL[=:]\s*["']?https?://(127\.0\.0\.1|localhost|host\.docker\.internal)(:\d+)?/?["']?$
+env-value ^(JELLYFIN|SEERR)_URL:\s(your|optional,)$
+# the word "password" in the interface's own languages, and two prose references to a field
+password ^(Password|Passwort|Adgangskode|Contraseña|Salasõna|Wachtwoord|Palavra-passe|Lösenord|รหัสผ่าน|ใช้ชื่อผู้ใช้/รหัสผ่าน|使用用户名/密码)$
+password ^(UserDto\.HasPassword|Policy\.EnableUserPreferenceAccess)$
+# fake secrets of tests, fixtures and screenshot scenes, each exactly
+password ^(not-a-password|forgotten|shots-secret|c2hvcnQ=|renewed-one-time-password-01|another-one-time-password-01|renewed-one-time-password-0001|fx-one-time-approved-0001|fx-one-time-mail-failed-01|fx-one-time-reset-approved)$
+token ^anotherKey00000000000000$
+token ^wrongKey0000000000000000$
+token ^renewed-one-time-password-01$
+token ^another-one-time-password-01$
+token ^renewed-one-time-password-0001$
+token ^fx-one-time-approved-0001$
+token ^fx-one-time-mail-failed-01$
+token ^a1b2c3d4e5f60718293a4b5c6d7e8f90$
+token ^00000000000000000000000000000000$
+token ^a1b2000000000000000000000000f9f0e$
+token ^c3d4000000000000000000000000f1a2b$
+token ^e5f6000000000000000000000000f7c8d$
+# public addresses tests need: VPN ranges a home check must leave out (Hamachi 25/8, Radmin 26/8), the first address past
+# 172.16/12, and a forwarded client address
+public-ip ^25\.12\.34\.56$
+public-ip ^25\.99\.88\.77$
+public-ip ^26\.1\.2\.3$
+public-ip ^26\.1\.2\.4$
+public-ip ^172\.32\.0\.1$
+public-ip ^6\.6\.6\.6$
+
+# the first public releases' history: the licence file's old name, dependabot's sign-off, the placeholder addresses of the
+# README and screenshot scenes, the Home feature's import paths (not folders), and the tests' fake paths and secrets
+email src/features/settings/licenses.gen.json .
+private-ip README.md ^192\.168\.10\.10$
+private-ip tools/help/seerr-stage.mjs ^192\.168\.10\.20$
+private-ip tools/shots/scenes.ts ^192\.168\.10\.50$
+machine-path src/features/{browse/components/LibraryGrid,browse/components/RecommendedTab,detail/collection/BoxSetDetails,music/library/RecommendedMusic,photos/PhotoFolderView}.tsx ^/home/(HomeHeader|HomeCard|homeCardLayout|model|useHomeFocus)$
+machine-path src/features/admin/livetv/liveTvModel.test.ts ^C:\\+tv\\+guide\.xml$
+machine-path src/features/admin/ui/folderPath.test.ts ^C:\\+Media(\\+Movies)?$
+machine-path tools/windows/native-lib.test.ts ^C:\\+node\\+node\.exe(\\n)?$
+password ^otp-0123456789abcdefghijklmnop$
+token ^otp-0123456789abcdefghijklmnop$
+password ^help-guide-one-time$
+
+# a Jellyfin API route with a test's fake user id, not a folder
+machine-path tools/quiet-playwright.test.ts ^/Users/(u1)$

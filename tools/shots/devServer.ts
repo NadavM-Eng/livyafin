@@ -1,6 +1,7 @@
 // Starts (or reuses) the Vite dev server for the crawler.
 import { spawn, type ChildProcess } from 'node:child_process'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -15,6 +16,19 @@ async function up(origin: string): Promise<boolean> {
   }
 }
 
+/**
+ * A cold Vite dev server answers `/` at once but takes 25-30 s on the first request for the app's code (it pre-bundles
+ * the dependencies then), longer than a test's or the crawler's first-navigation limit. Asking for the entry module
+ * once, with a generous limit, moves that wait here; a server that never answers still fails, with this message.
+ */
+export async function warmDevServer(origin: string): Promise<void> {
+  try {
+    await fetch(`${origin}/src/main.tsx`, { signal: AbortSignal.timeout(120_000) })
+  } catch (e) {
+    throw new Error(`The dev server at ${origin} did not serve the app's entry module within 120 s: ${(e as Error).message}`)
+  }
+}
+
 export interface DevServer {
   origin: string
   /** true when this process started it */
@@ -26,6 +40,7 @@ export async function ensureDevServer(opts: { port: number; url: string | null }
   const origin = opts.url ?? `http://localhost:${opts.port}`
   if (await up(origin)) {
     console.log(`[shots] reusing dev server at ${origin}`)
+    await warmDevServer(origin)
     return { origin, owned: false, stop() {} }
   }
   if (opts.url) throw new Error(`No Vite dev server answers at ${origin}`)
@@ -45,12 +60,16 @@ export async function ensureDevServer(opts: { port: number; url: string | null }
   while (Date.now() < deadline) {
     if (exited) throw new Error(`Vite exited early:\n${log.slice(-1500)}`)
     if (await up(origin)) break
-    await new Promise((r) => setTimeout(r, 400))
+    await sleep(400)
   }
   if (!(await up(origin))) {
     child.kill()
     throw new Error(`Vite did not come up on ${origin}:\n${log.slice(-1500)}`)
   }
+  await warmDevServer(origin).catch((e: Error) => {
+    child.kill()
+    throw e
+  })
   return {
     origin,
     owned: true,

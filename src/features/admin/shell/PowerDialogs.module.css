@@ -1,6 +1,6 @@
 /* The Restart dialog's list of what stops (S-Overview-Users): a tinted box, one 42px row per stream or task, the person or task at the start, what happens to it at the end. */
 .text {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
 }
 
@@ -13,7 +13,7 @@
 }
 
 .stop {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -21,19 +21,15 @@
 }
 
 .who {
+  composes: adm-ellipsis from global;
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .what {
+  composes: adm-ellipsis from global;
   flex: 1 0 auto;
   max-inline-size: 60%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   text-align: end;
   color: var(--c-on-surface-variant);
 }

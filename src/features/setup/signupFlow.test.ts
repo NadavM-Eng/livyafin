@@ -1,9 +1,10 @@
 // Tests of the sign-up pages' plain parts: the stored request, taking a ticket out of a set-up link, which view a status leads to, the form's checks, "2 hours ago" and the rename rule.
+// @vitest-environment jsdom
 import type { TFunction } from 'i18next'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SignupStatus } from '../../api/signup'
 import { clearStoredRequest, readStoredRequest, storeRequest, takeTicketFromAddress } from './signupStore'
-import { checkSignupForm, languageOrder, limitMessage, requestCardShows, sentAgo, viewOf, waitText, wasRenamed } from './signupView'
+import { checkSignupForm, limitMessage, requestCardShows, sentAgo, viewOf, waitText, wasRenamed } from './signupView'
 
 const TICKET = 'T'.repeat(43)
 const status = (over: Partial<SignupStatus>): SignupStatus => ({ kind: 'signup', state: 'pending', username: null, linkExpired: false, linkAsked: false, ...over })
@@ -90,15 +91,6 @@ describe('the sign-in page while a request waits (flow test G07)', () => {
     expect(requestCardShows(true, st('done'), false)).toBe(false)
     expect(requestCardShows(true, 'gone', false)).toBe(false)
     expect(requestCardShows(true, undefined, true)).toBe(false)
-  })
-})
-
-describe('the language buttons (flow test G08)', () => {
-  it('put English first, then the others as listed', () => {
-    expect(languageOrder(['he', 'en'])).toEqual(['en', 'he'])
-    expect(languageOrder(['en', 'he'])).toEqual(['en', 'he'])
-    expect(languageOrder(['he', 'ar', 'en'])).toEqual(['en', 'he', 'ar'])
-    expect(languageOrder(['he'])).toEqual(['he'])
   })
 })
 

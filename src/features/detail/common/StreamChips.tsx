@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { StreamChip } from '../../../ui'
 import { useTranslate } from '../../common/useTranslate'
 import styles from './DetailHeader.module.css'
-import { streamChips, type ChosenStreams } from './streams'
+import { streamChips, type ChosenStreams } from '../../common/streams'
 
 /** `VideoStreamDetails`: video, codec, audio and subtitle chips of the chosen version. */
 export function StreamChips({ chosen, versions, className }: { chosen: ChosenStreams | null; versions: number; className?: string }) {

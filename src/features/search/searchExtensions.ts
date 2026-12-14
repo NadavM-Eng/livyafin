@@ -1,18 +1,13 @@
-// Extension points of the search page for features that are not in this folder.
+// Extension point of the search page for features that are not in this folder.
 //
-// 1. Seerr ("Discover" results). Upstream SearchViewModel.searchSeerr adds Seerr search results when a
-//    Seerr server is active and the per-user "Discover" include switch is on: a "Discover" row after the
-//    type rows in category mode, a Library | Discover tab pair in combined mode. The Seerr feature
-//    registers a provider once, app-wide:
+// Seerr ("Discover" results). Upstream SearchViewModel.searchSeerr adds Seerr search results when a
+// Seerr server is active and the per-user "Discover" include switch is on: a "Discover" row after the
+// type rows in category mode, a Library | Discover tab pair in combined mode. The Seerr feature
+// registers a provider once, app-wide:
 //
-//      registerSearchDiscoverProvider({ subscribe, isActive, cacheKey, search })
+//   registerSearchDiscoverProvider({ subscribe, isActive, cacheKey, search })
 //
-//    `search` returns ready card props; the page keeps only MOVIE and TV results (upstream filter).
-//
-// 2. Live TV programs. Upstream opens a program dialog (Watch / Record) on a program card. Until the
-//    Live TV feature registers `registerSearchProgramHandler`, a program card plays its channel
-//    (`BaseItem.destination()` for a program).
-import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
+// `search` returns ready card props; the page keeps only MOVIE and TV results (upstream filter).
 import { useSyncExternalStore } from 'react'
 import type { DiscoverItemCardProps } from '../../ui'
 
@@ -35,10 +30,7 @@ export type SearchDiscoverProvider = {
   search: (query: string, signal: AbortSignal) => Promise<SearchDiscoverResult[]>
 }
 
-export type SearchProgramHandler = (program: BaseItemDto, navigate: (path: string) => void) => void
-
 let discoverProvider: SearchDiscoverProvider | null = null
-let programHandler: SearchProgramHandler | null = null
 const listeners = new Set<() => void>()
 let unsubscribeProvider: (() => void) | null = null
 let version = 0
@@ -61,18 +53,6 @@ export function registerSearchDiscoverProvider(provider: SearchDiscoverProvider)
     discoverProvider = null
     emit()
   }
-}
-
-/** Installs the program-card handler (Live TV's program dialog). Returns an uninstaller. */
-export function registerSearchProgramHandler(handler: SearchProgramHandler): () => void {
-  programHandler = handler
-  return () => {
-    if (programHandler === handler) programHandler = null
-  }
-}
-
-export function getSearchProgramHandler(): SearchProgramHandler | null {
-  return programHandler
 }
 
 function subscribe(cb: () => void) {

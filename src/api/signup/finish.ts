@@ -13,6 +13,12 @@ export interface FinishOptions {
   signIn?: (server: SavedServer, username: string, password: string) => Promise<Pick<CurrentSession, 'api' | 'user'>>
   /** Sets the password with the session's token (default: Jellyfin's POST /Users/Password). */
   setPassword?: (session: Pick<CurrentSession, 'api' | 'user'>, current: string, next: string) => Promise<void>
+  /**
+   * When the password is left empty: tells our server first, so Request content refuses the account (Jellyfin 12 no
+   * longer says which accounts have a password). Runs before the password is emptied; a failure stops the finish,
+   * which can then be done again.
+   */
+  markNoPassword?: () => Promise<void>
 }
 
 /**
@@ -23,8 +29,12 @@ export interface FinishOptions {
 export async function finishWithPassword(o: FinishOptions): Promise<{ username: string }> {
   const { username, oneTimePassword } = await o.api.claim(o.ticket)
   const session = await (o.signIn ?? loginWithPassword)(o.server, username, oneTimePassword)
+  // before, not after: once the password is empty the one-time password no longer signs in, and the finish could not
+  // be done again to mark it (a mark left by a finish that stopped here only restricts)
+  if (!o.password && o.markNoPassword) await o.markNoPassword()
   await (o.setPassword ?? setOwnPassword)(session, oneTimePassword, o.password)
-  await o.api.done(o.ticket)
+  // the person's own sign-in goes along: a "Requests" tick is given now, as this account (security review 17, S1)
+  await o.api.done(o.ticket, session.api?.authorizationHeader ?? null)
   return { username }
 }
 

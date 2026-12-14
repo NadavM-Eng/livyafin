@@ -1,6 +1,6 @@
 // Pure helpers of the Libraries pages: the scan task, its schedule and last run, a library's type name and folder summary.
 import type { LibraryOptions, LibraryOptionsResultDto, TaskInfo, TaskTriggerInfo } from '@jellyfin/sdk/lib/generated-client/models'
-import { ticksToMs } from '../api/ticks'
+import { ticksToMs } from '../../../lib/format'
 
 /** The server's "Scan media library" task. */
 export const SCAN_TASK_KEY = 'RefreshLibrary'

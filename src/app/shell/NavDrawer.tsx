@@ -1,15 +1,17 @@
+import { observeResize } from '../../ui/lib/observeResize'
+import { scrollBehavior } from '../../lib/media'
 import clsx from 'clsx'
 import { useEffect, useRef, type FocusEvent, type MouseEvent, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useUserImageUrl } from '../../api/images'
+import { useQuickConnectEnabled } from '../../api/hooks/useQuickConnectEnabled'
 import { useSession } from '../../api/session'
 import { isAdministrator } from '../../features/admin/shell/gate'
 import { AdminIcon } from '../../features/admin/shell/AdminIcon'
 import { AdminSubjectIcon } from '../../features/admin/shell/AdminSubjectIcon'
 import { HelpIcon } from '../../features/help/HelpIcon'
 import { useHelpTexts } from '../../features/help/helpTexts'
-import { useQuickConnectEnabled } from '../../features/settings/useQuickConnectEnabled'
 import { QuickConnectIcon } from './QuickConnectIcon'
 import { SUBJECTS, subjectForPath } from '../../features/admin/shell/subjects'
 import { useAdminTexts } from '../../i18n/useAdminTexts'
@@ -58,7 +60,8 @@ export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, 
   // Administrators only (web only, plan 3.3). The entry waits for the admin texts, which load on their own.
   const showAdmin = isAdministrator(session?.userDto)
   // Quick Connect sits beside Admin, for everyone signed in
-  const showQuickConnect = useQuickConnectEnabled()
+  // the server's own setting, shared with the sign-in page's cache entry
+  const showQuickConnect = useQuickConnectEnabled(session?.server ?? null, 5 * 60_000).data === true
   // Inside /admin the list is the admin navigation (web only): Back to media, Overview and the subjects.
   const adminMode = showAdmin && isAdminPath(pathname)
   const adminTextsReady = useAdminTexts(showAdmin)
@@ -94,8 +97,7 @@ export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, 
       const offset = item.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
       const top = pivotScrollTop(offset, item.offsetHeight, list.clientHeight, list.scrollHeight)
       if (Math.abs(top - list.scrollTop) < 1) return
-      const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      list.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' })
+      list.scrollTo({ top, behavior: scrollBehavior() })
     })
   }
 
@@ -168,12 +170,10 @@ export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, 
     }
     update()
     list.addEventListener('scroll', update, { passive: true })
-    const observer = new ResizeObserver(update)
-    observer.observe(list)
-    observer.observe(footer)
+    const stop = observeResize([list, footer], update)
     return () => {
       list.removeEventListener('scroll', update)
-      observer.disconnect()
+      stop()
     }
   }, [itemCount, mode, open, adminMode])
 
@@ -282,8 +282,6 @@ export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, 
                   drawerOpen={open}
                   selected={adminSelection === s.id}
                   focusTarget={focusTargetId === s.id}
-                  disabled={!s.shipped}
-                  title={s.shipped ? undefined : t('web_admin_shell_not_built')}
                   href={s.path}
                   leading={
                     <span className={styles.icon}>

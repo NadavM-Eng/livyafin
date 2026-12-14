@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { getPrefs, PREFERENCE_DEFAULTS, resetPrefs, setPref } from '../../stores/preferences'
-import { onScreensaverStart, screensaverAvailable, startScreensaver } from './screensaverEvents'
+import { screensaverShown, start, stop, useScreensaverStore } from '../common/screensaverService'
 import { resetSubtitleStyle } from './subtitleStyle'
+import { redact } from '../common/clientLog'
 
 afterEach(() => resetPrefs('all'))
 
@@ -30,14 +31,22 @@ describe('resetSubtitleStyle', () => {
 })
 
 describe('screensaver start', () => {
-  it('is available only while a handler is registered, and calls it', () => {
-    expect(screensaverAvailable()).toBe(false)
-    let calls = 0
-    const off = onScreensaverStart(() => calls++)
-    expect(screensaverAvailable()).toBe(true)
-    startScreensaver()
-    expect(calls).toBe(1)
-    off()
-    expect(screensaverAvailable()).toBe(false)
+  it('the Settings row\'s start() shows the screensaver even while it is switched off', () => {
+    expect(useScreensaverStore.getState().enabled).toBe(false)
+    start()
+    expect(screensaverShown(useScreensaverStore.getState())).toBe(true)
+    stop(true)
+    expect(screensaverShown(useScreensaverStore.getState())).toBe(false)
+  })
+})
+
+describe('client log redaction', () => {
+  it('hides the token in both query names a media URL may use', () => {
+    const out = redact('GET http://s/Audio/1/universal?userId=u&ApiKey=secret1&x=1 and /Videos/2/stream?api_key=secret2')
+    expect(out).not.toContain('secret1')
+    expect(out).not.toContain('secret2')
+    expect(out).toContain('ApiKey=[REDACTED]&x=1')
+    expect(out).not.toContain('$2')
+    expect(redact('Authorization: MediaBrowser Token="abc", Client="x"')).toBe('Authorization: MediaBrowser Token="[REDACTED]", Client="x"')
   })
 })

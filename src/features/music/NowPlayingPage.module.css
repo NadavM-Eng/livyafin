@@ -1,5 +1,7 @@
 /* NowPlayingPage: full screen; backdrop from the layout; content row; bottom controls overlay. */
 .page {
+  /* the controls overlay's resting height (see .overlay) */
+  --np-controls: max(176px, (100dvh - 32px) * 0.33 + 32px);
   position: relative;
   height: 100dvh;
   overflow: hidden;
@@ -21,6 +23,9 @@
   justify-content: center;
   height: 100%;
   padding: 32px;
+  /* Web: the art and its title lines centre above the controls, not under them. Upstream centres them in the whole
+     height (NowPlayingPage.kt), so the seek bar crosses the title (TV) or the artist line (1280x800) while shown. */
+  padding-bottom: var(--np-controls);
 }
 
 .main:not(.withLyrics) .left {
@@ -100,8 +105,7 @@
   z-index: 2;
   display: flex;
   flex-direction: column;
-  height: calc((100% - 32px) * 0.33 + 32px);
-  min-height: 176px;
+  height: var(--np-controls);
   padding: 16px;
   /* Brush.verticalGradient(Transparent, Color.Black): the fixed black token at full alpha */
   background: linear-gradient(to bottom, transparent, rgb(from var(--fx-black-50) r g b / 1));

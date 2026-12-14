@@ -48,7 +48,7 @@ Both live under `/wh-api/signup` on our own server and answer `text/event-stream
   - while it is down, the 60 s polling carries on, so nothing is lost.
 - **The person's side:** `useRequestStatus` keeps its query. A `changed` event just refetches it, and the views switch as they do now after a refetch.
 - **The admin side:** `signupApi.admin.events(onChange, signal)` is in `types.ts`, the HTTP client and the mock. The admin panel developer uses it for the list and the badge, as agreed (their proposal: refetch `/admin/requests` and `/admin/count`, and the settings when they changed).
-- **The mock (`VITE_SIGNUP_MOCK=1`)** fires the same events after each change and on the same timer, so both sides work in development without our server.
+- **The mock (`VITE_SIGNUP_MOCK=1`)** fires the same events after each change and on the same timer, so both sides work in development without our server. (Superseded 2026-12-12: the mock is gone; in development `tools/dev-stack/` serves the real routes.)
 
 ## 5. Later
 

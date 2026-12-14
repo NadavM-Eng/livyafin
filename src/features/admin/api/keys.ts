@@ -6,17 +6,12 @@ export function adminKey(area: string, ...parts: QueryKeyPart[]): readonly unkno
   return qk('admin', area, ...parts)
 }
 
-/** Every admin key of one area, for broad invalidation. */
-export const adminArea = (area: string) => adminKey(area)
-
 export const adminKeys = {
   systemInfo: () => adminKey('system', 'info'),
   storage: () => adminKey('system', 'storage'),
   sessions: () => adminKey('sessions'),
   tasks: () => adminKey('tasks'),
   activityArea: () => adminKey('activity'),
-  activity: (params: { startIndex: number; limit: number; hasUserId?: boolean | null }) =>
-    adminKey('activity', 'page', params),
   plugins: () => adminKey('plugins', 'installed'),
   /** Written by the socket only: `{ [itemId]: percent }` of running library refreshes. */
   refreshProgress: () => adminKey('live', 'refreshProgress'),
@@ -30,13 +25,13 @@ export const adminKeys = {
  */
 export const liveTargets = {
   /** A sign-in, sign-out, new or deleted account, password change (the activity log) or a pushed user. */
-  people: () => [adminKey('users', 'list'), adminKey('users', 'one'), adminKey('users', 'devices'), adminKey('devices'), adminKey('stats', 'users')],
+  people: () => [adminKey('users', 'list'), adminKey('users', 'one'), adminKey('devices')],
   /** Devices: a session came or went. */
-  devices: () => [adminKey('devices'), adminKey('users', 'devices')],
+  devices: () => [adminKey('devices')],
   /** A user pushed by the server (only the signed-in admin's own account; others come through the activity log). */
   users: () => [adminKey('users', 'list'), adminKey('users', 'one')],
   /** Library contents or structure. */
-  libraries: () => [adminKey('libraries', 'folders'), adminKey('libraries', 'counts'), adminKey('libraries', 'per-library'), adminKey('stats', 'libraries')],
+  libraries: () => [adminKey('libraries', 'folders'), adminKey('libraries', 'counts'), adminKey('libraries', 'per-library')],
   /** What a finished scheduled task may have changed besides the task list (scans, backups, clean-ups). */
   afterTask: () => [...liveTargets.libraries(), adminKey('backups'), adminKey('system', 'storage')],
   /** Live TV recordings and timers. */

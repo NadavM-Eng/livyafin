@@ -4,6 +4,7 @@ import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api'
 import { normalizeId } from '../../lib/ids'
+import { httpStatus } from '../../lib/errors'
 
 const TTL_MS = 2 * 60 * 60_000
 /** `AppPreference.HomePageItems.max` (cache maximum size). */
@@ -11,11 +12,6 @@ const MAX_ENTRIES = 50
 
 type Entry = { seriesId: string; at: number; value: Promise<number> }
 const cache = new Map<string, Entry>()
-
-function status(err: unknown): number | null {
-  const s = (err as { response?: { status?: unknown } } | null)?.response?.status
-  return typeof s === 'number' ? s : null
-}
 
 const toMs = (iso: string | null | undefined): number | null => {
   if (!iso) return null
@@ -35,7 +31,7 @@ async function compute(api: Api, userId: string, seriesId: string, item: BaseIte
     const played = toMs(res.data.Items?.[0]?.UserData?.LastPlayedDate) ?? -Infinity
     return Math.max(played, premiere)
   } catch (err) {
-    if (status(err) != null) return premiere
+    if (httpStatus(err) != null) return premiere
     throw err
   }
 }

@@ -1,0 +1,129 @@
+/* The checkbox list (components sheet K-Controls): rows side by side or one per line; our own 18px box (accent fill and tick when on), a band lit 8px beyond the box and label on hover, the ring on the box for keyboard focus. */
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 32px;
+  align-items: center;
+}
+
+.column {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin-inline: -8px;
+  padding: 0 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.item:hover:not(:has(.box:disabled)) {
+  background: var(--web-pop);
+}
+
+/* the box (CheckInput): the real checkbox lies over the drawn one; clicks, keyboard and screen readers use it */
+.alone {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.box {
+  position: absolute;
+  inset: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 2px solid var(--c-on-surface-variant);
+  border-radius: 2px;
+  color: var(--c-on-primary);
+}
+
+.mark svg {
+  inline-size: 14px;
+  block-size: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  visibility: hidden;
+}
+
+.box:checked + .mark {
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+}
+
+.box:checked + .mark svg {
+  visibility: visible;
+}
+
+.box:focus-visible + .mark {
+  outline: 2px solid var(--web-ring);
+  outline-offset: 2px;
+}
+
+.item:has(.box:disabled) {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.box:disabled {
+  cursor: default;
+}
+
+.text {
+  composes: w-secondary from global;
+}
+
+/* "mixed" (some chosen, K-Controls): the box filled with a dash instead of the tick */
+.box:indeterminate + .mark {
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+}
+
+.dash {
+  display: none;
+  inline-size: 10px;
+  block-size: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.box:indeterminate + .mark .dash {
+  display: block;
+}
+
+.box:indeterminate + .mark svg {
+  display: none;
+}
+
+/* a second, quieter part of the label (a device's app) */
+.detail {
+  color: var(--c-on-surface-variant);
+  margin-inline-start: 8px;
+}
+
+.strong {
+  font-weight: 500;
+}

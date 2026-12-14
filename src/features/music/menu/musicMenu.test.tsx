@@ -8,7 +8,6 @@ const actions = (): MusicMenuActions => ({
   play: vi.fn(),
   playNext: vi.fn(),
   addToQueue: vi.fn(),
-  removeFromQueue: vi.fn(),
   removeFromPlaylist: vi.fn(),
   addToPlaylist: vi.fn(),
   requestDelete: vi.fn(),
@@ -20,13 +19,13 @@ describe('music context menu (ContextMenu.kt buildContextForMusic)', () => {
     const song: BaseItemDto = { Id: 's', Type: 'Audio', AlbumId: 'al', ArtistItems: [{ Id: 'ar' }], UserData: ud({ IsFavorite: true }) }
     const items = buildMusicMenu(song, { index: 2, showGoTo: true, canDelete: false }, t, actions())
     expect(items.map((i) => i.key)).toEqual(['play', 'playNext', 'addToQueue', 'addToPlaylist', 'favorite', 'goToAlbum', 'goToArtist'])
-    expect(items.find((i) => i.key === 'favorite')?.headline).toBe(t('remove_favorite'))
+    expect(items.find((i) => i.key === 'favorite')).toMatchObject({ headline: t('remove_favorite') })
   })
 
-  it('album with Go to, delete, remove from queue and remove from playlist', () => {
+  it('album with Go to and remove from playlist; Delete last, under a line (owner, d20)', () => {
     const album: BaseItemDto = { Id: 'a', Type: 'MusicAlbum', ArtistItems: [{ Id: 'ar' }] }
-    const items = buildMusicMenu(album, { index: 0, showGoTo: true, canDelete: true, canRemoveFromQueue: true, showRemoveFromPlaylist: true }, t, actions())
-    expect(items.map((i) => i.key)).toEqual(['goTo', 'play', 'playNext', 'removeFromQueue', 'removeFromPlaylist', 'addToPlaylist', 'delete', 'favorite', 'goToArtist'])
+    const items = buildMusicMenu(album, { index: 0, showGoTo: true, canDelete: true, showRemoveFromPlaylist: true }, t, actions())
+    expect(items.map((i) => i.key)).toEqual(['goTo', 'play', 'playNext', 'addToQueue', 'removeFromPlaylist', 'addToPlaylist', 'favorite', 'goToArtist', 'adminLine', 'delete'])
   })
 
   it('artist: no go to album / artist', () => {

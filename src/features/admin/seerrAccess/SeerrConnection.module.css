@@ -6,14 +6,14 @@
 }
 
 .intro {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   max-width: 640px;
   color: var(--c-on-surface);
 }
 
 .address {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   margin: 0;
 }
 
@@ -22,14 +22,14 @@
 }
 
 .fixed {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   margin: 0;
   color: var(--c-on-surface-variant);
 }
 
 .good,
 .bad {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -50,7 +50,7 @@
 }
 
 .factRow {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   justify-content: space-between;
   gap: 16px;
@@ -68,24 +68,19 @@
 }
 
 .keyBox {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  composes: adm-stack-8 from global;
 }
 
 .keyLabel {
-  composes: heading from '../ui/AdminType.module.css';
+  composes: w-heading from global;
 }
 
 .keyRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  composes: w-wrap-row from global;
 }
 
 .hint {
-  composes: label from '../ui/AdminType.module.css';
+  composes: w-label from global;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -96,7 +91,7 @@
 .spinner {
   inline-size: 14px;
   block-size: 14px;
-  border: 2px solid var(--admin-line);
+  border: 2px solid var(--web-line);
   border-block-start-color: var(--c-on-surface-variant);
   border-radius: 50%;
   animation: spin 0.9s linear infinite;

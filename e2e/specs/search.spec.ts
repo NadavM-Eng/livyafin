@@ -6,19 +6,6 @@ import { TAG, expect, test } from '../fixtures'
 const field = (page: Page) => page.locator('[data-page-root]').getByRole('textbox', { name: 'Search' }).or(page.locator('[data-page-root]').getByRole('searchbox', { name: 'Search' })).first()
 const searchRow = (page: Page, type: string) => page.locator(`[data-search-row="${type}"]`)
 
-/** setPref through the module instance the app runs (see browse.spec.ts). */
-async function setPref(page: Page, key: string, value: unknown) {
-  await page.evaluate(
-    async ([k, v]) => {
-      const loaded = performance.getEntriesByType('resource').map((e) => e.name)
-      const url = loaded.find((n) => /\/src\/stores\/preferences\.ts(\?|$)/.test(n)) ?? '/src/stores/preferences.ts'
-      const mod = (await import(/* @vite-ignore */ url)) as { setPref: (key: string, value: unknown) => void }
-      mod.setPref(k as string, v)
-    },
-    [key, value] as const,
-  )
-}
-
 test('typing searches as you type, the URL keeps the query and Back returns to the results', { tag: [TAG.desktop, TAG.phone, TAG.engines, TAG.iphone] }, async ({ page, app, api }) => {
   const movie = await api.findMovie('Spring')
   await app.goto('/search')
@@ -83,7 +70,7 @@ test.describe('wide window', () => {
 
   test('combined results: the focused first-column card is not clipped at the start edge', { tag: [TAG.desktop] }, async ({ page, app }) => {
     await app.goto('/search')
-    await setPref(page, 'searchCombinedResults', true)
+    await app.setPreference('searchCombinedResults', true)
     await app.goto('/search?q=a')
     const first = page.locator('[data-search-item]').first()
     await expect(first).toBeVisible()

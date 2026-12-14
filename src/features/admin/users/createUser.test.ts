@@ -3,20 +3,20 @@ import type { UserPolicy } from '@jellyfin/sdk/lib/generated-client/models'
 import { describe, expect, it } from 'vitest'
 import { createUserSafely, CreateUserError, type NewUserCalls } from './createUser'
 
-function fake(opts: { failPolicy?: boolean; dropFolders?: boolean; failPassword?: boolean; failRemove?: boolean } = {}) {
+function fake(opts: { failPolicy?: boolean; dropFolders?: boolean; dropShared?: boolean; failPassword?: boolean; failRemove?: boolean } = {}) {
   const users = new Map<string, { password: string | null; policy: UserPolicy }>()
   const log: string[] = []
   const calls: NewUserCalls = {
     create: async (_name, password) => {
       log.push('create')
-      users.set('u1', { password, policy: { EnableAllFolders: true, EnabledFolders: [], IsHidden: true, AuthenticationProviderId: 'a', PasswordResetProviderId: 'r' } })
+      users.set('u1', { password, policy: { EnableAllFolders: true, EnabledFolders: [], IsHidden: true, EnableUserPreferenceAccess: true, AuthenticationProviderId: 'a', PasswordResetProviderId: 'r' } })
       return 'u1'
     },
     getPolicy: async (id) => users.get(id)?.policy ?? null,
     setPolicy: async (id, p) => {
       log.push('policy')
       if (opts.failPolicy) throw new Error('refused')
-      users.get(id)!.policy = opts.dropFolders ? { ...p, EnabledFolders: [] } : p
+      users.get(id)!.policy = opts.dropFolders ? { ...p, EnabledFolders: [] } : opts.dropShared ? { ...p, EnableUserPreferenceAccess: true } : p
     },
     setPassword: async (id, password) => {
       log.push(`password:${password ?? 'none'}`)
@@ -39,6 +39,8 @@ describe('createUserSafely', () => {
     expect(id).toBe('u1')
     expect(log).toEqual(['create', 'policy', 'password:secret'])
     expect(users.get('u1')).toMatchObject({ password: 'secret', policy: { EnableAllFolders: false, EnabledFolders: ['AAAA-BBBB'], IsHidden: true, LoginAttemptsBeforeLockout: -1 } })
+    // with a password the person keeps Jellyfin's default: they may change their own name and password
+    expect(users.get('u1')?.policy.EnableUserPreferenceAccess).toBe(true)
   })
 
   it('locks after wrong passwords only when a limit is given (owner: never by default)', async () => {
@@ -53,6 +55,21 @@ describe('createUserSafely', () => {
     expect(log[0]).toBe('create')
     expect(log).toContain('password:none')
     expect(users.get('u1')?.password).toBeNull()
+  })
+
+  it('marks an account without a password as shared before it is left without one (security review 14 J3)', async () => {
+    const { calls, users, log } = fake()
+    await createUserSafely(calls, { name: 'Living room', password: '', allFolders: true, folders: [] })
+    expect(users.get('u1')?.policy.EnableUserPreferenceAccess).toBe(false)
+    // the mark is saved and checked before the throwaway password is taken away
+    expect(log).toEqual(['create', 'policy', 'password:none'])
+  })
+
+  it('deletes an account without a password when the shared mark did not stick', async () => {
+    const { calls, users, log } = fake({ dropShared: true })
+    await expect(createUserSafely(calls, { name: 'Living room', password: '', allFolders: true, folders: [] })).rejects.toMatchObject({ step: 'verify', removed: true })
+    expect(log).not.toContain('password:none')
+    expect(users.size).toBe(0)
   })
 
   it('deletes the account when the policy cannot be saved', async () => {

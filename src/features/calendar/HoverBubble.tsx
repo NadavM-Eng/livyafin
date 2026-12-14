@@ -4,14 +4,14 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { dp } from '../../theme/scale'
-import { CalIcon } from './CalIcon'
-import cal from './calendar.module.css'
+import cal from '../../ui/webLook/webLook.module.css'
 import { formatShortDate, formatTime } from './calendarFormat'
 import { EpisodeLine } from './EpisodeLine'
 import { typeLabel } from './entryText'
 import styles from './HoverBubble.module.css'
 import { TypeMark } from './TypeMark'
 import type { CalendarEntry } from './types'
+import { LineIcon } from '../../ui/web/LineIcon'
 
 export type HoverBubbleProps = {
   entry: CalendarEntry
@@ -67,7 +67,7 @@ export function HoverBubble({ entry, anchor, locale }: HoverBubbleProps) {
       </span>
       {entry.available && (
         <span className={styles.library}>
-          <CalIcon name="play" size={12} />
+          <LineIcon name="playFilled" size={12} />
           {t('web_calendar_in_library')}
         </span>
       )}

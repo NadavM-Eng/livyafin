@@ -8,7 +8,3 @@ export function submitDiscoverBackdrop(key: string | null, url: string | null | 
   if (key == null || !url) clearBackdrop()
   else submitBackdropUrl(key, url)
 }
-
-export function clearDiscoverBackdrop() {
-  clearBackdrop()
-}

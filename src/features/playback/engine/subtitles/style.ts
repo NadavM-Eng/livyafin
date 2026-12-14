@@ -1,6 +1,7 @@
 // Subtitle style preferences -> CSS (SubtitleSettings.toSubtitleStyle, spec 05 §4.3 and §B4 "Text subtitle
 // styling"). Sizes scale with the rendered video height, as a TV renders sp on a 540 dp tall screen.
 import type { CSSProperties } from 'react'
+import { rgba } from '../../../../lib/color'
 import type { Preferences } from '../../../../stores/preferences'
 
 export type SubtitleStylePrefs = Pick<
@@ -66,14 +67,6 @@ export function containedVideoRect(boxW: number, boxH: number, videoW: number, v
   const width = videoW * scale
   const height = videoH * scale
   return { x: (boxW - width) / 2, y: (boxH - height) / 2, width, height }
-}
-
-/** `#RRGGBB` + opacity percent -> rgba(). */
-export function rgba(hex: string, opacityPercent: number): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
-  const n = m ? parseInt(m[1], 16) : 0xffffff
-  const a = Math.max(0, Math.min(100, opacityPercent)) / 100
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`
 }
 
 /**

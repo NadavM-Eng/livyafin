@@ -10,5 +10,5 @@ export { BACK_RESERVE_DP, CLOCK_RESERVE_DP, useCompactLayout, useShellLayout, ty
 export { useClockString } from './useClockString'
 export { BACKDROP_NONE, useBackdropResult, usePageBackdrop, type BackdropResult } from './backdropService'
 export { PAGE_ROOT_ATTR } from './useFocusRestore'
-export { mayTakeInitialFocus } from './shellFocus'
+export { focusOnArrival, mayTakeInitialFocus } from './shellFocus'
 export { NavDrawerPinsDialog, type NavDrawerPinsDialogProps } from './NavDrawerPinsDialog'

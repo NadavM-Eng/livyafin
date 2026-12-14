@@ -1,6 +1,8 @@
 // Pure helpers of the "Waiting for approval" panel: which group and actions a request gets, how long it waited, its language in that language, and the name clash check.
 import type { SignupRow } from '../../../api/signup'
-import { normaliseId } from '../overview/statsModel'
+import { normaliseId } from '../api/ids'
+import { capitalize } from '../../../lib/relativeTime'
+import { sameName } from '../../../lib/names'
 
 /**
  * What a row offers. `waiting`: Reject and Approve. `busy`: another administrator holds it (no actions).
@@ -65,16 +67,10 @@ export function daysLeft(iso: string | null, now: number): number {
 export function languageName(code: string): string {
   try {
     const name = new Intl.DisplayNames([code], { type: 'language' }).of(code)
-    return name ? name.charAt(0).toLocaleUpperCase(code) + name.slice(1) : code
+    return name ? capitalize(name, code) : code
   } catch {
     return code
   }
-}
-
-/** True when Jellyfin already has an account of that name (Jellyfin compares names ignoring case). */
-export function nameTaken(name: string, existing: readonly (string | null | undefined)[]): boolean {
-  const n = name.trim().normalize('NFC').toLocaleUpperCase()
-  return n !== '' && existing.some((e) => (e ?? '').normalize('NFC').toLocaleUpperCase() === n)
 }
 
 /** The account a reset request names, as the admin panel sees it (Jellyfin compares names ignoring case). */
@@ -112,11 +108,23 @@ export function isLockedOut(p: UserLike['Policy'], enforced: boolean | null): bo
   return (p.InvalidLoginAttemptCount ?? 0) >= effective
 }
 
-export function findAccount(name: string, users: readonly UserLike[], lockoutEnforced: boolean | null): ResetAccount | null {
-  const want = name.trim().normalize('NFC').toLocaleUpperCase()
-  const u = users.find((x) => (x.Name ?? '').normalize('NFC').toLocaleUpperCase() === want && x.Id)
-  if (!u?.Id) return null
-  return { id: normaliseId(u.Id) ?? u.Id, name: u.Name ?? name, admin: !!u.Policy?.IsAdministrator, disabled: !!u.Policy?.IsDisabled, lockedOut: isLockedOut(u.Policy, lockoutEnforced), lastLogin: u.LastLoginDate ?? null }
+/** The account a reset names: exactly one, none, or several (then nothing may be approved). */
+export type FoundAccount = { kind: 'one'; account: ResetAccount } | { kind: 'none' } | { kind: 'many'; count: number }
+
+/**
+ * Exactly one match or no account (security review 12, N3): Jellyfin keeps names apart by ToUpperInvariant only, so two
+ * accounts can differ just by Unicode form or by a letter's locale casing, and both match here. Taking the first would
+ * hand the new password to whichever one the server lists first.
+ */
+export function findAccount(name: string, users: readonly UserLike[], lockoutEnforced: boolean | null): FoundAccount {
+  const matches = users.filter((x) => !!x.Id && sameName(x.Name ?? '', name))
+  if (matches.length > 1) return { kind: 'many', count: matches.length }
+  const u = matches[0]
+  if (!u?.Id) return { kind: 'none' }
+  return {
+    kind: 'one',
+    account: { id: normaliseId(u.Id) ?? u.Id, name: u.Name ?? name, admin: !!u.Policy?.IsAdministrator, disabled: !!u.Policy?.IsDisabled, lockedOut: isLockedOut(u.Policy, lockoutEnforced), lastLogin: u.LastLoginDate ?? null },
+  }
 }
 
 type DeviceLike = { Id?: string | null; Name?: string | null; AppName?: string | null; DateLastActivity?: string | null; LastUserId?: string | null }

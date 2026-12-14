@@ -1,3 +1,4 @@
+import { isTextEntry } from '../ui/lib/focus'
 import clsx from 'clsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,7 +22,6 @@ import {
   focusDrawerEntry,
   focusFromNowhere,
   focusPageWhenReady,
-  installModalityTracking,
   isKeyboardModality,
   leaveBarToPage,
   registerShellElement,
@@ -34,12 +34,6 @@ import { useDrawerItems } from './shell/useDrawerItems'
 import { PAGE_ROOT_ATTR } from './shell/useFocusRestore'
 import { skipNextPageFade, useCompactLayout, usePageFade, usePublishShellLayout } from './shell/useShellLayout'
 import { setBeamEdge } from './spatialNav'
-
-function isTyping(el: Element | null) {
-  if (!(el instanceof HTMLElement)) return false
-  if (el.isContentEditable || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true
-  return el instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'range', 'submit', 'reset'].includes(el.type)
-}
 
 /**
  * App shell for drawer pages (W/ui/nav/ApplicationContent.kt + NavDrawer.kt): backdrop behind everything,
@@ -91,7 +85,6 @@ export function AppShell() {
   }, [appPath])
 
   useEffect(() => {
-    installModalityTracking()
     startBackdropService()
     return () => {
       // pointerleave/focusout never fire when the shell unmounts (e.g. Settings opened from the drawer)
@@ -173,7 +166,7 @@ export function AppShell() {
     const onWinKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
       const a = document.activeElement
-      if (isTyping(a)) return
+      if (isTextEntry(a)) return
       if (e.key === toDrawer && !compact && contentEl()?.contains(a)) {
         if (focusDrawerEntry()) e.preventDefault()
       } else if (e.key === toPage && drawerEl()?.contains(a)) {

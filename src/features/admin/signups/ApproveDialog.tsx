@@ -5,19 +5,23 @@ import { isSignupError, isValidUsername, type SignupRow } from '../../../api/sig
 import { isolate } from '../../../lib/bidi'
 import { useStatsLibraries } from '../api/statsQueries'
 import { useUsersList } from '../api/users'
-import { AdminButton } from '../ui/AdminButton'
-import { AdminDialog } from '../ui/AdminDialog'
-import { CheckList } from '../ui/CheckList'
-import { autoApproveKey, errorKey } from '../seerrAccess/accessModel'
-import { accessAdminApi, useSeerrConnection } from '../seerrAccess/accessQueries'
-import { LineIcon } from '../ui/LineIcon'
+import { WebButton } from '../../../ui/web/WebButton'
+import { WebDialog } from '../../../ui/web/WebDialog'
+import { CheckList } from '../../../ui/web/CheckList'
+import { useSeerrConnection } from '../seerrAccess/accessQueries'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { notice } from '../ui/notices'
-import { NumberField } from '../ui/NumberField'
-import { TextInput } from '../ui/TextInput'
+import { NumberField } from '../../../ui/web/NumberField'
+import { TextInput } from '../../../ui/web/TextInput'
 import { ApprovalError, runApproval, type ApprovalStep } from './approval'
 import { describeSignupFailure, useApprovalDeps, useNewAccountLockout, useRefreshAfterDecision } from './signupQueries'
-import { durationText, languageName, nameTaken } from './signupsModel'
+import { durationText, languageName } from './signupsModel'
+import { nameTaken } from '../../../lib/names'
+import form from '../../../ui/web/DialogForm.module.css'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
+import { FieldError } from '../../../ui/web/FieldError'
 import styles from './Signups.module.css'
+import listCss from '../ui/WaitingList.module.css'
 
 /** Stands for the library list while the summary sentence is split around it (the list is drawn bold). */
 const LIST_MARK = '\u0000'
@@ -27,16 +31,17 @@ export function ApproveDialog({ row, now, onClose }: { row: SignupRow | null; no
   const [busy, setBusy] = useState(false)
   const finishing = !!row?.jellyfinUserId
   return (
-    <AdminDialog
+    <WebDialog
       open={!!row}
       onClose={onClose}
+      title={row ? t(finishing ? 'web_admin_signups_finish_title' : 'web_admin_signups_approve_title', { p1: isolate(row.username) }) : undefined}
       label={row ? t(finishing ? 'web_admin_signups_finish_title' : 'web_admin_signups_approve_title', { p1: row.username }) : undefined}
       size="form"
       busy={busy}
       marker="admin-signup-approve"
     >
       {row && <ApproveForm key={row.id} row={row} now={now} onClose={onClose} onBusy={setBusy} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }
 
@@ -65,35 +70,16 @@ function ApproveForm({ row, now, onClose, onBusy }: { row: SignupRow; now: numbe
   const chosen = folders.filter((id) => known.has(id))
   const ready = valid && !taken && chosen.length > 0 && users.isSuccess && step == null
 
-  /**
-   * "Requests" after the account exists: the account stands either way; a failure says so plainly with Try again
-   * (security review: never a silent half-done state).
-   */
-  const grantRequests = async (userId: string, who: string): Promise<void> => {
-    const access = accessAdminApi()
-    if (!access) return
-    try {
-      const warn = autoApproveKey(await access.grant(userId))
-      if (warn) notice(t(warn, { p1: isolate(who) }), { kind: 'warn' })
-    } catch (e) {
-      notice(t('web_admin_signups_requests_failed', { p1: isolate(who), p2: t(errorKey(e)) }), {
-        kind: 'error',
-        action: { label: t('web_admin_signups_requests_retry'), run: () => void grantRequests(userId, who) },
-      })
-    }
-  }
-
   const submit = async () => {
     if (!ready) return
     setError(null)
     onBusy(true)
     try {
-      const done = await runApproval(deps, row, trimmed, { libraryIds: chosen, downloads: rights.includes('downloads'), liveTv: rights.includes('liveTv'), maxSessions: screens ?? 0, lockoutAfter }, setStep)
+      const requests = requestsOffered && rights.includes('requests')
+      await runApproval(deps, row, trimmed, { libraryIds: chosen, downloads: rights.includes('downloads'), liveTv: rights.includes('liveTv'), maxSessions: screens ?? 0, lockoutAfter, requests }, setStep)
       notice(t('web_admin_signups_approved_notice', { p1: isolate(trimmed) }))
-      // "Requests" (owner): the new account also gets into Seerr with request permission; the account stands either way
-      const access = accessAdminApi()
-      // the id of the account just made (Jellyfin's own answer, recorded on the request), never anything typed here
-      if (rights.includes('requests') && access && done.jellyfinUserId) void grantRequests(done.jellyfinUserId, trimmed)
+      // "Requests": our server gives it when the person finishes setting up (security review 17, S1)
+      if (requests) notice(t('web_admin_signups_requests_later', { p1: isolate(trimmed) }), { kind: 'info' })
       onBusy(false)
       onClose()
     } catch (e) {
@@ -126,16 +112,13 @@ function ApproveForm({ row, now, onClose, onBusy }: { row: SignupRow; now: numbe
 
   return (
     <form
-      className={styles.form}
+      className={form.form}
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
       }}
       data-admin-signup-approve-form
     >
-      <h2 className={styles.formTitle} dir="auto">
-        {t(finishing ? 'web_admin_signups_finish_title' : 'web_admin_signups_approve_title', { p1: isolate(row.username) })}
-      </h2>
       <p className={styles.summary}>
         <span dir="auto">{row.username}</span>
         {' · '}
@@ -145,13 +128,13 @@ function ApproveForm({ row, now, onClose, onBusy }: { row: SignupRow; now: numbe
         {' · '}
         {t('web_admin_signups_waited', { p1: waited })}
       </p>
-      {finishing && <p className={styles.help}>{t('web_admin_signups_unfinished_note')}</p>}
+      {finishing && <p className={form.help}>{t('web_admin_signups_unfinished_note')}</p>}
 
-      <label className={styles.field}>
-        <span className={styles.label}>{t('web_admin_signups_name')}</span>
+      <label className={form.field}>
+        <span className={form.label}>{t('web_admin_signups_name')}</span>
         <TextInput value={name} onChange={setName} label={t('web_admin_signups_name')} width="full" invalid={taken || (!valid && trimmed !== '')} disabled={finishing || step != null} maxLength={32} name="signup-name" autoFocus={!finishing} />
         {finishing ? (
-          <span className={styles.help}>{t('web_admin_signups_name_fixed')}</span>
+          <span className={form.help}>{t('web_admin_signups_name_fixed')}</span>
         ) : taken ? (
           <span className={styles.warn} role="alert" data-admin-signup-name-taken>
             {t('web_admin_signups_name_taken', { p1: isolate(trimmed), p2: isolate(suggestion) })}
@@ -164,12 +147,12 @@ function ApproveForm({ row, now, onClose, onBusy }: { row: SignupRow; now: numbe
       </label>
 
       <fieldset className={styles.group} disabled={step != null}>
-        <legend className={styles.label}>{t('web_admin_signups_libraries_for', { p1: isolate(trimmed || row.username) })}</legend>
+        <legend className={form.label}>{t('web_admin_signups_libraries_for', { p1: isolate(trimmed || row.username) })}</legend>
         <CheckList items={(libraries.data ?? []).map((l) => ({ value: l.id, label: l.name }))} value={chosen} onChange={setFolders} label={t('web_admin_signups_libraries')} className={styles.twoColumns} />
       </fieldset>
 
       <fieldset className={styles.group} disabled={step != null}>
-        <legend className={styles.label}>{t('web_admin_signups_rights')}</legend>
+        <legend className={form.label}>{t('web_admin_signups_rights')}</legend>
         <div className={styles.rights}>
           <CheckList
             items={[
@@ -184,7 +167,7 @@ function ApproveForm({ row, now, onClose, onBusy }: { row: SignupRow; now: numbe
           <label className={styles.screens}>
             <span>{t('web_admin_signups_screens')}</span>
             <NumberField value={screens} onChange={setScreens} label={t('web_admin_signups_screens')} min={1} max={50} integer className={styles.screensField} />
-            <span className={styles.small}>{t('web_admin_signups_screens_help')}</span>
+            <span className={listCss.small}>{t('web_admin_signups_screens_help')}</span>
           </label>
         </div>
       </fieldset>
@@ -207,23 +190,19 @@ function ApproveForm({ row, now, onClose, onBusy }: { row: SignupRow; now: numbe
       </p>
 
       {step && (
-        <p className={styles.help} role="status" data-admin-signup-step={step}>
+        <p className={form.help} role="status" data-admin-signup-step={step}>
           {t(`web_admin_signups_step_${step}`)}
         </p>
       )}
-      {error && (
-        <p className={styles.error} role="alert" data-admin-signup-error>
-          {error}
-        </p>
-      )}
-      <div className={styles.buttons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose} disabled={step != null}>
-          {t('web_admin_signups_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" type="submit" disabled={!ready} loading={step != null} data-admin-signup-approve-submit>
+      {error && <FieldError data-admin-signup-error>{error}</FieldError>}
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose} disabled={step != null}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" type="submit" disabled={!ready} loading={step != null} data-admin-signup-approve-submit>
           {t(finishing ? 'web_admin_signups_finish_submit' : 'web_admin_signups_approve_submit')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </form>
   )
 }

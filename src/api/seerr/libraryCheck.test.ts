@@ -7,7 +7,7 @@ vi.mock('@jellyfin/sdk/lib/utils/api/library-api', () => ({ getLibraryApi: () =>
 
 const { SeerrError } = await import('./client')
 const { madeRequest, requestRefusal } = await import('./endpoints')
-const { buildIndex, checkLibrary, collectMedia, jellyfinLookup, INDEX_TTL_MS } = await import('./libraryCheck')
+const { buildIndex, checkLibrary, collectMedia, jellyfinLookup, INDEX_LIVE_TTL_MS, INDEX_TTL_MS } = await import('./libraryCheck')
 type LibraryLookup = import('./libraryCheck').LibraryLookup
 import type { MediaRequest, MovieDetails, SearchResult, TvDetails } from './types'
 
@@ -154,6 +154,33 @@ describe('jellyfinLookup', () => {
     getItems.mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } })
     expect((await l.index()).ids.size).toBe(0)
     expect(getItems).toHaveBeenCalledTimes(3)
+  })
+
+  it('with the live connection up, keeps the listing until the library changes (then at most once a minute), or half an hour', async () => {
+    let t = 0
+    let up = true
+    getItems.mockReset()
+    getItems.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } })
+    const l = jellyfinLookup({} as Api, 'u', () => t, () => up)
+    const reads = async (at: number) => {
+      t = at
+      await l.index()
+      return getItems.mock.calls.length
+    }
+    expect(await reads(0)).toBe(1)
+    // nothing changed: ten minutes later it is still the same listing (before: read again every minute)
+    expect(await reads(10 * 60_000)).toBe(1)
+    l.libraryChanged()
+    expect(await reads(10 * 60_000 + 1000)).toBe(2)
+    // a scan's next change within the minute waits for the minute
+    l.libraryChanged()
+    expect(await reads(10 * 60_000 + 2000)).toBe(2)
+    expect(await reads(10 * 60_000 + 1000 + INDEX_TTL_MS + 1)).toBe(3)
+    // a missed message: half an hour at most
+    expect(await reads(10 * 60_000 + 1000 + INDEX_TTL_MS + 1 + INDEX_LIVE_TTL_MS + 1)).toBe(4)
+    // the connection down: once a minute, as before
+    up = false
+    expect(await reads(t + INDEX_TTL_MS + 1)).toBe(5)
   })
 
   it('finds the show of an episode or season id, once a minute', async () => {

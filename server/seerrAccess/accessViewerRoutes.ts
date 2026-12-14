@@ -1,12 +1,13 @@
 // /wh-api/seerr-access (viewer side): a signed-in person asks for access to Request content, sees their ask, or withdraws it; the reason (no Seerr account, or no request permission) is decided here, never by the browser.
 import { Hono, type Context } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
+import { jsonApi, refuseSignedIn, SIGNED_IN_WORDS } from '../apiKit.ts'
 import type { MyAccess, SeerrConnectionState } from '../../src/api/seerrAccess/types.ts'
 import type { JsonStore } from '../dataStore.ts'
 import type { UserCheckResult } from '../qcPopup/userCheck.ts'
 import { clientAddress } from '../requestInfo.ts'
-import { sameOriginJson } from '../sameOriginJson.ts'
 import { createRateLimiter, limitKey } from '../signup/rateLimit.ts'
+import { readJsonObject } from '../jsonBody.ts'
+import { signedIn } from '../signedIn.ts'
 import { cleanNote, latestOf, MAX_WAITING, myAccessOf, newAskId, NONE, sweep, type AccessData } from './accessStore.ts'
 import { SeerrUnavailable, type SeerrClient } from './seerrClient.ts'
 import type { UserDirectory } from './userDirectory.ts'
@@ -25,6 +26,8 @@ export interface AccessViewerOptions {
   connectionState: () => Promise<SeerrConnectionState>
   /** After a change: wakes the admin panel's live stream. */
   poke: () => void
+  /** On the list of accounts left without a password (server/noPasswordList.ts). */
+  noPassword: (jellyfinUserId: string) => boolean
   now?: () => number
 }
 
@@ -34,39 +37,40 @@ export function createAccessViewerRoutes(opts: AccessViewerOptions) {
   // "a few asks per person a day" (security review 9)
   const asksPerPerson = createRateLimiter([{ limit: 5, windowMs: 24 * 60 * 60_000 }], now)
   const reads = createRateLimiter([{ limit: 60, windowMs: 60_000 }], now)
+  // /mine, before anything is asked of Jellyfin: per address, as the other routes
+  const mineByAddress = createRateLimiter([{ limit: 120, windowMs: 60_000 }], now)
   // tokens Jellyfin does not know, per address (/64): the same rule as the QR and settings routes
   const authFails = createRateLimiter([{ limit: 20, windowMs: 60_000 }], now)
   const app = new Hono()
 
-  const answer = (c: Context, status: number, body: unknown) => {
-    c.header('cache-control', 'private, no-store')
-    c.header('vary', 'Authorization')
-    return c.json(body, status as 200)
-  }
-  const refuse = (c: Context, status: number, code: string, message: string, retryAfterS?: number) => {
-    if (retryAfterS) c.header('retry-after', String(retryAfterS))
-    return answer(c, status, { code, message })
-  }
+  const { answer, refuse } = jsonApi(app, { cfg: opts.cfg, bodyMax: 4096, tooLarge: { code: 'invalid', message: 'Too large' }, cache: 'private' })
 
-  /** The person, checked against Jellyfin (fresh for writes); a passwordless account is refused (M4). */
+  /** The person, checked against Jellyfin (fresh for writes); a shared account is refused (M4, review 14 J1). */
   async function who(c: Context, fresh: boolean) {
-    const address = limitKey(clientAddress(c, opts.cfg))
-    const failed = authFails.blocked(address)
-    if (!failed.ok) return { error: refuse(c, 429, 'rate_limited', 'Too many requests', failed.retryAfterS) }
-    const r = await opts.checkUser(c.req.header('authorization'), { fresh })
-    if (!r.ok) {
-      if (r.reason === 'unauthorized') authFails.hit(address)
-      if (r.reason === 'unavailable') return { error: refuse(c, 503, 'unknown', 'Jellyfin did not answer') }
-      return { error: refuse(c, r.reason === 'unauthorized' ? 401 : 403, r.reason, 'Sign in again') }
+    const w = await signedIn(c, { cfg: opts.cfg, checkUser: opts.checkUser, authFails, fresh })
+    if (!w.ok) return { error: refuseSignedIn(c, w, refuse, SIGNED_IN_WORDS, 'unknown') }
+    const r = w.person
+    if (r.shared) {
+      // a cached "shared" may be a minute old (a password set or the switch turned on just now): ask Jellyfin fresh before refusing
+      if (!fresh) {
+        const f = await opts.checkUser(c.req.header('authorization'), { fresh: true })
+        if (f.ok && !f.shared) return { user: f }
+      }
+      return { error: refuse(c, 403, 'not_eligible', 'This account cannot ask for access') }
     }
-    if (!r.hasPassword) return { error: refuse(c, 403, 'not_eligible', 'This account cannot ask for access') }
+    if (opts.noPassword(r.userId)) return { error: refuse(c, 403, 'not_eligible', 'This account has no password') }
     return { user: r }
   }
 
-  app.use('*', sameOriginJson(opts.cfg))
-  app.use('*', bodyLimit({ maxSize: 4096, onError: (c) => refuse(c, 413, 'invalid', 'Too large') }))
+
+  const mineAddressLimit = (c: Context) => {
+    const a = mineByAddress.hit(limitKey(clientAddress(c, opts.cfg)))
+    return a.ok ? null : refuse(c, 429, 'rate_limited', 'Too many requests', a.retryAfterS)
+  }
 
   app.get('/mine', async (c) => {
+    const limited = mineAddressLimit(c)
+    if (limited) return limited
     const w = await who(c, false)
     if (w.error) return w.error
     const lim = reads.hit(w.user.userId)
@@ -75,6 +79,8 @@ export function createAccessViewerRoutes(opts: AccessViewerOptions) {
   })
 
   app.delete('/mine', async (c) => {
+    const limited = mineAddressLimit(c)
+    if (limited) return limited
     const w = await who(c, true)
     if (w.error) return w.error
     const out = await opts.store.mutate((d): MyAccess => {
@@ -93,14 +99,9 @@ export function createAccessViewerRoutes(opts: AccessViewerOptions) {
     const user = w.user
     const addr = perAddress.hit(limitKey(clientAddress(c, opts.cfg)))
     if (!addr.ok) return refuse(c, 429, 'rate_limited', 'Too many requests', addr.retryAfterS)
-    let body: { note?: unknown }
-    try {
-      const text = await c.req.text()
-      body = (text ? JSON.parse(text) : {}) as { note?: unknown }
-    } catch {
-      return refuse(c, 400, 'invalid', 'Send JSON')
-    }
-    const note = cleanNote(body?.note)
+    const body = await readJsonObject(c, { empty: {} })
+    if (!body) return refuse(c, 400, 'invalid', 'Send JSON')
+    const note = cleanNote(body.note)
     if (note === false) return refuse(c, 400, 'invalid', 'The note is too long')
 
     // already waiting: the same ask, nothing counted

@@ -18,7 +18,8 @@ export type SongRowProps = {
   isQueued?: boolean
   onClick: () => void
   onContextMenu?: (e: MouseEvent<HTMLElement>) => void
-  onMore?: () => void
+  /** The three dots; gets the button, where the menu drops from on a PC. */
+  onMore?: (button: HTMLElement) => void
   /** shown after the runtime inside the row (playlist watched mark) */
   badge?: ReactNode
   /** extra buttons between the row and the more button (queue / playlist up-down carets) */
@@ -99,7 +100,7 @@ export function SongRow({
       </div>
       {trailingButtons}
       {onMore && (
-        <button type="button" className={styles.more} data-focusable aria-label={t('more')} title={t('more')} onClick={onMore}>
+        <button type="button" className={styles.more} data-focusable aria-label={t('more')} title={t('more')} onClick={(e) => onMore(e.currentTarget)}>
           <MaterialIcon name="more_vert" />
         </button>
       )}

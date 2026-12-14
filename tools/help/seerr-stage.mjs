@@ -50,7 +50,8 @@ export function seerrStage({ jellyfinUrl, testUserId, permissions }) {
   }
   const mode = createSeerrServerMode(
     { seerrServer: { jellyfinInternalUrl: jellyfinUrl, envKey: KEY, secret: null }, seerrUrl: SEERR, dataDir, trustProxy: true, upstreamTimeoutMs: 15000 },
-    { fetchImpl },
+    // the test person has a password: never on the no-password list
+    { fetchImpl, noPassword: () => false },
   )
   const app = new Hono()
   app.route('/wh-api/seerr-access/admin', mode.admin)
@@ -73,7 +74,7 @@ export async function routeToStage(context, stage, host) {
     const req = route.request()
     const url = new URL(req.url())
     const headers = Object.fromEntries(Object.entries(await req.allHeaders()).filter(([k]) => !k.startsWith(':')))
-    const res = await stage.app.request(url.pathname + url.search, { method: req.method(), headers: { ...headers, host, 'x-forwarded-for': '192.168.10.20' }, body: req.postData() ?? undefined })
+    const res = await stage.app.request(url.pathname + url.search, { method: req.method(), headers: { ...headers, host, 'x-forwarded-for': '192.0.2.20' }, body: req.postData() ?? undefined })
     await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) })
   })
 }

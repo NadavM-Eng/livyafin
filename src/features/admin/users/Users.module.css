@@ -1,65 +1,29 @@
-/* The Users list (board P-Users): search with its icon, the table of accounts with whole-row links, the side column of two panels. */
-.search {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  flex: 1 1 220px;
-  max-width: 280px;
-}
-
-.searchIcon {
-  position: absolute;
-  inset-inline-start: 12px;
-  color: var(--c-on-surface-variant);
-  pointer-events: none;
-}
-
-/* Scoped under .search so it outranks the field's own `padding: 0 12px`, whatever order the two style sheets load in. */
-.search .searchInput {
-  padding-inline-start: 38px;
-  background: var(--admin-panel);
-}
-
+/* The Users list (board P-Users): the filter, the table of accounts with whole-row links, the side column of two panels. */
 .select {
   inline-size: auto;
   width: auto;
-  background-color: var(--admin-panel);
+  background-color: var(--web-panel);
 }
 
 .count {
-  composes: secondary from '../ui/AdminType.module.css';
-  color: var(--c-on-surface-variant);
-  white-space: nowrap;
+  composes: w-secondary adm-list-count from global;
 }
 
 .side {
-  grid-column: span 4;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
+  composes: w-column adm-list-side from global;
 }
 
 .table {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  composes: w-column from global;
 }
 
 .head,
 .row {
-  display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.8fr) minmax(0, 1.25fr) minmax(0, 0.8fr) 20px;
-  gap: 0 16px;
-  align-items: center;
 }
 
 .head {
-  composes: label from '../ui/AdminType.module.css';
-  padding-bottom: 8px;
-  border-bottom: 1PX solid var(--admin-grid);
-  color: var(--c-on-surface-variant);
+  composes: w-label adm-list-head from global;
 }
 
 .nameHead {
@@ -67,35 +31,22 @@
 }
 
 .row {
-  composes: secondary from '../ui/AdminType.module.css';
-  min-height: 52px;
-  margin-inline: -8px;
-  padding-inline: 8px;
-  border-radius: 4px;
-  color: var(--c-on-surface);
-  text-decoration: none;
-  outline: none;
+  composes: w-secondary adm-list-row from global;
 }
 
 .row {
   position: relative;
 }
 
-.row:hover,
 .row:has(.rowLink:focus-visible) {
   background: color-mix(in srgb, var(--c-on-surface) 6%, transparent);
-}
-
-.row:has(.rowLink:focus-visible) {
   box-shadow: inset 0 0 0 2px var(--c-border);
 }
 
 /* the account link: name and tag, stretched over the whole row */
 .rowLink {
+  composes: adm-ellipsis from global;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: inherit;
   text-decoration: none;
   outline: none;
@@ -114,19 +65,15 @@
 }
 
 .watched {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  composes: w-column from global;
 }
 
 .watchedTitle {
+  composes: adm-ellipsis from global;
   position: relative;
   z-index: 1;
   align-self: flex-start;
   max-inline-size: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   color: var(--c-on-surface);
   text-decoration: none;
   border-radius: 2px;
@@ -178,7 +125,7 @@ a.watchedTitle:focus-visible {
 }
 
 .name {
-  composes: heading from '../ui/AdminType.module.css';
+  composes: w-heading from global;
 }
 
 .tag {
@@ -194,9 +141,7 @@ a.watchedTitle:focus-visible {
 }
 
 .muted {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  composes: adm-ellipsis from global;
   color: var(--c-on-surface-variant);
 }
 
@@ -216,14 +161,11 @@ a.watchedTitle:focus-visible {
 }
 
 .chevron {
-  color: var(--c-on-surface-variant);
-  text-align: end;
+  composes: adm-list-chevron from global;
 }
 
-/* the chevron is the text character ›, which right-to-left text already shows mirrored: no flip here */
-
 .footer {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -231,12 +173,12 @@ a.watchedTitle:focus-visible {
   gap: 8px 16px;
   margin-top: 8px;
   padding-top: 12px;
-  border-top: 1PX solid var(--admin-grid);
+  border-top: 1PX solid var(--web-grid);
   color: var(--c-on-surface-variant);
 }
 
 .legend {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
@@ -263,24 +205,8 @@ a.watchedTitle:focus-visible {
   background: var(--c-error);
 }
 
-@container (max-width: 66rem) {
-  .side {
-    grid-column: span 12;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-
 @container (max-width: 40rem) {
-  .side {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* a phone: name and tag over the access and last-seen line */
-  .head {
-    display: none;
-  }
-
   .row {
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) 20px;
     grid-template-areas:
@@ -340,39 +266,18 @@ a.watchedTitle:focus-visible {
 
 /* the user page's recently watched list: title over when, one per row */
 .recent {
+  composes: adm-plain-list from global;
   display: flex;
   flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .recentRow {
-  composes: secondary from '../ui/AdminType.module.css';
+  composes: w-secondary from global;
   padding-block: 8px;
 }
 
 .headLink {
-  composes: label from '../ui/AdminType.module.css';
-  color: var(--c-primary);
-  text-decoration: none;
-  border-radius: 4px;
-  outline: none;
-}
-
-.headLink:hover,
-.headLink:focus-visible {
-  text-decoration: underline;
-}
-
-.headLink:focus-visible {
-  box-shadow: 0 0 0 2px var(--c-border);
-}
-
-/* a sentence in a dialog the user page opens (the "refused for yourself" information) */
-.dialogText {
-  composes: secondary from '../ui/AdminType.module.css';
-  margin: 0;
+  composes: w-label adm-head-link from global;
 }
 
 /* the access hours set, as removable chips (S-Overview-Users) */

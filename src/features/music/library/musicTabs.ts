@@ -2,14 +2,6 @@
 export const MUSIC_TABS = ['recommended', 'albums', 'artists', 'genres', 'songs'] as const
 export type MusicTab = (typeof MUSIC_TABS)[number]
 
-export const MUSIC_TAB_LABEL: Record<MusicTab, string> = {
-  recommended: 'recommended',
-  albums: 'albums',
-  artists: 'artists',
-  genres: 'genres',
-  songs: 'songs',
-}
-
 /** `?tab=` accepts the tab key or its index (upstream TabbedPage remembers the index). */
 export function parseMusicTab(value: string | null): MusicTab {
   if (!value) return 'recommended'

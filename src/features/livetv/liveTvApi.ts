@@ -8,7 +8,7 @@
 import type { Api } from '@jellyfin/sdk'
 import type { BaseItemDto, TimerInfoDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { getLiveTvApi } from '@jellyfin/sdk/lib/utils/api/live-tv-api'
-import { SLIM_ITEM_FIELDS } from '../common/itemFields'
+import { SLIM_ITEM_FIELDS } from '../../api/itemFields'
 
 /** `GetLiveTvChannelsRequest` (LiveTvViewModel.kt:124-143): all channels in one request. */
 export async function fetchChannels(

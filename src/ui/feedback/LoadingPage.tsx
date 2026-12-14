@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useEffect, useState } from 'react'
+import { useAfter } from '../lib/useAfter'
 import { CircularProgress } from './CircularProgress'
 import styles from './LoadingPage.module.css'
 
@@ -12,12 +12,7 @@ export type LoadingPageProps = {
 
 /** Full-area 48dp spinner (upstream `LoadingPage` / `DelayedLoadingPage`, `CircularProgress.kt:28-104`). */
 export function LoadingPage({ delayMs = 0, label, className }: LoadingPageProps) {
-  const [show, setShow] = useState(delayMs <= 0)
-  useEffect(() => {
-    if (delayMs <= 0) return
-    const t = setTimeout(() => setShow(true), delayMs)
-    return () => clearTimeout(t)
-  }, [delayMs])
+  const show = useAfter(delayMs)
   return (
     <div className={clsx(styles.page, className)} aria-busy aria-label={label} role="status">
       {show && <CircularProgress size={48} label={label} />}

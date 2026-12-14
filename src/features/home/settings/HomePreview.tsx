@@ -1,3 +1,4 @@
+import { scrollBehavior } from '../../../lib/media'
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useEffect, useId, useRef, useState, type FocusEvent } from 'react'
 import { submitBackdrop } from '../../../app/backdrop'
@@ -8,10 +9,10 @@ import type { Library } from '../../common/libraries'
 import { useQuietRefreshing } from '../../common/liveUpdates'
 import { useTranslate } from '../../common/useTranslate'
 import type { HomeRowState } from '../data/useHomeData'
-import { POS_ATTR } from '../homeCardLayout'
-import { HomeHeader } from '../HomeHeader'
+import { POS_ATTR } from '../../common/homeCardLayout'
+import { HomeHeader } from '../../common/HomeHeader'
 import { HomeRowView } from '../HomeRowView'
-import { parsePos, type HomePos } from '../useHomeFocus'
+import { parsePos, type HomePos } from '../../common/useHomeFocus'
 import styles from './HomeSettings.module.css'
 
 type Props = {
@@ -58,8 +59,7 @@ export function HomePreview({ rows, libraries, busy, showRow, label }: Props) {
   // ... and scrolls the preview to it
   useEffect(() => {
     if (!showRow) return
-    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
-    list.current?.querySelector(`[data-preview-row="${showRow.index}"]`)?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' })
+    list.current?.querySelector(`[data-preview-row="${showRow.index}"]`)?.scrollIntoView({ block: 'start', behavior: scrollBehavior() })
   }, [showRow])
 
   const headerItem = itemAt(rows, pos) ?? firstItem(rows)

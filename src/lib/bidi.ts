@@ -4,4 +4,4 @@
 export const isolate = (text: string): string => `⁨${text}⁩`
 
 /** `text` in a left-to-right isolate (LRI … PDI): numbers with signs, paths, addresses. */
-export const ltr = (text: string): string => `⁦${text}⁩`
+export const ltr = (text: string | number): string => `⁦${text}⁩`

@@ -15,7 +15,7 @@ try {
 }
 
 const server = serve({ fetch: createApp(cfg).fetch, port: cfg.port, hostname: cfg.host }, (info) => {
-  console.log(`Wholphin Web listening on ${cfg.host}:${info.port}`)
+  console.log(`Livyafin listening on ${cfg.host}:${info.port}`)
   console.log(`  serving ${cfg.distDir}`)
   console.log(`  Jellyfin: ${cfg.jellyfinUrl ?? 'not preset (users enter a server address)'}`)
   console.log(`  Seerr proxy: ${cfg.seerrUrl ? 'enabled' : 'disabled'}`)

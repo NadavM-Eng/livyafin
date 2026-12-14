@@ -14,7 +14,7 @@
   min-block-size: 50px;
   padding-block: 7px;
   padding-inline: 13px 0;
-  border-block-end: 1PX solid var(--admin-grid);
+  border-block-end: 1PX solid var(--web-grid);
   border-inline-start: 3px solid transparent;
 }
 
@@ -28,7 +28,7 @@
 }
 
 .name {
-  composes: primary from '../ui/AdminType.module.css';
+  composes: w-primary from global;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }

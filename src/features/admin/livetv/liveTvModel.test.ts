@@ -4,7 +4,6 @@ import type { ChannelMappingOptionsDto, ListingsProviderInfo, TunerHostInfo } fr
 import {
   channelIdPrefix,
   chooseMapping,
-  fileChoices,
   isRecordingField,
   providerName,
   filterMappingRows,
@@ -23,7 +22,9 @@ import {
   unguidedIsWarning,
   type MappingReading,
 } from './liveTvModel'
-import { jellyfinMd5Guid, md5Hex } from './md5'
+import { jellyfinMd5Guid, md5Bytes } from './md5'
+
+const md5Hex = (text: string) => Array.from(md5Bytes(new TextEncoder().encode(text)), (b) => b.toString(16).padStart(2, '0')).join('')
 
 describe('md5', () => {
   it('matches the RFC 1321 test vectors', () => {
@@ -56,7 +57,7 @@ describe('names and addresses', () => {
     expect(tunerAddress(hdhr('a', '192.0.2.31'))).toBe('192.0.2.31')
     expect(tunerAddress(m3u('b', 'https://iptv.example.com/basic.m3u'))).toBe('https://iptv.example.com/basic.m3u')
     expect(lastPart('https://epg.example.com/epg/guide.xml?key=1')).toBe('guide.xml')
-    expect(lastPart(String.raw`C:\tv\guide.xml`)).toBe('guide.xml')
+    expect(lastPart(String.raw`Z:\tv\guide.xml`)).toBe('guide.xml')
   })
 
   it('reads and writes categories as the server page does', () => {
@@ -210,20 +211,6 @@ describe('small helpers', () => {
     expect(providerName({ Type: 'xmltv', Path: '/config/epg/guide.xml' })).toBe('guide.xml')
     expect(providerName({ Type: 'SchedulesDirect', ListingsId: 'GBR-1000014-DEFAULT', Username: 'someone' })).toBe('GBR-1000014-DEFAULT')
     expect(providerName({ Type: 'schedulesdirect', Username: 'someone' })).toBe('someone')
-  })
-
-  it('lists folders before files in the file picker', () => {
-    const list = fileChoices([
-      { Name: 'b.m3u', Path: '/tv/b.m3u', Type: 'File' },
-      { Name: 'Zed', Path: '/tv/Zed', Type: 'Directory' },
-      { Name: 'a.m3u', Path: '/tv/a.m3u', Type: 'File' },
-      { Name: 'no path', Type: 'File' },
-    ])
-    expect(list.map((e) => [e.name, e.folder])).toEqual([
-      ['Zed', true],
-      ['a.m3u', false],
-      ['b.m3u', false],
-    ])
   })
 
   it('saves only the recording fields of the page draft', () => {

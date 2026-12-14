@@ -34,6 +34,8 @@ export type CardImageProps = CardOverlayProps & {
   fallback?: ReactNode
   /** Image opacity (genre/studio cards draw the image at .75). */
   imageOpacity?: number
+  /** `eager` where a virtualized list already limits the images to the rows it builds (photo pages). */
+  loading?: 'lazy' | 'eager'
   className?: string
   style?: CSSProperties
 }
@@ -52,6 +54,7 @@ export function CardImage({
   showOverlay = false,
   fallback,
   imageOpacity,
+  loading = 'lazy',
   className,
   style,
   ...overlay
@@ -73,7 +76,7 @@ export function CardImage({
           key={src}
           src={src}
           alt={alt}
-          loading="lazy"
+          loading={loading}
           decoding="async"
           draggable={false}
           className={clsx(styles.img, current.loaded && styles.loaded)}

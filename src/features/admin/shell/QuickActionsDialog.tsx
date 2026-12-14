@@ -1,11 +1,13 @@
 // The "Customise" dialog of the quick actions (board S-Overview-Users): one list, tick the ones to show and order them with ↑ and ↓.
+import form from '../../../ui/web/DialogForm.module.css'
+import { DialogButtons } from '../../../ui/web/DialogButtons'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AdminButton } from '../ui/AdminButton'
-import { CheckBox } from '../ui/CheckBox'
+import { WebButton } from '../../../ui/web/WebButton'
+import { CheckBox } from '../../../ui/web/CheckBox'
 import { QUICK_ACTIONS, quickActionById } from './quickActions'
 import styles from './QuickActionsRow.module.css'
-import { AdminDialog } from '../ui/AdminDialog'
+import { WebDialog } from '../../../ui/web/WebDialog'
 
 export type QuickActionsDialogProps = {
   open: boolean
@@ -34,8 +36,7 @@ function CustomiseForm({ chosen, onClose, onSave }: Omit<QuickActionsDialogProps
     setDraft(next)
   }
   return (
-    <div className={styles.dialog}>
-      <h2 className={styles.dialogTitle}>{t('web_admin_shell_qa_customise_title')}</h2>
+    <div className={form.form}>
       <p className={styles.dialogHelp}>{t('web_admin_shell_qa_customise_help')}</p>
       <ul className={styles.customList} aria-label={t('web_admin_shell_qa_customise_show')}>
         {rows.map(({ id, shown }) => {
@@ -66,14 +67,14 @@ function CustomiseForm({ chosen, onClose, onSave }: Omit<QuickActionsDialogProps
           )
         })}
       </ul>
-      <div className={styles.dialogButtons} data-admin-dialog-buttons>
-        <AdminButton kind="text" onClick={onClose}>
-          {t('web_admin_api_cancel')}
-        </AdminButton>
-        <AdminButton kind="primary" onClick={() => onSave(draft)} data-admin-quick-save>
+      <DialogButtons>
+        <WebButton kind="text" onClick={onClose}>
+          {t('web_admin_kit_cancel')}
+        </WebButton>
+        <WebButton kind="primary" onClick={() => onSave(draft)} data-admin-quick-save>
           {t('web_admin_kit_save')}
-        </AdminButton>
-      </div>
+        </WebButton>
+      </DialogButtons>
     </div>
   )
 }
@@ -81,8 +82,8 @@ function CustomiseForm({ chosen, onClose, onSave }: Omit<QuickActionsDialogProps
 export function QuickActionsDialog({ open, chosen, onClose, onSave }: QuickActionsDialogProps) {
   const { t } = useTranslation()
   return (
-    <AdminDialog open={open} onClose={onClose} label={t('web_admin_shell_qa_customise_title')} size="form">
+    <WebDialog open={open} onClose={onClose} title={t('web_admin_shell_qa_customise_title')} size="form">
       {open && <CustomiseForm chosen={chosen} onClose={onClose} onSave={onSave} />}
-    </AdminDialog>
+    </WebDialog>
   )
 }

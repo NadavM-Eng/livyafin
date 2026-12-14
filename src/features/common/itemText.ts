@@ -25,10 +25,10 @@ const joinNotBlank = (parts: (string | null | undefined)[], sep: string): string
   return s === '' ? null : s
 }
 
-/** `BaseItem.title`: the series name for episodes, else the name. */
+/** `BaseItem.title`: the series name for episodes, else the name; an episode without its series name keeps its own. */
 export function itemTitle(item: BaseItemDto | null | undefined): string | null {
   if (!item) return null
-  return (item.Type === 'Episode' ? item.SeriesName : item.Name) ?? null
+  return (item.Type === 'Episode' ? item.SeriesName : item.Name) ?? item.Name ?? null
 }
 
 /** `data.seasonEpisode`: "S1 E3" / "S1 E3-E4", null without season or episode number. */

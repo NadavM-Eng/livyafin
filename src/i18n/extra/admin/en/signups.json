@@ -24,7 +24,6 @@
   "web_admin_signups_link_left_other": "link valid {{count}} more days",
   "web_admin_signups_link_expired": "link expired: make a new one",
   "web_admin_signups_unfinished": "Approval not finished",
-  "web_admin_signups_cancel": "Cancel",
   "web_admin_signups_approve_title": "Approve {{p1}}",
   "web_admin_signups_finish_title": "Finish approving {{p1}}",
   "web_admin_signups_waited": "waited {{p1}}",
@@ -93,6 +92,7 @@
   "web_admin_signups_reset_account": "Account",
   "web_admin_signups_reset_found": "Found",
   "web_admin_signups_reset_missing": "No account with this name. Reject the request; the person sees the same answer as for any other.",
+  "web_admin_signups_reset_ambiguous": "More than one account has this name, so nothing can be approved. Give each a different name first.",
   "web_admin_signups_reset_admin": "An administrator account: its password is not reset here.",
   "web_admin_signups_reset_locked": "Locked by wrong passwords. Approving also unlocks it.",
   "web_admin_signups_reset_last_signin": "Last sign-in",
@@ -125,7 +125,6 @@
   "web_admin_signups_reset_disabled": "Disabled by an administrator. A reset does not enable it unless you tick below.",
   "web_admin_signups_reset_enable": "Also enable the account (without it they cannot sign in)",
   "web_admin_signups_reset_device_note": "As the asking browser reported it: information only, it cannot be checked.",
-  "web_admin_signups_reset_cancel": "Cancel",
   "web_admin_signups_reset_cancel_confirm": "Cancel the reset",
   "web_admin_signups_reset_keep": "Keep it",
   "web_admin_signups_err_unavailable": "The sign-up service could not be reached, or could not reach Jellyfin. Try again in a moment.",
@@ -144,6 +143,5 @@
   "web_admin_signups_reset_note_link": "Their old password stops working and they are signed out on every device. Approving gives you a link (valid 7 days) to send them; the device that asked cannot use it.",
   "web_admin_signups_reset_submit_link": "Approve and copy link",
   "web_admin_signups_requests": "Requests",
-  "web_admin_signups_requests_failed": "Account made. Requests not granted: {{p2}}",
-  "web_admin_signups_requests_retry": "Try again"
+  "web_admin_signups_requests_later": "Requests will be given when {{p1}} finishes setting up."
 }

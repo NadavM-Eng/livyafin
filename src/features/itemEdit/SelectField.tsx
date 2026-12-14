@@ -1,6 +1,6 @@
-// A labelled drop-down of the editor (a native select dressed in the app's colours; the list opens dark).
-import { useId } from 'react'
-import styles from './ItemEdit.module.css'
+// A labelled drop-down of the editor: the web kit's Select in a Field, with a "nothing chosen" entry and the current value kept when the list does not know it.
+import { Field } from '../../ui/web/Field'
+import { Select } from '../../ui/web/Select'
 
 export interface SelectOption {
   value: string
@@ -26,24 +26,14 @@ export function SelectField({
   /** Keep the label for screen readers only (rows where the neighbouring fields have none). */
   hideLabel?: boolean
 }) {
-  const id = useId()
   const known = options.some((o) => o.value === value)
+  const all = [...(emptyLabel != null ? [{ value: '', label: emptyLabel }] : []), ...(!known && value !== '' ? [{ value, label: value }] : []), ...options]
+  // as wide as the editor's cell
+  const select = <Select label={label} value={value} options={all} onChange={onChange} style={{ maxWidth: '100%' }} />
+  if (hideLabel) return <div className={className}>{select}</div>
   return (
-    <div className={className ?? styles.field}>
-      {!hideLabel && (
-        <label className={styles.label} htmlFor={id}>
-          {label}
-        </label>
-      )}
-      <select id={id} aria-label={hideLabel ? label : undefined} className={styles.input} value={value} data-focusable onChange={(e) => onChange(e.target.value)}>
-        {emptyLabel != null && <option value="">{emptyLabel}</option>}
-        {!known && value !== '' && <option value={value}>{value}</option>}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
+    <Field as="div" label={label} className={className}>
+      {select}
+    </Field>
   )
 }

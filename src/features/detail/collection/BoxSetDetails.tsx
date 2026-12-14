@@ -3,43 +3,45 @@ import type { BaseItemDto, BaseItemKind } from '@jellyfin/sdk/lib/generated-clie
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
-import { useApi, useSession } from '../../../api/session'
+import { useApi, useUserId } from '../../../api/session'
 import { clearBackdrop, submitBackdrop } from '../../../app/backdrop'
 import { itemDestination, useNav } from '../../../app/nav'
 import { useDp } from '../../../theme/scale'
-import { CardGrid, CircularProgress, ExpandableButton, FaIcon, GridCard, ItemRow, LoadingRow, MaterialIcon, PlayButtons } from '../../../ui'
+import { CardGrid, CircularProgress, ExpandableButton, FaIcon, GridCard, ItemRow, LoadingRow, MaterialIcon, menuFrom, PlayButtons } from '../../../ui'
 import { gridCardProps, useCardContext } from '../../common/cardAdapters'
-import { itemQueryMeta } from '../../common/itemCache'
-import { SLIM_ITEM_FIELDS } from '../../common/itemFields'
+import { itemQueryMeta } from '../../../api/itemCache'
+import { SLIM_ITEM_FIELDS } from '../../../api/itemFields'
 import { isFocusReturn, isHoverPointer, useHoverIntent } from '../../common/hoverIntent'
 import { useLinkClick } from '../../common/links'
 import { useItemActions } from '../../common/useItemActions'
 import { useItemContextMenu } from '../../common/useItemContextMenu'
 import { useTranslate } from '../../common/useTranslate'
-import { aspectValue, contentScaleFit, CARD_HEIGHT } from '../../common/viewOptions'
-import { HomeCard } from '../../home/HomeCard'
-import { HomeHeader } from '../../home/HomeHeader'
+import { aspectValue, contentScaleFit, CARD_HEIGHT } from '../../../lib/library/viewOptions'
+import { HomeCard } from '../../common/HomeCard'
+import { HomeHeader } from '../../common/HomeHeader'
 import { usePrefs } from '../../../stores/preferences'
-import type { DisplayToggle } from '../../common/itemText'
-import { cardWidthDp } from '../../home/homeCardLayout'
-import { viewOptions as homeViewOptions, type HomeRowViewOptions } from '../../home/model/homeRowConfig'
+import { cardWidthDp } from '../../common/homeCardLayout'
+import { viewOptions as homeViewOptions, type HomeRowViewOptions } from '../../common/rowViewOptions'
 import { DetailHeader } from '../common/DetailHeader'
-import { ConfirmDialog } from '../../../ui'
-import { detailKeys, usePagedItems } from '../common/detailQueries'
-import { openItemDialog } from '../common/itemDialogs'
-import { mediaInfoOf } from '../common/mediaInfo'
-import { SortButton } from '../../browse/components/SortButton'
-import { MOVIE_SORT_OPTIONS, sortedListDeps } from '../common/sortOptions'
-import { useThemeSong } from '../common/themeMusic'
+import { DeleteConfirm } from '../../common/DeleteConfirm'
+import { useDisplayToggles } from '../common/detailShared'
+import { detailKeys, usePagedRequest } from '../common/detailQueries'
+import { openItemDialog } from '../../common/itemDialogs'
+import { mediaInfoOf } from '../../common/mediaInfo'
+import { SortButton } from '../../common/library/SortButton'
+import { sortedListDeps } from '../common/sortOptions'
+import { useThemeSong } from '../../common/themeMusic'
 import { useCanDelete, useDeleteAndGoBack } from '../common/useDetailActions'
 import pageStyles from '../common/DetailPage.module.css'
 import styles from './BoxSetDetails.module.css'
-import { FilterButton } from '../../browse/components/FilterButton'
-import { getFilterValues } from '../../browse/data/filterValues'
-import { applyFilter, DEFAULT_FILTER_OPTIONS } from '../../browse/model/filter'
+import { FilterButton } from '../../common/library/FilterButton'
+import { getFilterValues } from '../../../api/library/filterValues'
+import type { PagedItems } from '../../../api/library/usePagedItems'
+import { applyFilter, DEFAULT_FILTER_OPTIONS } from '../../../lib/library/filter'
+import { MOVIE_SORT_OPTIONS } from '../../../lib/library/sort'
 import { ALL_BUT_BOXSET, TYPE_TITLE_KEY, TYPES_IN_COLLECTION, useCollectionFilter, useCollectionOptions, useCollectionSort } from './collectionOptions'
 import { CollectionViewOptionsDialog } from './CollectionViewOptionsDialog'
-import { mayTakeInitialFocus } from '../../../app/shell'
+import { focusOnArrival } from '../../../app/shell'
 
 /** Row card options per type (CollectionRows.kt). */
 function rowOptions(type: BaseItemKind, showTitles: boolean): HomeRowViewOptions {
@@ -68,7 +70,7 @@ export function BoxSetDetails({ item }: { item: BaseItemDto }) {
   const { t } = useTranslate()
   const go = useNav()
   const api = useApi()
-  const userId = useSession()?.user.id
+  const userId = useUserId()
   const id = item.Id ?? ''
   const actions = useItemActions()
   const canDelete = useCanDelete(item)
@@ -106,7 +108,7 @@ export function BoxSetDetails({ item }: { item: BaseItemDto }) {
     })),
   })
 
-  const mixed = usePagedItems(
+  const mixed = usePagedRequest(
     [...detailKeys.item(id), 'collectionMixed'],
     options.separateTypes ? null : withFilter({ ...base, includeItemTypes: [...TYPES_IN_COLLECTION] }),
     100,
@@ -121,16 +123,10 @@ export function BoxSetDetails({ item }: { item: BaseItemDto }) {
   const [focusedItem, setFocusedItem] = useState<BaseItemDto | null>(null)
   const buttonsRef = useRef<HTMLDivElement>(null)
   const returnToButtons = useRef(false)
-  const toggles = usePrefs('displayToggles') as readonly DisplayToggle[]
+  const toggles = useDisplayToggles()
   const showLogos = usePrefs('showLogos')
   // The button row takes focus on arrival (CollectionDetails.kt:356); never on touch, never stealing focus.
-  useEffect(() => {
-    if (matchMedia('(hover: none)').matches) return
-    const id = requestAnimationFrame(() => {
-      if (mayTakeInitialFocus()) buttonsRef.current?.querySelector<HTMLElement>('button, [tabindex="0"]')?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(id)
-  }, [])
+  useEffect(() => focusOnArrival(() => buttonsRef.current?.querySelector<HTMLElement>('button, [tabindex="0"]')), [])
   useEffect(() => {
     if (itemsFocus || !returnToButtons.current) return
     returnToButtons.current = false
@@ -220,7 +216,7 @@ export function BoxSetDetails({ item }: { item: BaseItemDto }) {
             <ExpandableButton
               icon={<MaterialIcon name="more_vert" size={28} />}
               label={t('more')}
-              onClick={() => menu.open(item, null, { showGoTo: false, showStreamChoices: false, onDelete: (i) => void deleteAndBack(i) })}
+              onClick={(e) => menu.open(item, menuFrom(e.currentTarget), { showGoTo: false, showStreamChoices: false, onDelete: (i) => void deleteAndBack(i) })}
             />
           </PlayButtons>
           <div className={styles.end}>
@@ -251,13 +247,8 @@ export function BoxSetDetails({ item }: { item: BaseItemDto }) {
       </div>
       {dialog === 'view' && <CollectionViewOptionsDialog onClose={() => setDialog(null)} onShowDetailsOff={() => submitBackdrop(item)} />}
       {dialog === 'delete' && (
-        <ConfirmDialog
-          open
-          variant="delete"
-          title={t('delete_item')}
+        <DeleteConfirm
           body={item.Name}
-          cancelLabel={t('cancel')}
-          confirmLabel={t('confirm')}
           onCancel={() => setDialog(null)}
           onConfirm={() => {
             setDialog(null)
@@ -316,8 +307,6 @@ function SeparateRows({
             gap={o.spacing}
             itemWidth={(i) => cardWidthDp(items[i], o)}
             restoreKey={`collection-row:${collectionId}:${type}`}
-            previousLabel={t('web_previous')}
-            nextLabel={t('web_next')}
             getItemKey={(i) => `${items[i].Id}:${i}`}
             renderItem={(i) => {
               const it = items[i]
@@ -342,7 +331,7 @@ function MixedGrid({
   onFocusItem,
   onHoverItem,
 }: {
-  paged: ReturnType<typeof usePagedItems>
+  paged: PagedItems
   collectionId: string
   menu: ReturnType<typeof useItemContextMenu>
   onFocusItem: (it: BaseItemDto) => void
@@ -355,7 +344,7 @@ function MixedGrid({
   const o = useCollectionOptions().cardViewOptions
   const aspect = aspectValue(o.aspectRatio)
   const estimate = useMemo(() => (w: number) => w / Math.max(aspect, 2 / 3) + (o.showTitles ? dp(48) : 0), [aspect, o.showTitles, dp])
-  if (paged.total == null) {
+  if (paged.status !== 'success') {
     return (
       <div className={styles.loading}>
         <CircularProgress size={48} label={t('loading')} />

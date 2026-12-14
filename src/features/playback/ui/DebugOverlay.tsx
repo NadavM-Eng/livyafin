@@ -1,3 +1,4 @@
+import { mediaMatches } from '../../../lib/media'
 import { useEffect, useState } from 'react'
 import { formatBitrate, formatBytes } from '../../../lib/format'
 import { getPlaybackEngine, usePlaybackStore } from '../engine'
@@ -44,16 +45,19 @@ export function DebugOverlay() {
     }
     const disp = () => {
       const dpr = window.devicePixelRatio || 1
-      const hdr = window.matchMedia?.('(dynamic-range: high)').matches ? ', HDR' : ''
+      const hdr = mediaMatches('(dynamic-range: high)') ? ', HDR' : ''
       setDisplay(`${Math.round(screen.width * dpr)}x${Math.round(screen.height * dpr)} @${Number(dpr.toFixed(2))}x${hdr}`)
     }
     mem()
     disp()
     const a = setInterval(mem, 2000)
     const b = setInterval(disp, 10_000)
+    // the engine samples frames, bandwidth and the library pipeline only while this overlay is open
+    const stopStats = getPlaybackEngine().watchStats()
     return () => {
       clearInterval(a)
       clearInterval(b)
+      stopStats()
     }
   }, [])
 
@@ -71,7 +75,7 @@ export function DebugOverlay() {
     [
       'Subtitle',
       sub
-        ? `#${sub.Index} ${sub.Codec ?? '?'} ${sub.Language ?? ''} ${st.subtitle?.kind ?? ''}${st.subtitleDelayMs ? ` ${st.subtitleDelayMs}ms` : ''}`
+        ? `#${sub.Index} ${sub.Codec ?? '?'} ${sub.Language ?? ''} ${st.subtitle?.kind ?? ''}`
         : 'none',
     ],
   ]

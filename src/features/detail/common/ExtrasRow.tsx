@@ -2,8 +2,8 @@ import { useSession } from '../../../api/session'
 import { nav, useNav } from '../../../app/nav'
 import { ItemRow, PosterCard } from '../../../ui'
 import { cardOverlay, useCardContext } from '../../common/cardAdapters'
-import type { GridRequestParams } from '../../browse/data/gridRequestKinds'
-import { SLIM_ITEM_FIELDS } from '../../common/itemFields'
+import type { GridRequestParams } from '../../../api/library/gridRequestKinds'
+import { SLIM_ITEM_FIELDS } from '../../../api/itemFields'
 import { resumeMs } from '../../common/itemMenu'
 import { useTranslate } from '../../common/useTranslate'
 import { extraTypeTitleKey, type ExtrasItem } from './extras'
@@ -24,8 +24,6 @@ export function ExtrasRow({ extras, restoreKey }: { extras: ExtrasItem[]; restor
       count={extras.length}
       itemWidth={(i) => 128 * aspectOf(extras[i])}
       restoreKey={restoreKey}
-      previousLabel={t('web_previous')}
-      nextLabel={t('web_next')}
       renderItem={(i) => {
         const e = extras[i]
         const imageItem = e.kind === 'single' ? e.item : e.imageItem

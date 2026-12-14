@@ -1,5 +1,5 @@
 // One line of a month cell or the day list: the type mark, the title cut with an ellipsis, and one end mark; a collapsed group opens its episodes underneath.
-import cal from './calendar.module.css'
+import cal from '../../ui/webLook/webLook.module.css'
 import { endMark, groupChildren } from './calendarEntries'
 import { useCalendarUi } from './calendarUiContext'
 import { EntryEndMark } from './EntryEndMark'

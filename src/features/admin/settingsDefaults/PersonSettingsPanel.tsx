@@ -2,7 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import { nav } from '../../../app/nav'
 import { Panel } from '../ui/Panel'
-import { SettingRow } from '../ui/SettingRow'
+import { SettingRow } from '../../../ui/web/SettingRow'
 
 export function PersonSettingsPanel({ userId }: { userId: string }) {
   const { t } = useTranslation()

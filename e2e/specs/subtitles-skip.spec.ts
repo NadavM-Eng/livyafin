@@ -7,35 +7,14 @@
 // how the fly-in went unseen. The cues are put into the player's store through the development hook, so most tests
 // need no special media. Playing reports progress (server state): writes project, the fixture restores the item.
 import type { Page } from '@playwright/test'
-import type { JellyfinApi } from '../fixtures/api'
 import { TAG, expect, test } from '../fixtures'
+import { leavePlayer, rememberTracks, waitForPicture } from '../fixtures/player'
 
 // Chromium builds without proprietary codecs cannot decode H.264; headless Edge can (still headless and muted).
 test.use({ channel: 'msedge', reducedMotion: 'no-preference' })
 
 type Hook = { __playback: { store: { setState(p: unknown): void } } }
 type Frame = { t: number; left: number; width: number; text: string; visible: boolean }
-
-const norm = (id: string) => id.replace(/-/g, '').toLowerCase()
-
-/** The track choice the player remembers for an item (stores/playbackChoices.ts), written before the app starts. */
-async function rememberTracks(page: Page, api: JellyfinApi, itemId: string, tracks: { audio?: number; subtitle?: number }) {
-  const server = await api.get<{ Id: string }>('/System/Info/Public')
-  const key = `wholphin.playbackChoices.v1.${norm(server.Id)}:${norm(api.userId)}`
-  const row = { itemId: norm(itemId), sourceId: norm(itemId), audioIndex: tracks.audio ?? -1, subtitleIndex: tracks.subtitle ?? -1, updated: Date.now() }
-  await page.addInitScript(
-    ({ key, row }) => {
-      try {
-        const doc = (JSON.parse(localStorage.getItem(key) ?? 'null') as { items?: Record<string, unknown> } | null) ?? { items: {}, stc: {}, delays: {} }
-        doc.items = { ...doc.items, [row.itemId]: row }
-        localStorage.setItem(key, JSON.stringify(doc))
-      } catch {
-        // about:blank has no storage
-      }
-    },
-    { key, row },
-  )
-}
 
 /** Skips of 10 s, so a skip from inside one cue lands inside another. */
 async function skipTenSeconds(page: Page) {
@@ -147,12 +126,6 @@ function judge(rec: Recording, label: string, boundMs: number) {
 }
 
 /** Leaves the player and waits for the stop report, so the server ends the playback session. */
-async function leave(page: Page) {
-  const stopped = page.waitForRequest((r) => /\/Sessions\/Playing\/Stopped/.test(r.url()), { timeout: 20_000 })
-  for (let i = 0; i < 8 && new URL(page.url()).pathname.startsWith('/play'); i++) await page.keyboard.press('Escape')
-  await (await stopped).response()
-}
-
 test('after an arrow-key skip with the controls hidden the subtitle line is back at once and in its place from its first frame (it does not fly in), and the ASS renderer is kept', { tag: [TAG.writes] }, async ({ page, app, api }) => {
   test.setTimeout(120_000)
   const item = await api.findMovie('Big Buck Bunny')
@@ -160,10 +133,7 @@ test('after an arrow-key skip with the controls hidden the subtitle line is back
   await app.goto('/')
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto(`/play/${item.Id}?t=20000`)
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && !v.paused && v.currentTime > 20.3
-  }, undefined, { timeout: 30_000 })
+  await waitForPicture(page, 20.3, { running: true })
   // animations and transitions run as they do for a person
   await page.evaluate(() => document.querySelectorAll('style[data-e2e="no-animation"]').forEach((el) => el.remove()))
   // one cue over the whole film
@@ -253,7 +223,7 @@ test('after an arrow-key skip with the controls hidden the subtitle line is back
   await expect(ass.locator('canvas[data-first]')).toHaveCount(1)
   await expect(ass.locator('canvas')).toHaveCount(1)
 
-  await leave(page)
+  await leavePlayer(page)
 })
 
 test('ASS subtitles over a directly played file: the line of the new position is back about 50 ms after the skip, never before the video has landed, and the old line is gone at once', { tag: [TAG.writes] }, async ({ page, app, api }) => {
@@ -266,10 +236,7 @@ test('ASS subtitles over a directly played file: the line of the new position is
   await app.goto('/')
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto(`/play/${item.Id}`)
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && !v.paused && v.currentTime > 2
-  }, undefined, { timeout: 30_000 })
+  await waitForPicture(page, 2, { running: true })
   await page.evaluate(() => document.querySelectorAll('style[data-e2e="no-animation"]').forEach((el) => el.remove()))
   // a line at the bottom before the skip (0-10 s), another at the top after it (10-29 s): the picture says which one it is
   const script = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 1280', 'PlayResY: 720', '', '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, Alignment', 'Style: Low,Arial,64,&H00FFFFFF,2', 'Style: High,Arial,64,&H00FFFFFF,8', '', '[Events]', 'Format: Layer, Start, End, Style, Text', 'Dialogue: 0,0:00:00.00,0:00:10.00,Low,OLD LINE AT THE BOTTOM', 'Dialogue: 0,0:00:10.00,0:00:29.00,High,NEW LINE AT THE TOP', ''].join('\n')
@@ -282,7 +249,7 @@ test('ASS subtitles over a directly played file: the line of the new position is
   judge(rec, 'ASS direct', 300)
   expect(rec.frames.filter((f) => f.shown && f.lower > 5).map((f) => Math.round(f.t)), 'frames that showed the old line at the bottom').toEqual([])
   expect(rec.frames.find((f) => f.shown)!.upper, 'the new line at the top').toBeGreaterThan(5)
-  await leave(page)
+  await leavePlayer(page)
 })
 
 test('PGS subtitles over a directly played file: the picture of the new position is back about 50 ms after the skip, never before the video has landed', { tag: [TAG.writes] }, async ({ page, app, api }) => {
@@ -296,15 +263,12 @@ test('PGS subtitles over a directly played file: the picture of the new position
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto(`/play/${item.Id}`)
   // inside the first cue (2-6 s), with its picture on screen
-  await page.waitForFunction(() => {
-    const v = document.querySelector('video')
-    return !!v && v.readyState >= 2 && !v.paused && v.currentTime > 4.2
-  }, undefined, { timeout: 30_000 })
+  await waitForPicture(page, 4.2, { running: true })
   await page.evaluate(() => document.querySelectorAll('style[data-e2e="no-animation"]').forEach((el) => el.remove()))
   if (await page.locator('[data-player-strip]').isVisible()) await page.keyboard.press('Escape')
   await expect(page.locator('[data-player-strip]')).toBeHidden()
   await expect.poll(() => painted(page, 'pgs'), { timeout: 10_000 }).toBeGreaterThan(5)
   const rec = await recordSkip(page, 'pgs', 'ArrowRight')
   judge(rec, 'PGS direct', 300)
-  await leave(page)
+  await leavePlayer(page)
 })

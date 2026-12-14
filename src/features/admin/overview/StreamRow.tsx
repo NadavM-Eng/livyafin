@@ -5,10 +5,10 @@ import { nav } from '../../../app/nav'
 import type { NowPlayingRow } from '../api/nowPlaying'
 import { ProgressBar2 } from '../ui/ProgressBar2'
 import styles from './Dash.module.css'
-import { clockText } from './overviewModel'
-import { streamTitle } from './dashModel'
+import { clockText, playingActions } from './overviewModel'
 import { SessionActions } from './SessionActions'
 import { TranscodeMethod } from './TranscodeMethod'
+import { streamTitle } from '../api/nowPlaying'
 
 export function StreamRow({ row, ownDeviceId }: { row: NowPlayingRow; ownDeviceId: string }) {
   const { t } = useTranslation()
@@ -64,19 +64,7 @@ export function StreamRow({ row, ownDeviceId }: { row: NowPlayingRow; ownDeviceI
             </span>
           ) : null}
         </span>
-        <SessionActions
-          sessionId={row.sessionId}
-          playing
-          paused={row.isPaused}
-          remote={row.supportsRemoteControl}
-          canMessage={row.canMessage}
-          own={row.deviceId != null && row.deviceId === ownDeviceId}
-          title={title}
-          user={user}
-          device={row.deviceName ?? ''}
-          client={row.client ?? ''}
-          transcoding={row.playMethod === 'Transcode'}
-        />
+        <SessionActions {...playingActions(row, ownDeviceId, title, user)} />
       </div>
     </div>
   )

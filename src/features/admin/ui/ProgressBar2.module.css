@@ -8,11 +8,6 @@
   min-inline-size: 0;
 }
 
-.thin {
-  block-size: 4px;
-  border-radius: 2px;
-}
-
 .bar i {
   position: absolute;
   inset-block: 0;

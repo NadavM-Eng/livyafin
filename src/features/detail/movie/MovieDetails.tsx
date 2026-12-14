@@ -2,7 +2,8 @@ import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models'
 import { useEffect, useMemo } from 'react'
 import { submitBackdrop } from '../../../app/backdrop'
 import { useNav } from '../../../app/nav'
-import { CARD_HEIGHT } from '../../common/viewOptions'
+import { menuFrom } from '../../../ui'
+import { CARD_HEIGHT } from '../../../lib/library/viewOptions'
 import { useItemContextMenu } from '../../common/useItemContextMenu'
 import { useTranslate } from '../../common/useTranslate'
 import { DetailHeader } from '../common/DetailHeader'
@@ -11,14 +12,15 @@ import { ChaptersRow } from '../common/ChaptersRow'
 import { ExtrasRow } from '../common/ExtrasRow'
 import { PeopleRow } from '../common/PeopleRow'
 import { PosterItemsRow } from '../common/PosterItemsRow'
-import { useChosenStreams, useLocalTrailers, usePeopleFavorites, useSimilarItems, useSpecialFeatures } from '../common/detailQueries'
-import { peopleOf } from '../common/detailText'
+import { useChosenStreams } from '../../common/useChosenStreams'
+import { useSimilarItems } from '../common/detailQueries'
+import { useSpecialFeatures } from '../../common/specialFeatures'
+import { peopleOf } from '../../common/detailText'
 import { groupExtras } from '../common/extras'
-import { openItemDialog } from '../common/itemDialogs'
-import { mediaInfoOf } from '../common/mediaInfo'
-import { hasSavedChoices } from '../common/streams'
-import { localTrailers, remoteTrailers } from '../common/trailers'
-import { useThemeSong } from '../common/themeMusic'
+import { openItemDialog } from '../../common/itemDialogs'
+import { mediaInfoOf } from '../../common/mediaInfo'
+import { detailMenuOptions, titleMenu, useTrailers } from '../common/detailShared'
+import { useThemeSong } from '../../common/themeMusic'
 import { useCanDelete, useDeleteAndGoBack } from '../common/useDetailActions'
 import styles from '../common/DetailPage.module.css'
 import { DetailDiscoverRow } from '../../discover/DetailDiscover'
@@ -35,18 +37,15 @@ export function MovieDetails({ item }: { item: BaseItemDto }) {
   const canDelete = useCanDelete(item)
   const deleteAndBack = useDeleteAndGoBack()
   const menu = useItemContextMenu()
-  const local = useLocalTrailers(item)
-  const extrasQ = useSpecialFeatures(id)
+  const moreOptions = detailMenuOptions(chosen, (i) => void deleteAndBack(i))
+  // extras are asked for only when the title has some (the item carries SpecialFeatureCount)
+  const extrasQ = useSpecialFeatures(id, item.SpecialFeatureCount !== 0)
   const similarQ = useSimilarItems(id)
-  const favorites = usePeopleFavorites(item)
 
   useEffect(() => submitBackdrop(item), [item])
   useThemeSong(id)
 
-  const trailers = useMemo(
-    () => [...localTrailers(local.data ?? [], t('trailers', { count: 1 })), ...remoteTrailers(item, t('trailers', { count: 1 }))],
-    [local.data, item, t],
-  )
+  const trailers = useTrailers(item)
   const extras = useMemo(() => groupExtras(t, extrasQ.data ?? []), [extrasQ.data, t])
   const people = useMemo(() => peopleOf(item), [item])
 
@@ -55,7 +54,13 @@ export function MovieDetails({ item }: { item: BaseItemDto }) {
   return (
     <div className={styles.page}>
       <div className={styles.headerBlock} data-focus-scroll-anchor>
-        <DetailHeader item={item} variant="movie" chosen={chosen} onOverview={() => openItemDialog({ kind: 'mediaInfo', info: mediaInfoOf(item) })} />
+        <DetailHeader
+          item={item}
+          variant="movie"
+          chosen={chosen}
+          onOverview={() => openItemDialog({ kind: 'mediaInfo', info: mediaInfoOf(item) })}
+          onTitleMenu={titleMenu((at) => menu.open(item, at, moreOptions))}
+        />
         <DetailPlayButtons
           item={item}
           initialFocus
@@ -64,18 +69,10 @@ export function MovieDetails({ item }: { item: BaseItemDto }) {
           canDelete={canDelete}
           onConfirmDelete={() => void deleteAndBack(item)}
           navigate={(p) => go.to(p)}
-          onMore={() =>
-            menu.open(item, null, {
-              showGoTo: false,
-              showStreamChoices: true,
-              chosenSourceId: chosen?.source.Id,
-              canClearChosenStreams: hasSavedChoices(chosen),
-              onDelete: (i) => void deleteAndBack(i),
-            })
-          }
+          onMore={(button) => menu.open(item, menuFrom(button), moreOptions)}
         />
       </div>
-      <PeopleRow people={people} favorites={favorites.data} restoreKey={`detail-people:${id}`} />
+      <PeopleRow people={people} itemId={id} restoreKey={`detail-people:${id}`} />
       <ChaptersRow itemId={id} chapters={item.Chapters ?? []} onPlay={play} restoreKey={`detail-chapters:${id}`} />
       <ExtrasRow extras={extras} restoreKey={`detail-extras:${id}`} />
       <PosterItemsRow

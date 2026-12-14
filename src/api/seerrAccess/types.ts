@@ -49,9 +49,10 @@ export const ASK_AGAIN_DAYS = 7
 /**
  * Why a row exists: the person asked (no Seerr account, or one without request permission; decided by our server), or
  * an administrator gave access directly with the sign-up approval's "Requests" tick (`granted`, security review 9
- * addendum: every grant is on the list, with who gave it).
+ * addendum: every grant is on the list, with who gave it), or took it away with the person page's "Can request content"
+ * switch (`revoked`, a declined row with who and when).
  */
-export const ACCESS_REASONS = ['no_account', 'no_permission', 'granted'] as const
+export const ACCESS_REASONS = ['no_account', 'no_permission', 'granted', 'revoked'] as const
 export type AccessReason = (typeof ACCESS_REASONS)[number]
 
 export const ACCESS_STATES = ['waiting', 'approved', 'declined'] as const
@@ -102,29 +103,52 @@ export interface MyAccess {
   ownerNote: string | null
 }
 
-/** `{ code, message }` codes of these routes. "Already has access" on approve is not an error: the row is approved. */
-export const SEERR_ACCESS_ERRORS = [
-  'bad_key',
-  'unreachable',
-  'env_key',
-  'not_configured',
-  'csrf_on',
-  'jellyfin_login_off',
-  'unsafe',
-  'user_gone',
-  'not_eligible',
-  'account_conflict',
-  'too_soon',
-  'unauthorized',
-  'forbidden',
-  'not_found',
-  'invalid',
-  'rate_limited',
-  'cross_origin',
-  'too_many',
-  'unknown',
-] as const
-export type SeerrAccessErrorCode = (typeof SEERR_ACCESS_ERRORS)[number]
+/**
+ * `{ code, message }` codes of these routes, with the status our server answers each with.
+ * "Already has access" on approve is not an error: the row is approved.
+ */
+export const SEERR_ACCESS_ERROR_STATUS = {
+  bad_key: 400,
+  unreachable: 502,
+  env_key: 409,
+  not_configured: 409,
+  csrf_on: 409,
+  jellyfin_login_off: 409,
+  unsafe: 409,
+  user_gone: 410,
+  not_eligible: 409,
+  account_conflict: 409,
+  too_soon: 409,
+  unauthorized: 401,
+  forbidden: 403,
+  not_found: 404,
+  invalid: 400,
+  rate_limited: 429,
+  cross_origin: 403,
+  too_many: 409,
+  unknown: 0,
+} as const satisfies Record<string, number>
+export type SeerrAccessErrorCode = keyof typeof SEERR_ACCESS_ERROR_STATUS
+export const SEERR_ACCESS_ERRORS = Object.keys(SEERR_ACCESS_ERROR_STATUS) as SeerrAccessErrorCode[]
+
+/**
+ * One person's request access in Seerr, for the person page's switch: can request, cannot (or has no Seerr account
+ * yet: turning it on adds one), Seerr's owner or an administrator (always can; no switch), or an account that may
+ * never get request access here (shared or disabled).
+ */
+export interface PersonAccess {
+  state: 'can_request' | 'cannot_request' | 'no_account' | 'seerr_admin' | 'not_eligible'
+  /** `no_password`: on our list of accounts left without a password (Jellyfin 12); an administrator takes them off. */
+  notEligible: 'shared' | 'disabled' | 'no_password' | null
+  /** Whose requests Seerr approves at once (with `can_request`). */
+  autoApprove: AccessGrant['autoApprove']
+  seerrUserId: number | null
+  /**
+   * With `not_eligible`: Seerr itself would still let them request (outside this app, e.g. on Seerr's own site), so
+   * the switch shows on and can only be turned off (security review 17, S2).
+   */
+  seerrCanRequest?: boolean
+}
 
 /** The administrator's side (behind the admin check). */
 export interface SeerrAccessAdminApi {
@@ -148,6 +172,14 @@ export interface SeerrAccessAdminApi {
   grant(jellyfinUserId: string): Promise<AccessGrant>
   /** Live: `changed {"rev":n}` whenever the list changed, like the sign-up admin stream. */
   events(onChange: (rev: number) => void, signal: AbortSignal, onStatus?: (live: boolean) => void): Promise<void>
+  /** Accounts left without a password (Jellyfin 12 no longer says which), newest first. */
+  noPasswordList(): Promise<NoPasswordMark[]>
+  /** Takes someone off that list once an administrator knows they have a password now. */
+  clearNoPassword(jellyfinUserId: string): Promise<void>
+  /** The person page's "Can request content" switch: what this person can do in Seerr now, read fresh. */
+  person(jellyfinUserId: string): Promise<PersonAccess>
+  /** Takes request access away (only the request bits; recorded as a `revoked` row). Turning it on is `grant`. */
+  revoke(jellyfinUserId: string): Promise<PersonAccess>
 }
 
 /** The viewer's side (the app's own Jellyfin authorization). */
@@ -157,4 +189,20 @@ export interface SeerrAccessViewerApi {
   ask(note?: string): Promise<MyAccess>
   /** "Cancel the request" while it waits (designer, board RQ-Access 2): the ask is gone, as if never made. */
   cancel(): Promise<MyAccess>
+  /**
+   * Puts the signed-in person on our list of accounts without a password, just before the sign-up or reset finish
+   * leaves theirs empty (Jellyfin 12 no longer says which accounts have one). Only an administrator takes them off.
+   */
+  markNoPassword(): Promise<void>
+}
+
+/**
+ * An account the person left without a password, as our app saw it happen. On this list, Request content is refused
+ * (asking, approving and the sign-up "Requests" tick included) until an administrator takes them off.
+ */
+export interface NoPasswordMark {
+  jellyfinUserId: string
+  /** The Jellyfin name at the time. */
+  name: string
+  at: string
 }

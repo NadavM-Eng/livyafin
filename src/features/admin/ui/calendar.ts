@@ -1,11 +1,25 @@
 // Calendar arithmetic for our own date pickers (local days as midnight timestamps): a month as weeks starting on Monday, day keys for the address, and the number of days in a range.
-import { addDays, localDay } from '../overview/statsModel'
+import { addDays as addDaysOf, addMonths as addMonthsOf, dayKey as dayKeyOf, startOfDay } from '../../../lib/localDay'
+
+export const DAY_MS = 86_400_000
+
+/** Local midnight of the day `ms` falls in. */
+export function localDay(ms: number): number {
+  return startOfDay(new Date(ms)).getTime()
+}
+
+/** Local midnight `n` days after `day` (calendar days, so a daylight-saving change does not shift the buckets). */
+export function addDays(day: number, n: number): number {
+  return addDaysOf(new Date(day), n).getTime()
+}
+
+/** First local midnight of the period: today and the `days - 1` days before. */
+export function periodStart(nowMs: number, days: number): number {
+  return addDays(localDay(nowMs), -(days - 1))
+}
 
 /** "2026-12-02" for a local day. */
-export function dayKey(day: number): string {
-  const d = new Date(day)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+export const dayKey = (day: number): string => dayKeyOf(new Date(day))
 
 /** The local day of "2026-12-02"; null when it is not a real date. */
 export function parseDayKey(key: string | null | undefined): number | null {
@@ -23,8 +37,7 @@ export function monthOf(day: number): number {
 
 /** The month `n` months after the month of `day`. */
 export function addMonths(day: number, n: number): number {
-  const d = new Date(day)
-  return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime()
+  return addMonthsOf(new Date(day), n).getTime()
 }
 
 /** The month's days in weeks from Monday; null pads the first and last week. */

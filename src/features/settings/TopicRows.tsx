@@ -1,14 +1,15 @@
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
-import styles from './Preference.module.css'
+import styles from '../../ui/prefs/Preference.module.css'
 import { PreferenceRow } from './PreferenceRow'
+import { ChangeNamePreference, ChangePasswordPreference, ChangePicturePreference, RemovePicturePreference } from './AccountRows'
 import { PrefRowFrame } from './PrefRowFrame'
 import { ProfileLanguagePreference } from './ProfileLanguagePreference'
 import { ProfileProtectionPreference } from './ProfileProtectionPreference'
 import { ResetPreferencesPreference } from './ResetPreferencesPreference'
 import { SignOutPreference } from './SignOutPreference'
 import { SubtitleModePreference } from './SubtitleModePreference'
-import type { TopicRow, TopicSection } from './topics'
+import type { TopicRow, TopicSection } from '../common/topics'
 
 /**
  * The rows of a subject (or the quick rows), each under its section heading when it has one. `columns`: the rows
@@ -19,6 +20,14 @@ export function TopicRows({ sections, columns = false }: { sections: readonly To
   const render = (row: TopicRow) => {
     const title = t(row.titleKey)
     switch (row.id) {
+      case 'WebChangeName':
+        return <ChangeNamePreference key={row.id} />
+      case 'WebChangePassword':
+        return <ChangePasswordPreference key={row.id} />
+      case 'WebChangePicture':
+        return <ChangePicturePreference key={row.id} />
+      case 'WebRemovePicture':
+        return <RemovePicturePreference key={row.id} />
       case 'WebSignOut':
         return <SignOutPreference key={row.id} />
       case 'WebResetPreferences':

@@ -46,6 +46,11 @@ Every `setup.mjs` mode takes `--instance admin` (or the environment variable `TE
 default instance on 8097, exactly as before. The two never touch each other: `--instance admin` starts, stops, resets and
 provisions only the admin container, config and cache.
 
+A third instance, `jf12`, is for Jellyfin 12 compatibility checks: port **8099**, image `jellyfin/jellyfin:12.4`, container
+`wholphin-web-test-jellyfin-12` (`dev/testserver/docker-compose.jf12.yml`), its own config and cache under `data/jf12/` and the
+default media read-only; select it with `--instance jf12` (keys `TESTSRV12_URL` / `TESTSRV12_API_KEY`). Never share its config
+with 8097 or 8098: Jellyfin 12 migrates its database one way.
+
 ```bash
 node tools/testserver/setup.mjs --instance admin           # first time: compose up + provisioning (about 10 minutes, scans and trickplay at 2 CPUs)
 node tools/testserver/setup.mjs up --instance admin        # start and wait for readiness

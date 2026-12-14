@@ -1,160 +1,131 @@
 # Playback engineer's notes
 
-Working notes of the playback agent (`.claude/agents/playback.md`). Read first in every playback task; keep short
-and current. The contract of the engine is `engine/README.md`; real-media results are `engine/PLAYBACK_MATRIX.md`;
-upstream behaviour is `docs/spec/05-playback.md`.
+Rules that still bind, for the playback agent (`.claude/agents/playback.md`). Read first in every playback task;
+history goes to `docs/history/PROJECT-LOG.md`, not here. The engine's contract is `engine/README.md`; real-media results
+are `engine/PLAYBACK_MATRIX.md`; upstream behaviour is `docs/spec/05-playback.md`.
 
 ## How it is put together
 
-- **Routes.** `/play/:itemId` -> `PlaybackPage.tsx`, `/play/list/:itemId` -> `PlaybackListPage.tsx`, both inside
-  `FullScreenLayout` (`src/app/layouts.tsx`). Each builds a `PlaybackDestination` (`engine/destination.ts`), calls
-  `usePlaybackSession(dest, back)` and renders `PlayerView`. The session hook starts the engine when the JSON of the
-  destination changes and stops it in a *layout* cleanup (WebKit pauses a removed `<video>`; see the comment there).
-- **Engine** (`engine/engine.ts`, one page-wide instance, `getPlaybackEngine()`): owns the single `<video>`,
-  publishes everything in the Zustand `usePlaybackStore`. `start(dest)` -> item, queue (`queue.ts`; a played episode
-  gets `queueForPlayedItem`: the contextual list cut at the item), intros, `playEntry(0)`. `playEntry` = full item,
-  source/track choice (`streamChoice.ts`), then `changeStreams` = one `POST PlaybackInfo` -> backend (`backends.ts`:
-  progressive / hls.js / native HLS) -> `ProgressReporter` (`reporting.ts`). `next()`, `previous()`,
-  `previousButton()` (restart after 3 s), `playQueueIndex(i)`, `playNextUp()` all end in `playEntry` on the SAME
-  element. `gen` guards stream events, `session` guards a whole start.
-- **Queue moves.** `playEntry` tears the old stream down (`teardownStream` -> reporter.release = the one Stopped
-  report), sets `index`, `hasNext`/`hasPrevious` (`queuePosition()`), `status: 'loading'`, keeps the old `item` until
-  the full new item arrives (~50 ms), then sets item, tracks, chapters, duration. Before the teardown `holdFrame()`
-  copies the current picture into a canvas (`[data-player-held-frame]`) laid over the element; `canplay`/`playing`
-  of the new stream (or stop/fail) removes it. `frameHeld` in the store tells the UI.
-- **Address follow** (`PlaybackPage`, since e6dece7): when the playing media changes, the page `navigate(replace)`s
-  to `/play/<new id>` with history state `playbackFollowsQueue`; while that state is on, the destination that started
-  the engine stays the running one, so the session key does not change. It calls `skipNextPageFade()` first.
-- **UI** (`PlayerView.tsx`): `PlayerSurface` hosts the video; over it `SubtitleLayer` (text cues / JASSUB ASS /
-  libpgs PGS), the click catcher, the black `data-player-cover` (only while loading with no held frame), the
-  delayed (250 ms) small spinner (buffering, or loading over a held frame), skip / D-pad indicators, the overlay with
-  `PlayerTopBar` (title) and `Controller` (`data-player-strip`, only mounted while the controls are visible).
-  Visibility = `useControllerView` (show / hide / pulse timer, default 5 s). Next Up panel, Skip button, dialogs and
-  panels (chapters, queue) sit outside the surface.
-- **Input.** Keys: `ui/usePlayerKeys.ts` (+ `keymap.ts`; Up/Down = volume, `volumeStep.ts`). Mouse click on the
-  picture waits 250 ms (`useMouseClickGate.ts`) so a double click (fullscreen) never toggles play. Hold-to-seek:
-  `useSeekHold.ts` + `engine/seekHoldState.ts` hide subtitles from the skip until the seek has landed.
+- **Routes.** `/play/:itemId` -> `PlaybackPage.tsx`, `/play/list/:itemId` -> `PlaybackListPage.tsx`. Each builds a
+  `PlaybackDestination` (`engine/destination.ts`), calls `usePlaybackSession(dest, back)` (starts on a new
+  destination, stops in a *layout* cleanup: WebKit pauses a removed `<video>`) and renders `PlayerView`.
+- **Engine** (`engine/engine.ts`, one instance, `getPlaybackEngine()`, state in `usePlaybackStore`): `start` ->
+  item, queue, intros, `playEntry` -> stream choice -> `changeStreams` = one `POST PlaybackInfo` -> backend
+  (`backends.ts`: progressive / hls.js / native HLS / eac3) -> `ProgressReporter`. Every queue move ends in
+  `playEntry` on the SAME element. `gen` guards stream events, `session` guards a whole start.
+- **Queue moves** hold the last picture (`holdFrame()`, `[data-player-held-frame]`) until the new stream plays.
+- **Address follow** (`PlaybackPage`): a new item `navigate(replace)`s to `/play/<id>` with history state
+  `playbackFollowsQueue`, keeps the running destination (so the session key does not change) and calls
+  `skipNextPageFade()` first.
 - **Dev hooks** (DEV only): `window.__playback = { engine, store }`, `window.__playerUi = { setDialog }`.
 
-## Decisions and deviations that bind
+## Rules
 
-- Previous / Next: Next greyed out (aria-disabled, still focusable and present) on the last entry, as upstream;
-  Previous greyed out on the first entry (requested; upstream keeps it enabled because it restarts after 3 s).
-- A move between entries never blanks or fades the page: no page fade on the address follow, the last picture is
-  held with the small spinner, the controls keep their state (Next Up click and a queue pick no longer hide them;
-  a chapter pick still hides them, as upstream).
-- The Stopped report fires exactly once per item left; one PlaybackInfo per move (tested in `playback.spec.ts`).
+- Next is greyed out (aria-disabled, still focusable) on the last entry, as upstream. Previous is greyed out on the
+  first entry (owner request; upstream restarts the item instead).
+- A move between entries never blanks or fades the page and keeps the controls' state (a chapter pick still hides
+  them, as upstream). `holdFrame()` checks for an empty element BEFORE it releases the canvas it holds.
+- Exactly one Stopped report per item left, one PlaybackInfo per move (`playback.spec.ts`).
+- What a left stream reports (position, Failed, closing the live stream) is decided in `engine/leave.ts`
+  (`leaveReport`, cause `stop | move | next-up | restart | failed`); the engine only reads its `clock()` and sends it.
+  Next Up's play reports the entry it leaves at its END, so the server marks it played; upstream reports the credits'
+  start (under the 90 % mark) and leaves it unplayed. Pinned at engine level by `engine/engine.test.ts`.
+- Engine split (`engine/SPLIT-PLAN.md`): decisions move into pure functions one row at a time, each pinned by an
+  engine-level test first and checked by diffing the Start/Progress/Stopped bodies on 8097 before and after.
+- A mouse click on the picture waits 250 ms (`useMouseClickGate.ts`): a double click is fullscreen, never play.
+  Mouse movement brings the controls back after a key hid them (`overlayHovered` counts only while the strip shows).
+- Subtitles hide at a skip and come back when the seek lands (`useSeekHold.ts`, `engine/seekHoldState.ts`).
+  Up/Down = volume; Tab/Enter show the controls.
+- Track flags use our own strings (`default_track`, `forced_track`, `external_track`), never the server's
+  `Localized*` words (they broke Hebrew names; `34c3da4`).
+- What follows a stream failure is decided by `onStreamFailure` (`engine/fallback.ts`); the engine only carries it out.
+  Every stream failure first reads one byte of the file (`engine/fileCheck.ts`): 404/410 -> kind `unavailable` at
+  once, no fallback ladder; hls.js reports its first failed segment (`onStartError`) so this does not wait ~30 s for
+  its retries. A removed item (GET /Items or PlaybackInfo 404) is `unavailable` too. Item and PlaybackInfo calls
+  time out after 30 s (kind `timeout`). `ui/UnavailableNotice.tsx` offers "Request it" when the address has
+  `?req=movie:<tmdbId>` (`nav.play(id, { req })`). Jellyfin answers 500 for an all-zero id, 404 for an unknown one.
 
-## Pitfalls already paid for
+## Phone and touch (the Android usage engineer's work; keep it intact)
 
-- `e6dece7`: the address follow changed the session key on the second move and restarted episode 1. Keep the
-  follow state + `running` destination.
-- `0daae7e`: a mouse click waits 250 ms before toggling play (double click = fullscreen).
-- `7b000ca`: mouse movement must bring the controls back after a key hid them (`overlayHovered` is only meaningful
-  while the strip shows).
-- `93e5bf4`: subtitles hidden at a skip and shown when the seek landed; Up/Down = volume; Tab/Enter show controls.
-- Page fade (this task): `usePageFade` (`src/app/shell/useShellLayout.ts`) animates the routed page from opacity 0
-  over 700 ms on every new pathname; the address follow triggered it on every move. That, plus the black cover,
-  was the reported "page reloads" effect.
-- Held frame (found by the independent checker, same task): `holdFrame()` must check for an empty video element
-  BEFORE it releases the canvas it already holds; otherwise a second move before the first has a frame drops the
-  held picture and the black cover flashes.
-- Changed without being asked (same task): Previous is greyed out on the first queue entry, so on a single movie it
-  no longer restarts the item (upstream keeps it enabled). Change it back on request.
+- `ui/touchTaps.ts`: one tap shows or hides the controls; a double tap in the same third skips (sides) or toggles
+  fullscreen (middle); a tap is at most 10 px and 500 ms. `PlayerView` ignores the `dblclick` Chrome on Android sends
+  after a finger double tap.
+- `ui/usePhoneStrip.ts`: a reduced strip on narrow or short touch screens; `ui/MoreSheet.tsx` holds the rest
+  (`data-phone-strip`, `data-more-row`). A desktop with a mouse never gets it.
+- Back closes the topmost player sheet or panel (`src/ui/lib/useCloseOnBack.ts`). Text subtitles have a minimum size
+  on the phone query (`engine/subtitles/style.ts`).
 
-## Measuring in a headless browser
+## Sound decoded in the browser (`eac3-web-player`)
 
-- Player specs are `@writes`: `E2E_PORT=5601 E2E_WORKERS=1 npx playwright test <spec> --project=writes`. One run at a
-  time; it starts and stops its own dev server.
-- Real codecs need `test.use({ channel: 'msedge' })`. Motion and timing: `reducedMotion: 'no-preference'` AND remove
-  `style[data-e2e="no-animation"]` after load (the page fade honours prefers-reduced-motion; the fixture's default
-  hides it, which is how it went unseen).
-- Frame sampling: a `requestAnimationFrame` loop in the page that records node identity (mark with a dataset
-  attribute), computed opacity up the ancestor chain, presence of `[data-player-cover]` /
-  `[data-player-held-frame]`, `video.readyState`/`currentSrc`; print only the rows where something changed.
-- Request counting: `page.on('request')` for `POST .../PlaybackInfo`, `/Sessions/Playing/Stopped` (ItemId in the
-  body), `/Shows/*/Episodes`, `/Intros`. A delayed `page.route(/PlaybackInfo/)` stretches a move for screenshots.
-- The test series "Orbital Drift" has Specials (2), Season 1 (6), Season 2 (4), Season 3 (5); episodes are 30 s.
-  The stock client is at `http://localhost:8097/web/` (login `#txtManualName` / `#txtManualPassword`, next button
-  `.btnNextTrack`, OSD `.videoOsdBottom`) and can be driven headlessly in Edge.
+- The library lives in its own repository beside this one (public 1.0.0; my working copy pushes to the private one,
+  which also holds its plan, research and `docs/LOG.md`). Here it is a packed tarball,
+  `vendor/eac3-web-player-<version>.tgz`, never a `file:` link (npm makes that a junction). To update: `npm pack
+  --pack-destination <this repo>/vendor`, delete the old tarball, `npm install --save ./vendor/<new>.tgz`,
+  `npm run gen:licenses`, then `git checkout -- src/api/upstream.gen.json`.
+- `engine/browserDecode.ts` picks the `eac3` backend for a direct-play answer with Matroska the element cannot open,
+  AC-3/E-AC-3 it cannot decode (Chromium plays those silently!), or a non-first audio track without `audioTracks`.
+  Never for remote or live sources. Any library error -> `eac3-<kind>` -> the ladder drops direct play.
+- `deviceProfile.ts` grows only the direct-play lists; the HLS profiles stay as they were. Preference
+  `webDecodeAudioInBrowser` (Settings > Video), on by default.
 
-## Measured (2026-11-24, test server, headless Edge 1440x900)
+## Testing
 
-- Before: next button -> black cover at +20 ms, address at +75 ms, whole page opacity 0 at +90 ms fading back to
-  1 by ~+780 ms; the Next Up click hid the controls. No remount (player root, strip, video, 6 ancestors the same).
-- After: no opacity change, no cover; last frame held ~160 ms (next button), ~360 ms (Next Up), ~160 ms (autoplay
-  at the end); per move: Stopped, item, PlaybackInfo, Playing.
-- Stock client 10.11: same element and OSD, empty element ~150 ms during which it shows the next item's poster,
-  title updates when the new item starts, Previous/Next always enabled when the queue has more than one entry.
-
-## Phone and touch (changed by the Android usage engineer, 2026-11-25)
-
-The Android usage engineer keeps `tools/android/AGENT-NOTES.md`; these parts of the player are its work and must
-stay intact:
-
-- Finger taps on the picture are decided in `ui/touchTaps.ts`: a single tap shows or hides the controls; a double tap
-  is two taps in the SAME third: left or right skips, middle toggles fullscreen. A release counts as a tap only after
-  at most 10 px of movement and 500 ms down. Chrome on Android sends a `dblclick` after a finger double tap;
-  `PlayerView.tsx` ignores it when the last press on the picture was a finger. The mouse rules of `0daae7e` are
-  unchanged.
-- On a touch screen that is narrow or short, `ui/usePhoneStrip.ts` gives a reduced strip (mute, previous, skip back,
-  play, skip forward, next, fullscreen, More; 44 px buttons, no volume slider). `ui/MoreSheet.tsx` holds the rest
-  (subtitles, audio, chapters, queue, settings, favourite, picture in picture). Markers: `data-phone-strip`,
-  `data-more-row`. A desktop with a mouse never gets it.
-- Back closes an open player sheet or panel (`src/ui/lib/useCloseOnBack.ts`, Chromium's CloseWatcher; only the
-  topmost overlay acts).
-- Text subtitles have a minimum size on that same phone query (`engine/subtitles/style.ts`); ASS and PGS are untouched.
-- `ui/favoriteTarget.ts` was moved out of `FavoriteButton.tsx`.
-
-## Research on file
-
-- `RESEARCH-EAC3.md` (2026-12-05): AC-3 / E-AC-3 sound in browsers without a decoder. The verdict is case B:
-  `@mediabunny/ac3` (FFmpeg WASM) plus Mediabunny's demuxer, with a companion we would write that follows the
-  `<video>` clock. It includes the estimate table. Nothing has been built or measured yet.
-- The AC-3 / E-AC-3 library `eac3-web-player` (zero server conversion) is developed in its own repository.
-  Its tests use a local static server.
-
-## Sound decoded in the browser (Part F of the eac3-web-player plan, 2026-12-07)
-
-- The library is a dependency from a packed tarball, `vendor/eac3-web-player-<version>.tgz` (never a `file:` link to
-  the sibling folder: npm makes that a junction). To update: commit in the library, `npm pack --pack-destination
-  <this repo>/vendor`, delete the old tarball, `npm install --save ./vendor/<new>.tgz`, `npm run gen:licenses`
-  (then `git checkout -- src/features/settings/upstream.gen.json`, which that script rewrites to "HEAD").
-- `engine/browserDecode.ts` decides per direct-play answer: Matroska the element cannot open, AC-3/E-AC-3 it cannot
-  decode (Chromium plays such a Matroska file as a silent film!), or an audio track other than the first without the
-  audioTracks API -> backend `eac3` (`backends.ts` Eac3Backend, library imported lazily). Remote and live sources never.
-- `deviceProfile.ts` grows only the direct-play lists (`withSoft`) and drops IsSecondaryAudio; the HLS profiles are
-  unchanged, so the server path after a fallback is exactly the old one.
-- Any library error -> `onFatal` with reason `eac3-<kind>` -> the ladder drops direct play (debug "Fallback").
-  The library's track list must have as many tracks as the server lists, or `eac3-tracks`.
-- Preference `webDecodeAudioInBrowser` (Settings > Video, beside AV1 and HDR), on by default; `caps.browserDecode` = the library's
-  `canPlayHere()` from `eac3-web-player/support` (no mediabunny loaded).
-- The throwaway-server specs in `e2e/specs/playback-direct.spec.ts` were updated but could not be run in that session;
-  the check was a scratch script, not in the repo.
-
-## Track names (changed by the sweep fixer, 2026-12-08, commit 34c3da4)
-
-- `ui/text.ts` (and `detail/common/streams.ts`): the forced, external and default flags of a track use our own strings
-  (`forced_track`, `external_track`, `default_track`), not the server's `Localized*` words: those follow the server's
-  language and broke Hebrew track names. Keep it that way.
-
-## A title the server no longer has (2026-12-09)
-
-- A file deleted without a library scan leaves the item listed: the item and PlaybackInfo answer normally (Jellyfin
-  10.11), only the file fails: the direct stream 404 at once, every HLS segment 500 after ~150 ms. hls.js retries a
-  segment for ~30 s before its fatal error, so the ladder (direct -> remux -> transcode) spun for a minute or more.
-- Now: every stream failure first reads one byte of the file (`engine/fileCheck.ts`, `?static=true`, Range 0-0);
-  404/410 -> error kind `unavailable` at once, no ladder. hls.js tells the engine about the first failed segment
-  (`onStartError` in `backends.ts`) so the check runs without waiting for its retries. 200/206/other -> the ladder
-  as before. A removed item (GET /Items 404, PlaybackInfo 404) is `unavailable` too; `no-media-sources` shows the
-  same notice. The item and PlaybackInfo calls time out after 30 s (`requestErrors.ts`) with kind `timeout`.
-- `ui/UnavailableNotice.tsx`: calm notice (title, message, hint, Back; "Request it" when the address has
-  `?req=movie:<tmdbId>`, set by `nav.play(id, { req })` from Request content; it replaces the player with the Seerr
-  page). Test: `e2e/specs/playback-unavailable.spec.ts` (the missing file is simulated in the browser).
-- Jellyfin answers 500 (not 404) for an all-zero item id; a normal unknown id is 404.
+- Player specs are `@writes`: `E2E_PORT=5601 E2E_WORKERS=1 npx playwright test <spec> --project=writes`, through
+  `tools/heavy-lock.mjs`, one at a time, on the 8097 throwaway server only.
+- Real codecs need `test.use({ channel: 'msedge' })`. Motion: `reducedMotion: 'no-preference'` AND remove
+  `style[data-e2e="no-animation"]` after load.
+- Never measure "before" from files being edited (use a copy), and check a block pattern matches before trusting a
+  run. Test reading and buffering on one film at real bitrate, not only the small test films.
+- Frame sampling: a `requestAnimationFrame` loop recording node identity, opacity up the ancestors,
+  `[data-player-cover]` / `[data-player-held-frame]` and `video.readyState`; print only changes.
+- The Jellyfin 12 throwaway (8099, `tools/testserver/instances.mjs` jf12) refuses `X-Emby-Token`: send
+  `Authorization: MediaBrowser Token="…"`. Other agents' scripts can take it down (`setup.mjs down --instance jf12`);
+  a run that fails with connection refused there is not the code: check `docker ps` and rerun.
+- The test series has Specials (2), Season 1 (6), Season 2 (4), Season 3 (5); episodes are 30 s. The stock client
+  on 8097 can be driven headlessly in Edge for comparisons.
 
 ## Unverified
 
-A visible window, real (long, high-bitrate, HDR) media, a library with merged versions of an episode, Safari / iOS
-(native HLS) for the held frame, a cross-origin stream URL on a production build (the canvas is tainted but only
-drawn, never read).
+A visible window, long HDR media, merged episode versions, Safari / iOS (native HLS) for the held frame, a
+cross-origin stream URL on a production build.
+
+## 2026-12-13: one reporter for video and music (pass 3 row 9)
+- `ProgressReporter` (src/api/playback/reporting.ts) takes a state getter; the music service uses it too (MusicReporter deleted).
+- The music player's reports stay as they were: no MediaSourceId/VolumeLevel/stream indexes/LiveStreamId (optional fields left
+  undefined), no Stopped for a session that never started (`release({ startedOnly: true })`), `report(ms)` for seek and track end.
+- `src/api/playback/reporting.test.ts` pins order, times and the changing fields one line per request, plus exact Start/Stopped
+  bodies for each player; the expected lines were written from a recording of the old code. Committed 70de829. Ponytail's
+  optional move (set `startedOnly` once in the constructor) was declined by the lead.
+
+## 2026-12-13: music start without the video probe (committed 5dacb54, header 8e9ba36)
+- `audioFileSupport()` in src/api/playback/capabilities.ts: the music codecs' file answers from canPlayType alone; the full
+  probe takes its `.file` answers from it, so the strings live once. musicService's `audioContainers()` is synchronous.
+- Measured, headless Edge on 8097, Play to first sound: median 398 → 297 ms; probe work after the click 6 decodingInfo + 1
+  clip + 82 canPlayType → 0 + 0 + 7.
+- Measuring tip: `vitest run -u <path>` takes the path as -u's value and updates the WHOLE suite; put `--update` last.
+
+## 2026-12-13: shared fullscreen hook is the frontend's
+- `src/ui/lib/documentFullscreen.ts` (frontend, row 17) holds the page fullscreen state and toggle; `useFullscreen` in
+  ui/useScreenModes.ts keeps only the player's parts: orientation unlock/lock and the iPhone `webkitEnterFullscreen` fallback.
+
+## 2026-12-14: Next Up in the credits left episodes unplayed
+- The owner's case came from the Android TV app, not this one: each unfinished episode had stopped exactly at its
+  outro start (87-89.6 %; server MaxResumePct 90). Our port did the same. Fix: Next Up's leave reports the
+  end (now `leaveReport` cause `next-up`). Checked on 8097 with a faked Outro segment (page.route on /MediaSegments/<id>,
+  prefs set in-page through `usePrefsStore.setState`): Stopped at 30 s of 30, Played true.
+- e2e prefs without persisting: `await import('/src/stores/preferences.ts')` in page.evaluate, then setState on `values`.
+
+## 2026-12-14: engine split pilot A, leaving
+- `leave.ts` holds `playerPositionMs`, `endPositionMs` and `leaveReport`; `teardownStream(cause)` and `failFinal` use
+  it (failFinal keeps its order: error screen, detach, report). The `leaveAsWatched` flag is gone: `playNextUp` passes
+  `next-up` to the first `playEntry` only, through the private `playIndex` (also used by `playQueueIndex` and `retry`).
+- Body diff method: a temporary spec pauses every stream the moment it plays (capture `playing` listener), so all
+  positions come from seeks; normalize ids, drop PlaySessionId, round to seconds, drop Progress at 0, collapse repeats.
+
+## 2026-12-14: engine split step B, fallback
+- `onStreamFailure` returns check-file / refuse-video / restart(ladder, position) / final(step, error); the engine keeps
+  the generation guards, `failedGen` (one failure per stream), the file read and the restart. `failFinal(step, error)`.
+- The engine-level tests now live in one faked-server file, `engine/engine.test.ts` (leaving + failing); its
+  PlaybackInfo answer follows the request flags (direct play, else remux or transcode), so the ladder can be walked.
+- Ladder body diff on 8097: `debugFail` on direct play, remux and transcode of a 90 s H.264 file (each paused the
+  moment it plays), then the file answered 404 in the browser. Raw Stopped ticks of HLS streams vary by ~1 ms per run.

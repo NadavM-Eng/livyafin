@@ -1,38 +1,39 @@
 // A log row's details (board S-Devices-Playback): opened by a click on the row or Enter, under the row on the raised surface: when, what the server says, the address, the log type and severity, and Copy details; Escape or × closes it and gives focus back to the row.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { menuPositionBelow } from '../../../ui/lib/menuPosition'
-import { AdminButton } from '../ui/AdminButton'
-import { LineIcon } from '../ui/LineIcon'
-import { notice } from '../ui/notices'
+import { useAnchoredOverlay } from '../../../ui/lib/useAnchoredOverlay'
+import { WebButton } from '../../../ui/web/WebButton'
+import { LineIcon } from '../../../ui/web/LineIcon'
+import { copyWithNotice } from '../ui/notices'
 import { addressIn, type ActivityEvent } from './activityModel'
 import styles from './LogDetails.module.css'
 
 export function LogDetails({ event, title, anchor, onClose }: { event: ActivityEvent; title: string; anchor: HTMLElement; onClose: () => void }) {
   const { t, i18n } = useTranslation()
-  const box = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
-  useLayoutEffect(() => {
-    const b = box.current
-    if (!b) return
-    const p = menuPositionBelow(anchor, { width: b.offsetWidth, height: b.offsetHeight })
-    // under the row, from its start (the row is wide: centred on the start part)
-    setPos({ left: Math.max(8, Math.min(p.left + 60, window.innerWidth - b.offsetWidth - 8)), top: p.top })
-  }, [anchor])
+  // Back, a press outside and a resize close it; focus goes back to the row
+  const { ref: box, style: placed } = useAnchoredOverlay({
+    open: true,
+    anchor,
+    onClose,
+    place: (row, size) => {
+      const p = menuPositionBelow(row, size)
+      // under the row, from its start (the row is wide: centred on the start part)
+      return { left: Math.max(8, Math.min(p.left + 60, window.innerWidth - size.width - 8)), top: p.top }
+    },
+  })
+  // the panel itself takes focus once placed (Escape and Tab start from it)
+  const shown = placed.visibility !== 'hidden'
   useEffect(() => {
-    if (pos) box.current?.focus({ preventScroll: true })
-  }, [pos])
+    if (shown) box.current?.focus({ preventScroll: true })
+  }, [shown, box])
+  // a scroll moves the row away from its details: close them
   useEffect(() => {
-    const outside = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node) && onClose()
     const away = () => onClose()
-    document.addEventListener('pointerdown', outside, true)
     window.addEventListener('scroll', away, true)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      window.removeEventListener('scroll', away, true)
-    }
-  }, [anchor, onClose])
+    return () => window.removeEventListener('scroll', away, true)
+  }, [onClose])
 
   const when = new Intl.DateTimeFormat(i18n.language, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(new Date(event.at))
   const says = event.kind === 'play' ? null : (event.text ?? null)
@@ -45,11 +46,7 @@ export function LogDetails({ event, title, anchor, onClose }: { event: ActivityE
     ...(address ? [[t('web_admin_devices_detail_address'), address] as [string, string]] : []),
     ...(type ? [[t('web_admin_devices_detail_type'), type] as [string, string]] : []),
   ]
-  const copy = () =>
-    void navigator.clipboard.writeText([title, ...rows.map(([k, v]) => `${k}: ${v}`)].join('\n')).then(
-      () => notice(t('web_admin_devices_detail_copied')),
-      () => notice(t('web_admin_server_copy_failed'), { kind: 'error' }),
-    )
+  const copy = () => copyWithNotice([title, ...rows.map(([k, v]) => `${k}: ${v}`)].join('\n'), t('web_admin_devices_detail_copied'))
 
   return createPortal(
     <div
@@ -58,13 +55,12 @@ export function LogDetails({ event, title, anchor, onClose }: { event: ActivityE
       aria-label={title}
       tabIndex={-1}
       className={styles.box}
-      style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}
+      style={placed}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
           onClose()
-          anchor.focus()
         }
       }}
       data-admin-log-details
@@ -84,10 +80,10 @@ export function LogDetails({ event, title, anchor, onClose }: { event: ActivityE
         ))}
       </dl>
       <div className={styles.actions}>
-        <AdminButton kind="text" onClick={copy} data-admin-log-copy>
+        <WebButton kind="text" onClick={copy} data-admin-log-copy>
           <LineIcon name="copy" />
           {t('web_admin_devices_detail_copy')}
-        </AdminButton>
+        </WebButton>
       </div>
     </div>,
     document.body,

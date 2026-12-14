@@ -18,6 +18,16 @@ export function parentOf(path: string): string | null {
 }
 
 /** Only the folders of a listing, with a usable path, sorted by name (case-insensitive). */
+export type FileEntry = { name: string; path: string; folder: boolean }
+
+/** A folder's listing in file mode: folders first, then files, each by name. */
+export function fileChoices(list: readonly FolderEntry[]): FileEntry[] {
+  return list
+    .filter((e) => e.Path)
+    .map((e) => ({ name: e.Name || (e.Path as string), path: e.Path as string, folder: e.Type !== 'File' }))
+    .sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+}
+
 export function folderChoices(entries: readonly FolderEntry[]): { name: string; path: string }[] {
   return entries
     .filter((e) => e.Path && (e.Type == null || e.Type === 'Directory'))

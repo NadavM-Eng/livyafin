@@ -2,8 +2,8 @@
    like the app's dialogs. The expanded drawer (224dp) has no background of its own, so the bar moves its start
    edge with it, like the page content does. */
 :global(body[data-music-bar]) {
-  /* also read by the pages that size themselves to the window in script (TabbedPage / Home useFitViewport,
-     discover/useFillViewport): they end above the bar instead of under it */
+  /* also read by the pages that size themselves to the window in script (useFitViewport: TabbedPage, Home,
+     Discover): they end above the bar instead of under it */
   --page-bottom-reserve: 72px;
   padding-bottom: var(--page-bottom-reserve);
 }

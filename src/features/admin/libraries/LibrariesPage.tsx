@@ -3,20 +3,16 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { nav } from '../../../app/nav'
-import { AdminConfirm } from '../ui/AdminConfirm'
+import { Confirm } from '../../../ui/web/Confirm'
 import { useItemCounts, useLibraryCounts, useVirtualFolders } from '../api/libraries'
 import { useScheduledTasks } from '../api/queries'
 import { useRefreshLibraries, useStopTask } from '../api/serverActions'
-import { BlockEmpty, BlockError, BlockLoading } from '../overview/BlockStates'
-import { relativeTime, subjectLink } from '../overview/overviewModel'
-import { normaliseId, shortNumber } from '../overview/statsModel'
-import { useNow } from '../overview/useNow'
 import { isForbiddenError } from '../shell/gate'
-import { AdminButton } from '../ui/AdminButton'
+import { WebButton } from '../../../ui/web/WebButton'
 import { AdminForbidden } from '../ui/AdminForbidden'
 import { BarList } from '../ui/BarList'
-import { FormRow } from '../ui/FormRow'
-import { LineIcon } from '../ui/LineIcon'
+import { FormRow } from '../../../ui/web/FormRow'
+import { LineIcon } from '../../../ui/web/LineIcon'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelGrid } from '../ui/Panel'
 import { ProgressBar2 } from '../ui/ProgressBar2'
@@ -25,6 +21,11 @@ import { AddLibraryDialog } from './AddLibraryDialog'
 import styles from './Libraries.module.css'
 import { runMinutes, scanTask, scheduleLines, typeKey } from './librariesModel'
 import { TypeIcon } from './TypeIcon'
+import { useNow } from '../../../lib/useNow'
+import { normaliseId } from '../api/ids'
+import { BlockEmpty, BlockError, BlockLoading } from '../ui/BlockStates'
+import { adminWhen } from '../ui/adminWhen'
+import { shortNumber } from '../ui/shortNumber'
 
 /** Bars before "+N more libraries". */
 const BAR_ROWS = 6
@@ -38,7 +39,7 @@ export default function LibrariesPage() {
   const tasks = useScheduledTasks()
   const scanAll = useRefreshLibraries()
   const stopTask = useStopTask()
-  const now = useNow()
+  const now = useNow(30_000)
   const [dialog, setDialog] = useState<null | 'scan' | 'stop' | 'add'>(null)
   const [allBars, setAllBars] = useState(false)
   const lang = i18n.language
@@ -84,7 +85,7 @@ export default function LibrariesPage() {
 
   const last = task?.LastExecutionResult
   const took = runMinutes(last?.StartTimeUtc, last?.EndTimeUtc)
-  const taskLink = subjectLink('maintenance', task?.Id ? nav.admin.task(task.Id) : nav.admin.tasks())
+  const taskLink = task?.Id ? nav.admin.task(task.Id) : nav.admin.tasks()
 
   return (
     <DashPage name="libraries">
@@ -92,14 +93,14 @@ export default function LibrariesPage() {
         title={t('web_admin_libraries_title')}
         end={
           <>
-            <AdminButton kind="text" onClick={() => setDialog('scan')} disabled={scanAll.isPending || running} data-admin-action="scan-all">
+            <WebButton kind="text" onClick={() => setDialog('scan')} disabled={scanAll.isPending || running} data-admin-action="scan-all">
               <LineIcon name="refresh" />
               {t('web_admin_libraries_scan_all')}
-            </AdminButton>
-            <AdminButton kind="text" onClick={() => setDialog('add')} data-admin-action="add-library">
+            </WebButton>
+            <WebButton kind="text" onClick={() => setDialog('add')} data-admin-action="add-library">
               <LineIcon name="plus" />
               {t('web_admin_libraries_add')}
-            </AdminButton>
+            </WebButton>
           </>
         }
       >
@@ -107,9 +108,9 @@ export default function LibrariesPage() {
           <span className={styles.scanning} data-admin-scanning>
             <ProgressBar2 value={percent} label={t('web_admin_libraries_scan_progress')} className={styles.scanBar} />
             <span className={styles.muted}>{t('web_admin_libraries_scanning', { p1: Math.round(percent) })}</span>
-            <AdminButton kind="text" onClick={() => setDialog('stop')} className={styles.stop}>
+            <WebButton kind="text" onClick={() => setDialog('stop')} className={styles.stop}>
               {t('web_admin_libraries_stop')}
-            </AdminButton>
+            </WebButton>
           </span>
         )}
       </PageBar>
@@ -118,16 +119,16 @@ export default function LibrariesPage() {
         <StatTile
           name="libraries"
          
-          icon={<TileIcon>{ICONS.library}</TileIcon>}
+          icon={<TileIcon name="library" />}
           value={num(folders.data?.length)}
           caption={`${t('web_admin_libraries_tile_libraries', { count: folders.data?.length ?? 0 })} · ${t('web_admin_libraries_tile_folders', { count: folderCount, p1: full(folderCount) })}`}
         />
-        {showMovies && <StatTile name="movies" icon={<TileIcon>{ICONS.film}</TileIcon>} value={num(counts.data?.MovieCount)} caption={t('web_admin_libraries_tile_movies')} />}
+        {showMovies && <StatTile name="movies" icon={<TileIcon name="film" />} value={num(counts.data?.MovieCount)} caption={t('web_admin_libraries_tile_movies')} />}
         {showShows && (
           <StatTile
             name="episodes"
            
-            icon={<TileIcon>{ICONS.screen}</TileIcon>}
+            icon={<TileIcon name="screen" />}
             value={num(counts.data?.EpisodeCount)}
             caption={`${t('web_admin_libraries_tile_episodes')} · ${t('web_admin_libraries_tile_shows', { count: counts.data?.SeriesCount ?? 0, p1: full(counts.data?.SeriesCount ?? 0) })}`}
           />
@@ -136,12 +137,12 @@ export default function LibrariesPage() {
           <StatTile
             name="songs"
            
-            icon={<TileIcon>{ICONS.note}</TileIcon>}
+            icon={<TileIcon name="note" />}
             value={num(counts.data?.SongCount)}
             caption={`${t('web_admin_libraries_tile_songs')} · ${t('web_admin_libraries_tile_albums', { count: counts.data?.AlbumCount ?? 0, p1: full(counts.data?.AlbumCount ?? 0) })}`}
           />
         )}
-        {showHome && <StatTile name="home" icon={<TileIcon>{ICONS.film}</TileIcon>} value={perLibrary.data ? num(homeCount) : '–'} caption={t('web_admin_libraries_tile_home')} />}
+        {showHome && <StatTile name="home" icon={<TileIcon name="film" />} value={perLibrary.data ? num(homeCount) : '–'} caption={t('web_admin_libraries_tile_home')} />}
       </StatTiles>
 
       <PanelGrid>
@@ -223,7 +224,7 @@ export default function LibrariesPage() {
                 <BarList items={allBars ? bars : bars.slice(0, BAR_ROWS)} label={t('web_admin_libraries_items_by')} />
                 {bars.length > BAR_ROWS && (
                   <button type="button" className={styles.more} aria-expanded={allBars} onClick={() => setAllBars((a) => !a)} data-focusable>
-                    {allBars ? t('web_admin_libraries_fewer') : t('web_admin_libraries_more', { count: bars.length - BAR_ROWS })}
+                    {allBars ? t('web_admin_kit_show_fewer') : t('web_admin_libraries_more', { count: bars.length - BAR_ROWS })}
                   </button>
                 )}
               </>
@@ -233,11 +234,9 @@ export default function LibrariesPage() {
             name="last-scan"
             title={t('web_admin_libraries_last_scan')}
             end={
-              taskLink ? (
-                <AdminButton kind="text" to={taskLink} className={styles.headAction}>
-                  {t('web_admin_libraries_task')}
-                </AdminButton>
-              ) : undefined
+              <WebButton kind="text" to={taskLink} className={styles.headAction}>
+                {t('web_admin_libraries_task')}
+              </WebButton>
             }
           >
             {!tasks.data ? (
@@ -245,14 +244,14 @@ export default function LibrariesPage() {
             ) : (
               <div>
                 <FormRow label={t('web_admin_libraries_started')}>
-                  <span>{running ? t('web_admin_libraries_running_now', { p1: Math.round(percent) }) : last?.StartTimeUtc ? relativeTime(last.StartTimeUtc, now, lang) : t('web_admin_libraries_never')}</span>
+                  <span>{running ? t('web_admin_libraries_running_now', { p1: Math.round(percent) }) : last?.StartTimeUtc ? adminWhen(Date.parse(last.StartTimeUtc), now, lang) : t('web_admin_libraries_never')}</span>
                 </FormRow>
                 <FormRow label={t('web_admin_libraries_last_run')}>
                   <span className={last?.Status === 'Failed' ? styles.failed : undefined}>
                     {last?.EndTimeUtc
                       ? last.Status === 'Failed'
-                        ? t('web_admin_libraries_failed', { p1: relativeTime(last.EndTimeUtc, now, lang) })
-                        : t('web_admin_libraries_took', { p1: relativeTime(last.EndTimeUtc, now, lang), p2: new Intl.NumberFormat(lang, { style: 'unit', unit: 'minute', unitDisplay: 'short' }).format(took ?? 0) })
+                        ? t('web_admin_libraries_failed', { p1: adminWhen(Date.parse(last.EndTimeUtc ?? ''), now, lang) })
+                        : t('web_admin_libraries_took', { p1: adminWhen(Date.parse(last.EndTimeUtc ?? ''), now, lang), p2: new Intl.NumberFormat(lang, { style: 'unit', unit: 'minute', unitDisplay: 'short' }).format(took ?? 0) })
                       : t('web_admin_libraries_never')}
                   </span>
                 </FormRow>
@@ -265,11 +264,10 @@ export default function LibrariesPage() {
         </div>
       </PanelGrid>
 
-      <AdminConfirm
+      <Confirm
         open={dialog === 'scan'}
         title={t('web_admin_libraries_scan_title')}
         body={t('web_admin_libraries_scan_body')}
-        cancelLabel={t('web_admin_libraries_cancel')}
         confirmLabel={t('web_admin_libraries_scan')}
         onCancel={() => setDialog(null)}
         onConfirm={() => {
@@ -277,12 +275,11 @@ export default function LibrariesPage() {
           scanAll.mutate()
         }}
       />
-      <AdminConfirm
+      <Confirm
         open={dialog === 'stop'}
         tone="danger"
         title={t('web_admin_libraries_stop_title')}
         body={t('web_admin_libraries_stop_body')}
-        cancelLabel={t('web_admin_libraries_cancel')}
         confirmLabel={t('web_admin_libraries_stop')}
         onCancel={() => setDialog(null)}
         onConfirm={() => {
@@ -299,32 +296,4 @@ export default function LibrariesPage() {
       />
     </DashPage>
   )
-}
-
-const ICONS = {
-  library: (
-    <>
-      <rect x="4" y="4" width="14" height="16" rx="1" />
-      <path d="M20 7v13a1 1 0 0 1-1 1H7M9.5 9l4 3-4 3z" />
-    </>
-  ),
-  film: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="1" />
-      <path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4" />
-    </>
-  ),
-  screen: (
-    <>
-      <rect x="3" y="5" width="18" height="12" rx="1" />
-      <path d="M9 21h6M12 17v4" />
-    </>
-  ),
-  note: (
-    <>
-      <path d="M9 18V5l11-2v13" />
-      <circle cx="6.5" cy="18" r="2.5" />
-      <circle cx="17.5" cy="16" r="2.5" />
-    </>
-  ),
 }

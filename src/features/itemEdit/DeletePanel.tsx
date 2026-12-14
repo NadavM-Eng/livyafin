@@ -7,11 +7,12 @@ import { useNavigate } from 'react-router'
 import { useApi } from '../../api/session'
 import { nav } from '../../app/nav'
 import { toast } from '../../app/toast'
-import { invalidateItemDeps, removeItemFromCaches } from '../common/itemCache'
-import { Button, ConfirmDialog } from '../../ui'
+import { invalidateItemDeps, removeItemFromCaches } from '../../api/itemCache'
 import styles from './ItemEdit.module.css'
 import { deleteItemWithFiles } from './itemEditApi'
 import { itemTitleOf } from './itemTitle'
+import { WebButton } from '../../ui/web/WebButton'
+import { Confirm } from '../../ui/web/Confirm'
 
 /** Kinds that hold other titles whose files go too. */
 const HOLDS_CHILDREN = new Set(['Series', 'Season', 'BoxSet', 'MusicAlbum', 'MusicArtist', 'Folder', 'CollectionFolder'])
@@ -48,11 +49,11 @@ export function DeletePanel({ item }: { item: BaseItemDto }) {
       <p className={styles.warn}>{t(item.Type === 'Series' ? 'web_item_edit_delete_series_help' : 'web_item_edit_delete_help')}</p>
       {!allowed && <p className={styles.note}>{t('web_item_edit_delete_not_allowed')}</p>}
       <div className={styles.row}>
-        <Button disabled={!allowed || del.isPending} onClick={() => setOpen(true)}>
+        <WebButton kind="default" disabled={!allowed || del.isPending} onClick={() => setOpen(true)}>
           {t('web_item_edit_delete_button')}
-        </Button>
+        </WebButton>
       </div>
-      <ConfirmDialog
+      <Confirm
         open={open}
         title={t('web_item_edit_delete_title', { p1: title })}
         body={lines.join('\n\n')}

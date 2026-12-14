@@ -65,3 +65,13 @@ export function serverSupportedMessage(
 export function settingsServerNotice(t: TFunction, version: string | null | undefined): string | null {
   return serverSupportedMessage(t, classifyServerVersion(version, 'NOT_SUPPORTED'), version)
 }
+
+/**
+ * Jellyfin 12 no longer tells anyone which accounts have a password: `UserDto.HasPassword` and `HasConfiguredPassword`
+ * are always true there (MediaBrowser.Model/Dto/UserDto.cs, v12.4). True for 12 and later; a missing or unreadable
+ * version counts as an older server, whose answer is real.
+ */
+export function serverHidesPasswordState(version: string | null | undefined): boolean {
+  const v = parseServerVersion(version)
+  return !!v && v[0] >= 12
+}

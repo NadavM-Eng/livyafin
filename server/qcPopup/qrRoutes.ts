@@ -1,14 +1,16 @@
 // The /wh-api/qc/qr routes (one-tap QR sign-in): a device showing a Quick Connect QR gets a short-lived number, and a signed-in phone that scanned it learns whether one tap is allowed; our server never sees the code.
 import { randomBytes } from 'node:crypto'
-import { Hono, type Context } from 'hono'
-import { bodyLimit } from 'hono/body-limit'
+import { Hono } from 'hono'
 import type { QcDevice, QcQrCheck, QcQrIssue } from '../../src/api/qcPopup/types.ts'
+import { jsonApi, refuseSignedIn } from '../apiKit.ts'
 import type { ServerConfig } from '../config.ts'
 import { clientAddress } from '../requestInfo.ts'
-import { sameOriginJson } from '../sameOriginJson.ts'
+import { readJsonObject } from '../jsonBody.ts'
+import { signedIn } from '../signedIn.ts'
 import { createRateLimiter, limitKey } from '../signup/rateLimit.ts'
 import type { HomeTest } from './home.ts'
 import { deviceFromUserAgent } from './match.ts'
+import { QC_REFUSALS } from './routes.ts'
 import type { UserCheck } from './userCheck.ts'
 
 /** Design: docs/spec/auth/qr-one-tap-plan.md (option E of qr-sign-in-research.md), security review 8. */
@@ -44,25 +46,7 @@ export function createQcQrRoutes(deps: QcQrRouteDeps): Hono {
   }
 
   const app = new Hono()
-  app.onError((err, c) => {
-    console.error('qc qr: request failed:', err instanceof Error ? err.message : err)
-    return c.json({ code: 'internal', message: 'Something went wrong' }, 500)
-  })
-  app.use(async (c, next) => {
-    c.header('cache-control', 'no-store')
-    await next()
-  })
-  app.use(sameOriginJson(deps.cfg))
-  app.use(bodyLimit({ maxSize: 512, onError: (c) => c.json({ code: 'too_large', message: 'Request too large' }, 413) }))
-
-  async function body(c: Context): Promise<Record<string, unknown> | null> {
-    try {
-      const v: unknown = await c.req.json()
-      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
-    } catch {
-      return null
-    }
-  }
+  const { refuse } = jsonApi(app, { cfg: deps.cfg, bodyMax: 512, tooLarge: { code: 'too_large', message: 'Request too large' }, cache: 'no-store', errors: { log: 'qc qr' } })
 
   /**
    * The device showing a QR asks for a number. Only callers at home get one (review 8, T2): a number issued elsewhere
@@ -91,26 +75,12 @@ export function createQcQrRoutes(deps: QcQrRouteDeps): Hono {
   app.post('/check', async (c) => {
     const no = (why: 'admin' | 'stale' | 'away') => c.json({ oneTap: false, why } satisfies QcQrCheck)
     const address = clientAddress(c, deps.cfg)
-    const addressKey = limitKey(address)
-    const blocked = authFails.blocked(addressKey)
-    if (!blocked.ok) {
-      c.header('retry-after', String(blocked.retryAfterS))
-      return c.json({ code: 'rate_limited', message: 'Too many requests: try again later' }, 429)
-    }
-    const me = await deps.checkUser(c.req.header('authorization'))
-    if (!me.ok) {
-      if (me.reason === 'unauthorized') {
-        authFails.hit(addressKey)
-        return c.json({ code: 'unauthorized', message: 'Sign in first' }, 401)
-      }
-      return me.reason === 'forbidden' ? c.json({ code: 'forbidden', message: 'Not for this account' }, 403) : c.json({ code: 'unavailable', message: 'The server could not check who you are' }, 503)
-    }
+    const w = await signedIn(c, { cfg: deps.cfg, checkUser: deps.checkUser, authFails })
+    if (!w.ok) return refuseSignedIn(c, w, refuse, QC_REFUSALS)
+    const me = w.person
     const limited = checkLimit.hit(me.userId)
-    if (!limited.ok) {
-      c.header('retry-after', String(limited.retryAfterS))
-      return c.json({ code: 'rate_limited', message: 'Too many requests: try again later' }, 429)
-    }
-    const raw = (await body(c))?.nonce
+    if (!limited.ok) return refuse(c, 429, 'rate_limited', 'Too many requests: try again later', limited.retryAfterS)
+    const raw = (await readJsonObject(c))?.nonce
     const nonce = typeof raw === 'string' && /^[\w-]{16,64}$/.test(raw) ? raw : null
     const t = now()
     sweep(t)

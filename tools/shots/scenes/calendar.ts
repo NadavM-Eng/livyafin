@@ -1,17 +1,16 @@
 // The release calendar's scenes: the Jellyfin Enhanced plugin and Seerr are answered from invented fixtures (no request ever reaches a server), one scene per C3 board state.
-import type { Page, Route } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { calendarMonthFixture, FIXTURE_REQUESTED } from '../../../src/features/calendar/fixtures.ts'
+import { seerrInBrowser } from '../seerrInBrowser.ts'
 import type { Scene } from '../types.ts'
 
 type Mode = 'ok' | 'missing' | 'empty' | 'error' | 'source-failed' | 'loading'
-
-const json = (r: Route, body: unknown, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 
 const CONFIG = { CalendarPageEnabled: true, CalendarTimeFormat: '5pm/5:30pm', JellyseerrEnabled: true, ShokoConfigured: false }
 
 interface Setup {
   mode?: Mode
-  /** Seerr linked (requests known, Request offered); otherwise "My requests" is disabled. */
+  /** The person may request through Seerr (requests known, Request offered); otherwise "My requests" is disabled. */
   seerr?: boolean
   /** Per-user calendar preferences written before the reload. */
   prefs?: Record<string, unknown>
@@ -26,36 +25,34 @@ async function setUp(page: Page, s: Setup) {
   const d = new Date(now)
   const base = new Date(d.getFullYear(), d.getMonth(), d.getDate())
   await page.route(/\/JellyfinEnhanced\/public-config/, (r) =>
-    mode === 'missing' ? r.fulfill({ status: 404, body: '' }) : json(r, { ...CONFIG, CalendarFirstDayOfWeek: s.firstDay === undefined ? 'Monday' : s.firstDay }),
+    mode === 'missing' ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ json: { ...CONFIG, CalendarFirstDayOfWeek: s.firstDay === undefined ? 'Monday' : s.firstDay } }),
   )
   await page.route(/\/JellyfinEnhanced\/arr\/calendar/, async (r) => {
     if (mode === 'loading') return // never answered: the loading state stays
-    if (mode === 'error') return json(r, { message: 'invented failure' }, 500)
-    if (mode === 'empty') return json(r, { events: [], errors: [] })
+    if (mode === 'error') return r.fulfill({ status: 500, json: { message: 'invented failure' } })
+    if (mode === 'empty') return r.fulfill({ json: { events: [], errors: [] } })
     const data = calendarMonthFixture(base)
-    return json(r, mode === 'source-failed' ? { ...data, errors: [{ instanceName: 'x', source: 'x', reason: 'timeout' }] } : data)
+    return r.fulfill({ json: mode === 'source-failed' ? { ...data, errors: [{ instanceName: 'x', source: 'x', reason: 'timeout' }] } : data })
   })
-  await page.route(/\/JellyfinEnhanced\/items\/by-providers/, (r) => json(r, 'No provider ids supplied or no items found', 400))
-  // Seerr: answered here, never reached (no request leaves the browser)
-  await page.route('**/seerr-proxy/api/v1/**', (r) => {
-    const url = r.request().url()
-    const method = r.request().method()
-    if (/\/settings\/public/.test(url)) return json(r, { initialized: true, applicationTitle: 'Seerr', movie4kEnabled: false, series4kEnabled: false })
-    if (/\/auth\/me/.test(url)) return s.seerr ? json(r, { id: 42, permissions: 32, displayName: 'test' }) : json(r, { message: 'no' }, 403)
-    if (/\/request(\?|$)/.test(url) && method === 'GET')
-      return json(r, {
+  await page.route(/\/JellyfinEnhanced\/items\/by-providers/, (r) => r.fulfill({ status: 400, json: 'No provider ids supplied or no items found' }))
+  // Seerr: answered here, never reached (no request leaves the browser); without it our server has no Seerr account for the person
+  await seerrInBrowser(page, ({ method, path }) => {
+    if (path === '/settings/public') return { json: { initialized: true, applicationTitle: 'Seerr', movie4kEnabled: false, series4kEnabled: false } }
+    if (path === '/auth/me') return s.seerr ? { json: { id: 42, permissions: 32, displayName: 'test' } } : { status: 403, json: { code: 'no_seerr_account', message: 'No request account yet' } }
+    if (path === '/request' && method === 'GET')
+      return { json: {
         pageInfo: { page: 1, pages: 1, results: FIXTURE_REQUESTED.length },
         results: FIXTURE_REQUESTED.map((k, i) => ({ id: 500 + i, status: 1, type: k.split(':')[0], media: { tmdbId: Number(k.split(':')[1]) } })),
-      })
-    if (/\/request$/.test(url) && method === 'POST') return json(r, { id: 999999, status: 1 }, 201)
-    if (/\/request\/\d+$/.test(url) && method === 'DELETE') return json(r, {})
+      } }
+    if (path === '/request' && method === 'POST') return { status: 201, json: { id: 999999, status: 1 } }
+    if (/^\/request\/\d+$/.test(path) && method === 'DELETE') return { status: 204 }
     // a show's Request opens Request content's seasons dialog, which reads the show's seasons
-    const tv = /\/tv\/(\d+)$/.exec(url)
-    if (tv) return json(r, { id: Number(tv[1]), name: 'Copper Valley', firstAirDate: '2026-01-10', seasons: [1, 2, 3].map((n) => ({ seasonNumber: n, episodeCount: 8 })) })
-    return json(r, {})
+    const tv = /^\/tv\/(\d+)$/.exec(path)
+    if (tv) return { json: { id: Number(tv[1]), name: 'Copper Valley', firstAirDate: '2026-01-10', seasons: [1, 2, 3].map((n) => ({ seasonNumber: n, episodeCount: 8 })) } }
+    return { json: {} }
   })
   await page.evaluate(
-    ({ seerr, prefs }) => {
+    ({ prefs }) => {
       const raw = JSON.parse(localStorage.getItem('wholphin.session.v1') ?? '{}') as {
         state?: { mostRecent?: { serverId?: string | null; userId?: string | null } }
       }
@@ -63,16 +60,12 @@ async function setUp(page: Page, s: Setup) {
       if (!cur?.serverId || !cur.userId) return
       // no local helper functions in here: tsx would wrap them in __name(), which does not exist in the page
       const key = `${cur.serverId.replace(/-/g, '').toLowerCase()}:${cur.userId.replace(/-/g, '').toLowerCase()}`
-      const links = JSON.parse(localStorage.getItem('wholphin.seerr.links.v1') ?? '{}') as Record<string, unknown>
-      if (seerr) links[key] = { method: 'jellyfin', username: 'test', seerrUserId: 42, linkedAt: Date.now() }
-      else delete links[key]
-      localStorage.setItem('wholphin.seerr.links.v1', JSON.stringify(links))
       const prefKey = `wholphin.prefs.user.v1.${key}`
       const current = JSON.parse(localStorage.getItem(prefKey) ?? '{}') as Record<string, unknown>
       for (const k of Object.keys(current)) if (k.startsWith('webCalendar')) delete current[k]
       localStorage.setItem(prefKey, JSON.stringify({ ...current, ...prefs }))
     },
-    { seerr: !!s.seerr, prefs: s.prefs ?? {} },
+    { prefs: s.prefs ?? {} },
   )
   await page.reload()
   await page.locator('[data-calendar-state], [data-calendar-days]').first().waitFor({ timeout: 15000 })
@@ -92,7 +85,7 @@ const scene = (name: string, path: string, s: Setup = {}, then?: Then, extra: Pa
     if (then) await then(page)
   },
   fullPage: true,
-  allow: [/JellyfinEnhanced/, /seerr-proxy/],
+  allow: [/JellyfinEnhanced/, /\/wh-api\/seerr\//],
   ...extra,
 })
 
@@ -146,7 +139,7 @@ export const calendarScenes: Scene[] = [
   scene('calendar-request-notice', '/calendar?view=agenda', linked, async (page) => {
     await entry(page, 'The Winter Ledger').click()
     await page.locator('[data-calendar-action="request"]').click()
-    await page.locator('[data-calendar-notice]').waitFor()
+    await page.locator('[data-request-notice="done"]').waitFor()
   }, popup),
   // a show's Request: Request content's seasons dialog, the episode's season ticked
   scene('calendar-request-seasons', '/calendar?view=agenda', linked, async (page) => {

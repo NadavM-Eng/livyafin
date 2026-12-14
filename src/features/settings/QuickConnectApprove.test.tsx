@@ -1,4 +1,5 @@
 // The Quick Connect approve form (drawer page and Settings dialog): plain explanation, code field focused, answers in words.
+// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { initI18n } from '../../i18n'
@@ -27,39 +28,37 @@ const press = async () => {
 
 describe('approving a Quick Connect code', () => {
   it('says plainly what the code is for, and the code field has focus', () => {
-    render(<QuickConnectApprove />)
+    render(<QuickConnectApprove onApproved={() => {}} />)
     expect(screen.getByText(/Type the 6-digit code shown on the other device/)).toBeTruthy()
     expect(document.activeElement).toBe(field())
   })
 
   it('asks for 6 digits before asking the server', async () => {
-    render(<QuickConnectApprove />)
+    render(<QuickConnectApprove onApproved={() => {}} />)
     fireEvent.change(field(), { target: { value: '12a' } })
     await press()
     expect(screen.getByRole('alert').textContent).toBe('Code must be 6 digits')
     expect(authorize).not.toHaveBeenCalled()
   })
 
-  it('approves for the signed-in user and says so in place, ready for another code', async () => {
+  it('approves for the signed-in user and hands over to the page', async () => {
     authorize.mockResolvedValue({ data: true })
     const onApproved = vi.fn()
     render(<QuickConnectApprove onApproved={onApproved} />)
     fireEvent.change(field(), { target: { value: ' 123456 ' } })
     await press()
     expect(authorize).toHaveBeenCalledWith({ code: '123456', userId: 'u1' })
-    expect(screen.getByRole('status').textContent).toBe('That device is now signed in.')
-    expect(field().value).toBe('')
     expect(onApproved).toHaveBeenCalledTimes(1)
   })
 
   it('warns that nobody will ever ask for the code', () => {
-    render(<QuickConnectApprove />)
+    render(<QuickConnectApprove onApproved={() => {}} />)
     expect(screen.getByText(/Nobody will ever ask you for it/)).toBeTruthy()
   })
 
   it('an unknown or expired code gets a plain line, not a raw error', async () => {
     authorize.mockRejectedValue(Object.assign(new Error('Request failed with status code 404'), { response: { status: 404 } }))
-    render(<QuickConnectApprove />)
+    render(<QuickConnectApprove onApproved={() => {}} />)
     fireEvent.change(field(), { target: { value: '654321' } })
     await press()
     expect(screen.getByRole('alert').textContent).toBe("That code didn't work. Check it and try again; a code lasts 10 minutes.")

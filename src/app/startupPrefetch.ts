@@ -2,7 +2,7 @@
 import { queryClient } from '../api/queryClient'
 import { onSessionCandidate } from '../api/session'
 import { wholphinDisplayPrefsQuery, DEFAULT_DISPLAY_PREFS_ID, DISPLAY_PREFS_CLIENT } from '../features/common/displayPreferences'
-import { userViewsQuery } from '../features/common/libraries'
+import { userViewsQuery } from '../api/hooks/useUserViews'
 
 /**
  * Without this, these go out only after `GET /Users/Me` answered and the page has drawn: one more round trip before

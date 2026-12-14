@@ -15,10 +15,12 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, rmSync, readdirSync, mkdirSync, mkdtempSync, copyFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ensureChapters, expectedSegments } from './segments.mjs';
 import { buildGuideXml } from './guide.mjs';
 import { selectInstance } from './instances.mjs';
+import { readEnvLocal } from '../lib/env.ts';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { instance: INSTANCE, args: ARGS } = selectInstance();
@@ -31,18 +33,8 @@ const MEDIA = INSTANCE.media;
 const ENV_FILE = path.join(REPO, '.env.local');
 const URL_BASE = INSTANCE.url;
 const log = (...a) => console.log(INSTANCE.name === 'default' ? '[testserver]' : `[testserver:${INSTANCE.name}]`, ...a);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------------ .env.local
-function readEnv() {
-  const out = {};
-  if (!existsSync(ENV_FILE)) return out;
-  for (const line of readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
-    if (m) out[m[1]] = m[2].replace(/^["']|["']$/g, '');
-  }
-  return out;
-}
 function setEnv(key, value) {
   let text = existsSync(ENV_FILE) ? readFileSync(ENV_FILE, 'utf8') : '';
   const re = new RegExp(`^${key}=.*$`, 'm');
@@ -52,7 +44,7 @@ function setEnv(key, value) {
 }
 const strongPassword = () => randomBytes(18).toString('base64url');
 function ensureEnv() {
-  const env = readEnv();
+  const env = readEnvLocal();
   const defaults = {
     [INSTANCE.envUrl]: URL_BASE, TESTSRV_ADMIN_USER: 'admin', TESTSRV_USER: 'tester', TESTSRV_USER2: 'Casey Rivera',
   };
@@ -199,9 +191,10 @@ async function ensureLiveTv(env, adminToken) {
   const lines = ['#EXTM3U'];
   names.forEach(([n, name, grp], i) => {
     const m = movies.Items.find((x) => x.Name.includes(sources[i]));
-    if (m) lines.push(`#EXTINF:-1 tvg-id="${n}" tvg-name="${name}" tvg-chno="${n}" group-title="${grp}",${name}`, `http://127.0.0.1:8096/Videos/${m.Id}/stream?static=true&api_key=${env.API_KEY}`);
+    if (m) lines.push(`#EXTINF:-1 tvg-id="${n}" tvg-name="${name}" tvg-chno="${n}" group-title="${grp}",${name}`, `http://127.0.0.1:8096/Videos/${m.Id}/stream?static=true&ApiKey=${env.API_KEY}`);
   });
-  // the M3U carries this server's own API key, so each instance has its own copy (INSTANCE.m3u)
+  // the M3U carries this server's own API key, so each instance has its own copy (INSTANCE.m3u); named `ApiKey`,
+  // the only name Jellyfin 12 accepts (10.11 takes both)
   const m3uFile = INSTANCE.hostPath(INSTANCE.m3u);
   mkdirSync(path.dirname(m3uFile), { recursive: true });
   writeFileSync(m3uFile, lines.join(String.fromCharCode(10)) + String.fromCharCode(10));
@@ -511,7 +504,7 @@ async function ensureRecordings(admin) {
 // Jellyfin core cannot create segments; they come from segment-provider plugins. "Chapter Segments Provider" (official, jellyfin
 // repo) derives them from chapter names, which is cheap (no audio fingerprinting). Pinned to 4.0.0.0, the 10.11 build.
 // Installed through Jellyfin's own package API (checksum-verified by the server) into this throwaway container only.
-const SEGMENT_PLUGIN = { name: 'Chapter Segments Provider', guid: '698b6f33-14ca-49b5-9d79-fc3c0ab941f5', version: '4.0.0.0' };
+const SEGMENT_PLUGIN = { name: 'Chapter Segments Provider', guid: '698b6f33-14ca-49b5-9d79-fc3c0ab941f5', version: INSTANCE.name === 'jf12' ? '5.0.0.0' : '4.0.0.0' }; // 4.0.0.0 is NotSupported on Jellyfin 12
 const guidKey = (g) => String(g).replace(/-/g, '').toLowerCase();
 const SEGMENT_TICKS = 1e7;
 

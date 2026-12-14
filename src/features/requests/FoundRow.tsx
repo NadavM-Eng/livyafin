@@ -1,17 +1,17 @@
 // A search result on the Request content page: a film or a show with its status from Seerr (and the person's own requests), "Film · 2025" or "Show · 2026 · 4 seasons", and its one button.
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslate } from '../common/useTranslate'
-import { availabilityFrom, yearOfDate, type MediaRequest, type TvDetails } from '../../api/seerr'
-import { itemDestinationHref } from '../discover/links'
-import { useTitleDetails, type FoundTitle } from './requestQueries'
-import { filmRowState, seasonCount, seasonRows, showRowState } from './requestStatus'
-import { filmLine, showLine, statusSubLine } from './requestText'
+import { availabilityFrom, type FoundTitle, type MediaRequest, type TvDetails, useTitleDetails, yearOfDate } from '../../api/seerr'
+import { itemDestinationHref } from '../common/requests/links'
+import { filmRowState, seasonCount, seasonRows, showRowState } from '../common/requests/requestStatus'
+import { filmLine, showLine, statusSubLine } from '../common/requests/requestText'
+import { useNearScreen } from './useNearScreen'
 import { useRequestsUi } from './requestsUi'
 import { RowButton } from './RowButton'
-import { StatusLine } from './StatusLine'
+import { StatusLine } from '../common/requests/StatusLine'
 import { TitleRow } from './TitleRow'
 import { applyOverride } from './rowOverride'
-import { titleKey } from './useRequestFlow'
+import { titleKey } from '../common/requests/useRequestFlow'
 
 /** Requests known for one title: Seerr's own list on its details (everyone's), then the person's own. */
 function requestsFor(type: 'movie' | 'tv', id: number, tv: TvDetails | undefined, mine: readonly MediaRequest[]): MediaRequest[] {
@@ -24,8 +24,11 @@ export function FoundRow({ item }: { item: FoundTitle }) {
   const { t } = useTranslate()
   const ui = useRequestsUi()
   const isTv = item.type === 'tv'
-  // a show's season count and season statuses come with its details
-  const details = useTitleDetails('tv', item.id, isTv)
+  // a show's season count and season statuses come with its details, asked for once the row is within a screen of
+  // being seen (a search lists up to 20 titles)
+  const [rowEl, setRowEl] = useState<HTMLDivElement | null>(null)
+  const near = useNearScreen(isTv ? rowEl : null)
+  const details = useTitleDetails('tv', item.id, { enabled: isTv && near })
   const tv = isTv ? details.data : undefined
   const seasons = useMemo(() => (tv ? seasonRows(tv, false) : null), [tv])
   const key = titleKey(item.type, item.id)
@@ -43,6 +46,7 @@ export function FoundRow({ item }: { item: FoundTitle }) {
 
   return (
     <TitleRow
+      ref={setRowEl}
       variant="result"
       rowKey={key}
       posterUrl={item.posterUrl}
@@ -55,7 +59,7 @@ export function FoundRow({ item }: { item: FoundTitle }) {
           action={row.action}
           sent={sent}
           busy={ui.flow.busy.has(key)}
-          onRequest={(is4k) => void ui.flow.requestFilm(ref, is4k)}
+          onRequest={(is4k) => void ui.flow.requestFilm(ref, { is4k })}
           onSeasons={() => ui.openSeasons({ id: item.id, title: item.title ?? '', posterUrl: item.posterUrl, year })}
           onCancel={() => row.cancelId != null && void ui.flow.cancel(ref, row.cancelId)}
           onPlay={() => item.jellyfinItemId && ui.play(item.type, item.jellyfinItemId, item.id)}
