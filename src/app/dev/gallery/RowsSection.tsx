@@ -1,8 +1,7 @@
-// The gallery's setting rows and list rows: the TV kit's Settings rows (ClickPreference, SwitchPreference, ChoicePreference, SliderPreference) and ListItem beside the admin kit's SettingRow, FormRow, SwitchRow and ProviderList.
+// The gallery's setting rows and list rows: the one row (FormRow, with SwitchRow, its link and "Saved" forms) and the Settings rows drawn with it (ClickPreference, SwitchPreference, ChoicePreference, SliderPreference), beside the TV kit's ListItem and the admin's own rows.
 import { useTranslation } from 'react-i18next'
 import { FormRow, RowValue, SwitchRow } from '../../../ui/web/FormRow'
 import { ProviderList } from '../../../features/admin/ui/ProviderList'
-import { SettingRow } from '../../../ui/web/SettingRow'
 import { TextInput } from '../../../ui/web/TextInput'
 import { MaterialIcon } from '../../../ui/icons/MaterialIcon'
 import { ListItem } from '../../../ui/overlays/ListItem'
@@ -22,16 +21,16 @@ export function RowsSection() {
     <GallerySection id="rows" title="Setting rows and list rows">
         <Specimen
           wide
-          kit="TV"
+          kit="web"
           name="ClickPreference"
           file="src/ui/prefs/ClickPreference.tsx"
-          note="a Settings row"
+          note="a Settings row (the kit's FormRow)"
           states="interactive"
           render={(l) => <ClickPreference id={`cp-${String(l.disabled)}`} title={t('subtitles')} summary={t('enabled')} onClick={noop} disabled={l.disabled} />}
         />
         <Specimen
           wide
-          kit="TV"
+          kit="web"
           name="SwitchPreference"
           file="src/ui/prefs/SwitchPreference.tsx"
           states={['default', 'on', 'hover', 'focus']}
@@ -39,18 +38,18 @@ export function RowsSection() {
         />
         <Specimen
           wide
-          kit="TV"
+          kit="web"
           name="ChoicePreference"
           file="src/ui/prefs/ChoicePreference.tsx"
-          note="opens DialogPopup"
+          note="ends in a drop-down (the TV's list after a touch)"
           states={['default', 'hover', 'focus']}
           render={() => (
-            <ChoicePreference id="chp" title={t('subtitles')} summary={t('enabled')} options={[{ label: t('enabled') }, { label: t('disabled') }]} selectedIndex={0} onSelect={noop} />
+            <ChoicePreference id="chp" title={t('subtitles')} options={[{ label: t('enabled') }, { label: t('disabled') }]} selectedIndex={0} onSelect={noop} />
           )}
         />
         <Specimen
           wide
-          kit="TV"
+          kit="web"
           name="SliderPreference"
           file="src/ui/prefs/SliderPreference.tsx"
           states={['default', 'hover', 'focus']}
@@ -69,23 +68,23 @@ export function RowsSection() {
         <Specimen
           wide
           kit="web"
-          name="SettingRow"
-          file="src/ui/web/SettingRow.tsx"
+          name="FormRow · Saved"
+          file="src/ui/web/FormRow.tsx"
           note="the 'on' cell is the row after a save"
           states={['default', 'on', 'hover', 'focus']}
           render={(l) => (
-            <SettingRow label={t('subtitles')} help={t('name')} saved={l.on}>
+            <FormRow as="label" label={t('subtitles')} help={t('name')} saved={l.on}>
               <Switch checked onChange={noop} label={t('subtitles')} />
-            </SettingRow>
+            </FormRow>
           )}
         />
         <Specimen
           wide
           kit="web"
-          name="SettingRow · link"
-          file="src/ui/web/SettingRow.tsx"
+          name="FormRow · link"
+          file="src/ui/web/FormRow.tsx"
           states={['default', 'hover', 'focus']}
-          render={() => <SettingRow label={t('settings')} help={t('name')} to="/dev/gallery" />}
+          render={() => <FormRow label={t('settings')} help={t('name')} to="/dev/gallery" />}
         />
         <Specimen
           wide

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
-import { getAppConfig } from '../../api/config'
+import { lockedToOwnServer } from '../../api/config'
 import { removeServer, selectServer, type SavedServer } from '../../api/session'
 import { nav } from '../../app/nav'
 import { toast } from '../../app/toast'
@@ -37,7 +37,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /**
  * Select Server (SwitchServerContent + SwitchServerViewModel): saved servers as circles with live status,
  * Add Server last, long-press / right-click menu (Switch servers, Delete), version or connection message of
- * the focused server at the bottom. Preset deployments (/config.json serverUrl) never show this page.
+ * the focused server at the bottom. Preset deployments (/config.json serverUrl) show this page only with
+ * `otherServers`, where the site's own server is the way back and cannot be deleted.
  */
 export default function ServerListPage() {
   const { t } = useTranslation()
@@ -52,7 +53,7 @@ export default function ServerListPage() {
   const [showAdd, setShowAdd] = useState(false)
   const [menu, setMenu] = useState<{ server: SavedServer; point: MenuAt | null } | null>(null)
   const row = useRef<HTMLDivElement>(null)
-  const preset = !!getAppConfig().serverUrl
+  const presetId = useSessionStore((s) => s.presetServerId)
 
   // Initial focus on the first card (the Add Server card when there are none).
   // After a delete (upstream removeServer -> init(), whose LaunchedEffect(loading) refocuses) as well.
@@ -61,7 +62,7 @@ export default function ServerListPage() {
     focusInitialCard(row.current)
   }, [focusFirst])
 
-  if (preset) return <Navigate to={nav.users(next)} replace />
+  if (lockedToOwnServer()) return <Navigate to={nav.users(next)} replace />
 
   const switchServer = async (server: SavedServer) => {
     const result = await probe(server)
@@ -101,17 +102,21 @@ export default function ServerListPage() {
       leading: <FaIcon name="arrow_left_arrow_right" size={20} />,
       onSelect: () => void switchServer(server),
     },
-    {
-      key: 'delete',
-      headline: t('delete'),
-      leading: <MaterialIcon name="delete" />,
-      leadingColor: 'var(--fx-delete-red)',
-      onSelect: () => {
-        removeServer(server.id)
-        setFocusedIndex(0)
-        setFocusFirst((n) => n + 1)
-      },
-    },
+    ...(server.id === presetId
+      ? []
+      : [
+          {
+            key: 'delete',
+            headline: t('delete'),
+            leading: <MaterialIcon name="delete" />,
+            leadingColor: 'var(--fx-delete-red)',
+            onSelect: () => {
+              removeServer(server.id)
+              setFocusedIndex(0)
+              setFocusFirst((n) => n + 1)
+            },
+          },
+        ]),
   ]
 
   return (

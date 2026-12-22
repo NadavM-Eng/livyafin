@@ -89,6 +89,7 @@ export function peopleListError(t: TFunction, err: unknown): string {
 /** The exception line under an error message (upstream shows `exception.localizedMessage`). */
 export function errorDetail(t: TFunction, err: unknown): string | null {
   if (err instanceof SessionError) {
+    if (err.kind === 'saved-elsewhere') return t('web_error_server_saved', { address: ltr(err.message) })
     // Errors built without a message carry their kind as message: show the readable text instead.
     if (err.message === err.kind) return issueKey[err.kind] ? t(issueKey[err.kind]) : null
     return err.message || null

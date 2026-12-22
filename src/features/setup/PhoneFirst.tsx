@@ -1,5 +1,6 @@
 // "Sign in with your phone" (boards FP-First, FP-Phone-First): Jellyfin's Quick Connect code in big digits, three steps, and "New code"; a signed-in phone lets this screen in, no new password needed.
 import { useTranslation } from 'react-i18next'
+import { onOtherServer } from '../../api/config'
 import type { QcAnnounceBody } from '../../api/qcPopup/types'
 import type { SavedServer } from '../../api/session'
 import { toast } from '../../app/toast'
@@ -65,7 +66,7 @@ export function PhoneFirst({ server, onSignedIn, person = null }: PhoneFirstProp
         ))}
       </ol>
       {/* owner: a phone already signed in can scan this instead of typing the code */}
-      {code && <QuickConnectQr code={code} />}
+      {code && !onOtherServer() && <QuickConnectQr code={code} />}
       <div className={styles.status} role="status">
         {failed ? (
           <span className={styles.statusText}>{failed === 'expired' ? t('web_quick_connect_expired') : t('web_quick_connect_error')}</span>

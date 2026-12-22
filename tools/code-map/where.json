@@ -2548,12 +2548,12 @@
   },
   {
     "area": "Customize home",
-    "see": "A line that opens a pick-one popup in Customize home (e.g. image type, aspect ratio, click behavior)",
+    "see": "A pick-one line in Customize home (e.g. image type, aspect ratio, click behavior): a drop-down at its end",
     "files": [
       "src/ui/prefs/ChoicePreference.tsx",
-      "src/ui/overlays/DialogPopup.tsx"
+      "src/ui/web/Select.tsx"
     ],
-    "find": "the Settings choice row (as on the TV); data-pref-id homeClickToPlay or the row option's key; the popup opens on the current value"
+    "find": "the Settings choice row; data-pref-id homeClickToPlay or the row option's key; the drop-down shows the current value"
   },
   {
     "area": "Customize home",
@@ -4889,14 +4889,15 @@
   },
   {
     "area": "Settings",
-    "see": "A plain row in Settings: title, grey summary underneath, how it looks on hover and focus",
+    "see": "A row in Settings (and View options, Customize home): title, grey summary underneath, a switch, drop-down or slider at its end, how it looks on hover and focus",
     "files": [
       "src/ui/prefs/ClickPreference.tsx",
-      "src/ui/prefs/Preference.module.css",
-      "src/ui/overlays/ListItem.tsx"
+      "src/ui/web/FormRow.tsx",
+      "src/ui/web/FormRow.module.css",
+      "src/ui/prefs/Preference.module.css"
     ],
-    "find": "data-pref-id=\"<id>\" on the row div; classes .row, .item, .title, .summary",
-    "note": "Every other row type is built on this one"
+    "find": "data-pref-id=\"<id>\" on the row's wrapper; the row itself is FormRow (data-admin-row)",
+    "note": "Every Settings row type is built on this one, and it draws the app's one setting row (FormRow, owner card 32)"
   },
   {
     "area": "Settings",
@@ -4923,15 +4924,15 @@
   },
   {
     "area": "Settings",
-    "see": "The popup list for a choice row (Playback speed style lists, Max resolution...): the options with a dot at the left of the chosen one",
+    "see": "A choice row's list (Max resolution, Subtitle mode...): a drop-down with a check on the chosen one and the option's explanation under it; after a touch the TV's list with a dot",
     "files": [
       "src/ui/prefs/ChoicePreference.tsx",
-      "src/ui/overlays/DialogPopup.tsx",
-      "src/ui/overlays/DialogPopup.module.css",
-      "src/ui/overlays/SelectedDot.tsx"
+      "src/ui/web/Select.tsx",
+      "src/ui/web/Select.module.css",
+      "src/ui/overlays/DialogPopup.tsx"
     ],
-    "find": "a data-pref-id row that opens a dialog; search ChoicePreference",
-    "note": "The popup's background, width and list look are in DialogPopup.module.css and are shared with the player menus and the language list"
+    "find": "a data-pref-id row with a drop-down (role combobox); search ChoicePreference",
+    "note": "The drop-down is the app's one Select (admin pages too); after a touch it opens the TV's list (DialogPopup with the selected dot)"
   },
   {
     "area": "Settings",
@@ -6280,14 +6281,15 @@
     "find": "/dev/plugin-host?plugin=<id>&page=<name> or ?test=hostile (dev server only)"
   },
   {
-    "area": "Admin",
-    "see": "Admin tooltip on any element (hover 0.3 s, keyboard focus, tap), instead of the browser's title bubble",
+    "area": "Dialogs and menus",
+    "see": "The tooltip on any element of any page (hover 0.3 s, keyboard focus at once, tap; a title line; only-when-cut; a row's mark while the row has focus; inside the full-screen player too), instead of the browser's title bubble",
     "files": [
       "src/ui/web/TipLayer.tsx",
       "src/ui/web/tipPlacement.ts",
-      "src/ui/web/HelpMark.tsx"
+      "src/ui/web/HelpMark.tsx",
+      "src/app/layouts.tsx"
     ],
-    "find": "Put data-tip (data-tip-title, data-tip-when=\"overflow\", data-tip-arrow=\"none\") on the element"
+    "find": "Put data-tip (data-tip-title, data-tip-when=\"overflow\", data-tip-arrow=\"none\", data-tip-row) on the element; the TV buttons' title prop becomes data-tip; mounted once in RootLayout"
   },
   {
     "area": "Admin",
@@ -6508,9 +6510,9 @@
   },
   {
     "area": "Calendar",
-    "see": "The calendar's pop-ups: the hover bubble, the \"N more\" day list, the view menu, the right-click menu, the filter panel (a bottom sheet on phones)",
+    "see": "The calendar's pop-ups: the hover tip (title, episode line, type and date), the \"N more\" day list, the view menu, the right-click menu, the filter panel (a bottom sheet on phones)",
     "files": [
-      "src/features/calendar/HoverBubble.tsx",
+      "src/features/calendar/entryText.ts",
       "src/features/calendar/DayListPopup.tsx",
       "src/features/calendar/ViewMenu.tsx",
       "src/features/calendar/EntryMenu.tsx",
@@ -6522,8 +6524,8 @@
       "src/features/calendar/CalModal.tsx",
       "src/features/calendar/CalendarOverlays.tsx"
     ],
-    "find": "Inspect: data-calendar-popup=\"view|filters|menu|day-list|details\", data-calendar-bubble, data-calendar-chip",
-    "note": "the bubble shows after 400 ms and hides 100 ms after leaving (calendarUiContext.ts); changes in the filter panel apply at once"
+    "find": "Inspect: data-calendar-popup=\"view|filters|menu|day-list|details\", the entry's data-tip / data-tip-title, data-calendar-chip",
+    "note": "the hover tip is the app's TipLayer (0.3 s); changes in the filter panel apply at once"
   },
   {
     "area": "Calendar",
@@ -6571,7 +6573,7 @@
       "src/lib/useNow.ts",
       "src/features/calendar/calendarShortcuts.ts"
     ],
-    "find": "film days (00:00 UTC) are re-anchored in eventTime(); the week start is resolveWeekStart(plugin setting, locale)"
+    "find": "film days (00:00 UTC) are re-anchored in eventTime(); the week start is localeWeekStart(app language), not the plugin setting"
   },
   {
     "area": "Calendar",

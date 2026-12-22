@@ -40,22 +40,6 @@ export function daysBetween(start: Date, end: Date): string[] {
 
 // ---- first day of the week -------------------------------------------------------------------
 
-const DAY_NAMES: Record<string, Weekday> = {
-  sunday: 0,
-  monday: 1,
-  tuesday: 2,
-  wednesday: 3,
-  thursday: 4,
-  friday: 5,
-  saturday: 6,
-}
-
-/** The plugin's `CalendarFirstDayOfWeek` (an English day name) as a weekday, or null when missing or unknown. */
-export function weekdayFromName(name: string | null | undefined): Weekday | null {
-  if (!name) return null
-  return DAY_NAMES[name.trim().toLowerCase()] ?? null
-}
-
 // Used when the browser has no Intl week data (Firefox before getWeekInfo). Regions from CLDR's weekData.
 const SUNDAY_REGIONS = new Set(['US', 'CA', 'IL', 'JP', 'BR', 'MX', 'IN', 'PH', 'KR', 'TW', 'HK', 'ZA', 'AU', 'SA', 'PT', 'TH', 'ID'])
 const SATURDAY_REGIONS = new Set(['AE', 'AF', 'BH', 'DJ', 'DZ', 'EG', 'IQ', 'IR', 'JO', 'KW', 'LY', 'OM', 'QA', 'SD', 'SY'])
@@ -67,7 +51,11 @@ interface WeekInfo {
 }
 type LocaleWithWeek = Intl.Locale & { getWeekInfo?: () => WeekInfo; weekInfo?: WeekInfo }
 
-/** The locale's own first day of the week: Intl's week data when the browser has it, else a CLDR-based table. Hebrew: Sunday. */
+/**
+ * The week's first day, from the app's language and region: Intl's week data when the browser has it, else a CLDR-based
+ * table. Hebrew and US English: Sunday. The plugin's `CalendarFirstDayOfWeek` is not used: one server-wide day cannot
+ * suit every viewer, and a Hebrew week starts on Sunday (owner, 2026-12-22).
+ */
 export function localeWeekStart(locale: string | null | undefined): Weekday {
   const tag = locale || 'en'
   try {
@@ -84,11 +72,6 @@ export function localeWeekStart(locale: string | null | undefined): Weekday {
   if (SUNDAY_REGIONS.has(region)) return 0
   if (SATURDAY_REGIONS.has(region)) return 6
   return 1
-}
-
-/** The plugin's setting first (the admin's wish for every user), else the locale's own week start. */
-export function resolveWeekStart(pluginSetting: string | null | undefined, locale: string | null | undefined): Weekday {
-  return weekdayFromName(pluginSetting) ?? localeWeekStart(locale)
 }
 
 // ---- ranges ---------------------------------------------------------------------------------

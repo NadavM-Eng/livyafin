@@ -8,12 +8,12 @@ import { notice } from '../ui/notices'
 import { NumberField } from '../../../ui/web/NumberField'
 import { DashPage, PageBar } from '../ui/PageBar'
 import { Panel, PanelGrid } from '../ui/Panel'
-import { SettingRow } from '../../../ui/web/SettingRow'
 import { useChangeSignupSettings, useSetSignupsOpen, useSignupSettings, useSignupsLive } from './signupQueries'
 import { languageName } from './signupsModel'
 import styles from './Signups.module.css'
 import { BlockError, BlockLoading } from '../ui/BlockStates'
 import { Switch } from '../../../ui/inputs/Switch'
+import { FormRow } from '../../../ui/web/FormRow'
 
 /** A limit is saved this long after the last keystroke. */
 const SAVE_AFTER_MS = 700
@@ -55,16 +55,16 @@ export default function SignupSettingsPage() {
             <BlockLoading />
           ) : (
             <div className={styles.settings}>
-              <SettingRow label={t('web_admin_signups_open')}>
+              <FormRow as="label" label={t('web_admin_signups_open')}>
                 <Switch
                   checked={s.open}
                   disabled={setOpen.isPending}
                   label={t('web_admin_signups_open')}
                   onChange={(next) => setOpen.mutate(next, { onSuccess: (saved) => notice(t(saved.open ? 'web_admin_signups_opened' : 'web_admin_signups_closed')) })}
                 />
-              </SettingRow>
+              </FormRow>
               <LimitRow settings={s} field="maxPending" label={t('web_admin_signups_limit')} />
-              <SettingRow label={t('web_admin_signups_reset_open')}>
+              <FormRow as="label" label={t('web_admin_signups_reset_open')}>
                 <Switch
                   checked={s.resetOpen}
                   disabled={setResetOpen.isPending}
@@ -73,21 +73,21 @@ export default function SignupSettingsPage() {
                     setResetOpen.mutate(next, { onSuccess: (saved) => notice(t(saved.resetOpen ? 'web_admin_signups_reset_opened' : 'web_admin_signups_reset_closed')) })
                   }
                 />
-              </SettingRow>
+              </FormRow>
               <LimitRow settings={s} field="maxPendingResets" label={t('web_admin_signups_reset_limit')} />
               <LimitRow settings={s} field="lockoutAfter" label={t('web_admin_signups_lockout')} help={t('web_admin_signups_lockout_help')} emptyMeans={-1} placeholder={t('web_admin_signups_lockout_never')} />
-              <SettingRow label={t('web_admin_signups_note_setting')} as="div">
+              <FormRow label={t('web_admin_signups_note_setting')}>
                 <span className={styles.fixed}>{t('web_admin_signups_required')}</span>
-              </SettingRow>
-              <SettingRow label={t('web_admin_signups_languages')} as="div">
+              </FormRow>
+              <FormRow label={t('web_admin_signups_languages')}>
                 <span className={styles.fixed}>{s.languages.map(languageName).join(', ')}</span>
-              </SettingRow>
-              <SettingRow label={t('web_admin_signups_email_setting')}>
+              </FormRow>
+              <FormRow as="label" label={t('web_admin_signups_email_setting')}>
                 <Switch checked={s.askEmail} disabled label={t('web_admin_signups_email_setting')} />
-              </SettingRow>
-              <SettingRow label={t('web_admin_signups_hidden_setting')} as="div">
+              </FormRow>
+              <FormRow label={t('web_admin_signups_hidden_setting')}>
                 <span className={styles.fixed}>{t('web_admin_signups_hidden_value')}</span>
-              </SettingRow>
+              </FormRow>
             </div>
           )}
         </Panel>
@@ -125,7 +125,7 @@ function LimitRow({ settings, field, label, help, emptyMeans, placeholder }: { s
   }, [draft, current, save, emptyMeans])
 
   return (
-    <SettingRow label={label} help={help} saved={saved && draft === undefined}>
+    <FormRow as="label" label={label} help={help} saved={saved && draft === undefined}>
       <NumberField
         value={draft === undefined ? shown : emptyMeans != null && draft === emptyMeans ? null : draft}
         onChange={(v) => {
@@ -139,6 +139,6 @@ function LimitRow({ settings, field, label, help, emptyMeans, placeholder }: { s
         max={1000}
         integer
       />
-    </SettingRow>
+    </FormRow>
   )
 }

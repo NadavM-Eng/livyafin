@@ -5,7 +5,7 @@ import styles from './PlaybackButton.module.css'
 export interface PlaybackButtonProps {
   icon: ReactNode
   label: string
-  /** shown as the tooltip, e.g. "Pause (K)" */
+  /** shown as the tooltip (the app's TipLayer, also in full screen), e.g. "Pause (K)" */
   title?: string
   onClick: () => void
   disabled?: boolean
@@ -37,7 +37,7 @@ export function PlaybackButton({ icon, label, title, onClick, disabled, focusDef
       type="button"
       className={clsx(styles.button, flat && styles.flat, className)}
       aria-label={label}
-      title={title ?? label}
+      data-tip={title ?? label}
       aria-disabled={disabled || undefined}
       aria-pressed={pressed}
       aria-haspopup={expanded == null ? undefined : 'dialog'}

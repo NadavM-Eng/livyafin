@@ -501,6 +501,7 @@
   "web_reset_err_who": "Please say who you are and how they can reach you.",
   "web_forget_on_device": "Forget on this device",
   "web_login_needs_pin": "Asks for a PIN",
+  "web_error_server_saved": "You already have this server, at {{address}}. Pick it in the server list, or delete it there first to use another address.",
   "web_add_server_not_found": "No Jellyfin server answered at this address. Check it and try again.",
   "login_credentials_expired": "Your sign-in has expired. Please sign in again.",
   "web_qc_popup_title": "Someone wants to sign in as you",

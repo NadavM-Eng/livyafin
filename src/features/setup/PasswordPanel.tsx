@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { loginWithPassword, SessionError, type SavedServer } from '../../api/session'
+import { signupAvailable } from '../../api/signup'
 import { patchUser } from '../../stores/session'
 import { nav } from '../../app/nav'
 import { toast } from '../../app/toast'
@@ -42,7 +43,8 @@ type PanelError = { message: string; detail?: string | null; locked?: boolean }
 export function PasswordPanel({ server, name, personId = null, initialUsername = '', requireLogin = false, onBack, onSuccess }: PasswordPanelProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const resetsOpen = useSignupInfo().data?.resetOpen === true
+  // the cached answer outlives a change of server: sign-up and resets are the site's own server's
+  const resetsOpen = useSignupInfo().data?.resetOpen === true && signupAvailable()
   const another = name == null
   const [username, setUsername] = useState(another ? initialUsername : name)
   const [password, setPassword] = useState('')

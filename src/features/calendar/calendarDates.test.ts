@@ -1,6 +1,6 @@
 // Local-day arithmetic of the calendar across time zones, DST changes and week starts.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { daysBetween, eventTime, fetchRange, fromDayKey, localeWeekStart, resolveWeekStart, startOfWeek, stepAnchor, viewRange, weekdayFromName } from './calendarDates'
+import { daysBetween, eventTime, fetchRange, fromDayKey, localeWeekStart, startOfWeek, stepAnchor, viewRange } from './calendarDates'
 import { addDays, dayKey } from '../../lib/localDay'
 
 /** Runs the tests of a block in a time zone (Node applies a new TZ at once). */
@@ -84,24 +84,14 @@ describe('DST changes', () => {
 })
 
 describe('first day of the week', () => {
-  it('reads the plugin setting', () => {
-    expect(weekdayFromName('Monday')).toBe(1)
-    expect(weekdayFromName(' sunday ')).toBe(0)
-    expect(weekdayFromName('Lundi')).toBeNull()
-    expect(weekdayFromName(null)).toBeNull()
-  })
-  it('falls back to the locale: Sunday in Hebrew and US English, Monday in British English and German, Saturday in Egyptian Arabic', () => {
+  it('comes from the app language: Sunday in Hebrew and (US) English, Monday in British English and German, Saturday in Egyptian Arabic', () => {
     expect(localeWeekStart('he')).toBe(0)
+    expect(localeWeekStart('en')).toBe(0)
     expect(localeWeekStart('he-IL')).toBe(0)
     expect(localeWeekStart('en-US')).toBe(0)
     expect(localeWeekStart('en-GB')).toBe(1)
     expect(localeWeekStart('de')).toBe(1)
     expect(localeWeekStart('ar-EG')).toBe(6)
-  })
-  it('lets the plugin setting win over the locale', () => {
-    expect(resolveWeekStart('Monday', 'he')).toBe(1)
-    expect(resolveWeekStart(null, 'he')).toBe(0)
-    expect(resolveWeekStart('', 'en-GB')).toBe(1)
   })
   it('finds the start of the week', () => {
     // Wednesday 25 November 2026

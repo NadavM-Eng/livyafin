@@ -178,7 +178,7 @@ export function RowListPage({ t, rows, source, titleOf, onAdd, onSource, onSetti
               ref={handleRef}
               className={styles.handle}
               aria-hidden
-              title={t('web_drag_to_reorder')}
+              data-tip={t('web_drag_to_reorder')}
               onPointerDown={(e) => onHandleDown(e, row.id)}
               // Android sends a long-press menu event while the finger rests on a picked-up row
               onContextMenu={(e) => {

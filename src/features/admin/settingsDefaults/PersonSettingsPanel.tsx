@@ -2,13 +2,13 @@
 import { useTranslation } from 'react-i18next'
 import { nav } from '../../../app/nav'
 import { Panel } from '../ui/Panel'
-import { SettingRow } from '../../../ui/web/SettingRow'
+import { FormRow } from '../../../ui/web/FormRow'
 
 export function PersonSettingsPanel({ userId }: { userId: string }) {
   const { t } = useTranslation()
   return (
     <Panel name="person-settings-link" title={t('web_admin_settings_app_title')}>
-      <SettingRow label={t('web_admin_settings_person_link')} help={t('web_admin_settings_person_link_help')} to={nav.admin.userSettings(userId)} />
+      <FormRow label={t('web_admin_settings_person_link')} help={t('web_admin_settings_person_link_help')} to={nav.admin.userSettings(userId)} />
     </Panel>
   )
 }

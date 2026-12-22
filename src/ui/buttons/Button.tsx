@@ -18,6 +18,7 @@ export type ButtonProps = {
   variant?: ButtonVariant
   /** Accessible name when the content is an icon. */
   label?: string
+  /** The hover and keyboard-focus tip (the app's TipLayer), never the browser's title bubble. */
   title?: string
   type?: 'button' | 'submit'
   className?: string
@@ -66,7 +67,7 @@ export function Button({
     ...data,
     className: cls,
     style,
-    title,
+    'data-tip': title,
     'aria-label': label,
     'aria-disabled': disabled || undefined,
     'data-focusable': true,

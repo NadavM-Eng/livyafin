@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { handleFieldExit } from './fieldExit'
 import styles from './TextInput.module.css'
 import { LineIcon } from './LineIcon'
-import { useTipProps } from './tipProps'
 
 export type TextInputProps = {
   value: string
@@ -81,7 +80,6 @@ export function TextInput({
   // a password field has an eye button that shows what was typed (board S-Overview-Users)
   const password = type === 'password'
   const [shown, setShown] = useState(false)
-  const eyeTip = useTipProps(t(shown ? 'web_login_hide_password' : 'web_login_show_password'))
   const wrapped = clearable || password || !!unit
   const data = Object.fromEntries(Object.entries(rest).filter(([k]) => k.startsWith('data-')))
   const size = { width: width === 'full' ? '100%' : width, maxWidth: '100%' }
@@ -150,7 +148,7 @@ export function TextInput({
           className={styles.clear}
           aria-label={t(shown ? 'web_login_hide_password' : 'web_login_show_password')}
           aria-pressed={shown}
-          {...eyeTip}
+          data-tip={t(shown ? 'web_login_hide_password' : 'web_login_show_password')}
           onClick={() => setShown((v) => !v)}
           disabled={disabled}
           data-admin-reveal-password

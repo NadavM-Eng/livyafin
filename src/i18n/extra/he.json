@@ -562,6 +562,7 @@
   "web_reset_err_who": "נא לכתוב מי אתם ואיך אפשר להשיג אתכם.",
   "web_forget_on_device": "הסרה מהמכשיר הזה",
   "web_login_needs_pin": "נדרש קוד",
+  "web_error_server_saved": "השרת הזה כבר שמור כאן, בכתובת {{address}}. אפשר לבחור אותו ברשימת השרתים, או למחוק אותו שם קודם כדי להשתמש בכתובת אחרת.",
   "web_add_server_not_found": "אף שרת Jellyfin לא ענה בכתובת הזו. כדאי לבדוק אותה ולנסות שוב.",
   "web_qc_popup_title": "מישהו רוצה להתחבר בשמך",
   "web_qc_popup_home": "ברשת הביתית שלך",

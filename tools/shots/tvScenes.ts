@@ -196,7 +196,7 @@ async function focusPlayerButton(page: Page, which: 'settings' | 'C' | 'A' | 'K'
   if (!(await page.locator('[data-seekbar]').isVisible())) await showControls(page)
   await page.evaluate((which) => {
     const all = Array.from(document.querySelectorAll<HTMLElement>('[data-player-strip] button'))
-    const b = which === 'settings' ? all.find((x) => x.dataset.playerButton === 'settings') : all.find((x) => (x.getAttribute('title') ?? '').endsWith(`(${which})`))
+    const b = which === 'settings' ? all.find((x) => x.dataset.playerButton === 'settings') : all.find((x) => (x.getAttribute('data-tip') ?? '').endsWith(`(${which})`))
     b?.focus()
   }, which)
   await page.waitForTimeout(200)

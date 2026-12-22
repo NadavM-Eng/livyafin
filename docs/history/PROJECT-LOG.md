@@ -2931,6 +2931,20 @@ Checked with typecheck, lint, 2,100 unit tests and pictures in English and Hebre
 
 **Live state.** Release `3395e27` is live. `5a3ee8e` is built and waits for the owner's yes. Everything after `5a3ee8e` is committed and not live.
 
+## Phase 66: One web look, the eighth public release, and the fixes after it (2026-12-13 to 2026-12-22)
+
+**What this phase is.** The controls of every web page became one kit, the documents were split into a living set and an archive, a privacy scan guards every push, and Livyafin went public under its new name. Then the owner's fixes from using it. 74 commits (`21458c1` to `e9f7919`).
+
+**One web kit.** Twelve steps moved the admin panel's controls to `src/ui/web` and made every web page use them: switches, buttons, confirms, checkboxes, fields, menus, dialogs (`415f29e` to `64c0360`), one tooltip (`44cd64e`, card d33). Admin settings pages are drawn from field lists (`667b3e9` to `85a948e`), and the player engine's reporting and fallback decisions are pure functions (`ce88fda`, `16f349b`). One setting row everywhere (`f4e4dd9`, card d32) was taken back for Settings after the owner saw it live: Settings has its original look (`ee092ad`), and the admin panel keeps the new row.
+
+**Guards.** The privacy scan and its pre-push hook (`5243af5`, `0e5076a`), tests for the layer rule and for theme colours, a named list of flaky browser tests, and `npm run check`.
+
+**The eighth public release** (2026-12-14, from `5680ebb`): the repository is called livyafin, and v0.1.0 has a Windows download.
+
+**Fixes after it.** The menu's bottom group no longer jumps or covers the last library (`0dc6d28`); a tab opened before a release reloads once instead of failing (`140a8a1`); the calendar's week starts on the app language's own day (`6644079`); a saved server keeps its address (`b36b0ed`, found by the security engineer while reviewing the next item, and possible only where people can add servers themselves); sound no longer crackles after an audio switch, a seek or a resume (`e9f7919`: the fault was in Mediabunny 1.66.5, inside the sound library; measured on the same episode, 61 of 224 blocks were damaged before and 4 of 220 after). The shared part of "Switch server" on the sign-in page is in and switched off (`93f6d7a`); its place and which servers it may offer are the owner's to choose.
+
+**Live state.** Release `e9f7919` is live, and the ninth public release, v0.1.1, carries the same app.
+
 ## What comes next
 
 *Updated on 2026-12-12 after phases 62 and 63. Updated on 2026-12-11 after phases 59 to 61. Updated on 2026-12-07 after phases 47 to 51. Updated on 2026-12-04 after phases 43 to 46. Rewritten on 2026-11-24 after phases 31 to 35. The earlier versions listed stage 2 of the final merge, the comparison pass, the README, merging and landing the comparison pass, the polish round, a small-fix round, the trial behind the reverse proxy, the removal of the merged branches, the question of what the finished desktop version includes and the publication as still to come; they are now phases 18, 23, 19, 25 to 28, 29, 30 and 31.*
@@ -3094,3 +3108,4 @@ The final documentation pass of 2026-11-18 is not a phase of its own: it wrote p
 | 63. Livyafin, the Windows download, the phone scaffold and the second less-code pass | the lead; the settings, frontend, sign-in, playback, admin and Android developers; the designer; the reviewer; the security engineer; a packaging agent | The rename to Livyafin, the client name, a Windows download (not published), the phone app scaffold, d15 to d21, a first-come lock queue, the second less-code pass (main chunk about −136 KB, Home 75 → 69 requests, redraws while idle down) | `8ce5ea1` to `8cd6ce4` |
 | 64. Forms, the admin kit, a faster player and the shared helpers | the lead; the sign-in, frontend, playback, admin and performance developers; the designer; the security engineer; the reviewer | d15, d22 and d25 built, one form kit, one admin pager and confirm, the player and the polls do less, wave B shared helpers (media queries, resize, wake lock, typing test), the Plays-by-library fix, two live releases (`0847e7c`, `3395e27`), `5a3ee8e` built | `90b8029` to `5a3ee8e` |
 | 65. Less code, pass 3, and the faster rows | the lead; the admin, settings, frontend, playback and performance developers; the designer; the security engineer; the reviewer | One anchored-overlay core, one admin dialog form, glyph table and page tabs, one progress reporter, one account-creation path, one name rule, one `postImage`, a virtual Now Playing queue, fewer reads on the admin and title pages; about 53 commits | `a20217c` to `08807af` |
+| 66. One web look, the eighth public release, and the fixes after it | the lead; the admin, settings, frontend, playback and sign-in developers; the designer; the security engineer | One web kit and one tooltip, admin pages from field lists, a living document set, a privacy scan before every push, Livyafin public with a Windows download, then the menu, stale-tab, calendar, saved-server and crackle fixes; v0.1.1 | `21458c1` to `e9f7919` |

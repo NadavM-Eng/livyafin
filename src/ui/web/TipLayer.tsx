@@ -1,9 +1,9 @@
-// The web kit's own tooltips in place of the browser's white title bubble (where it is mounted; elsewhere the kit keeps the title, tipProps.ts): any element with `data-tip` (optional `data-tip-title`, `data-tip-when="overflow"`, `data-tip-arrow="none"`) shows one after 0.3 s of hover, at once on keyboard focus, on a tap where it is not a link or button (and on help marks), stays while the pointer is over it, and Escape closes it.
+// The app's one tooltip, mounted once for every page (RootLayout) in place of the browser's white title bubble: any element with `data-tip` (optional `data-tip-title`, `data-tip-when="overflow"`, `data-tip-arrow="none"`, `data-tip-row`) shows one after 0.3 s of hover, at once on keyboard focus, on a tap where it is not a link or button (and on help marks), stays while the pointer is over it, and Escape closes it. The full-screen player makes the whole page full screen, so the tip shows there too.
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { lastInput } from '../lib/inputModality'
 import styles from './TipLayer.module.css'
 import { isCut, placeTip, type TipPlace } from './tipPlacement'
-import { useRegisterTipLayer } from './tipProps'
 
 export const TIP_DELAY_MS = 300
 /** The pointer may cross the gap between anchor and tooltip without it closing. */
@@ -17,9 +17,17 @@ interface Shown {
   arrow: boolean
   /** Shown by a tap: stays until the next tap. */
   pinned: boolean
+  /** Shown by keyboard focus: Escape closes it and goes on (a dialog under it closes too). */
+  byFocus?: boolean
 }
 
 const anchorOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? t.closest<HTMLElement>('[data-tip]') : null)
+/**
+ * Keyboard focus: the focused element's own tip, or the one marked `data-tip-row` (a mark in a row's title) inside it or
+ * in the setting row it belongs to (focus on the row's switch or drop-down).
+ */
+const focusAnchorOf = (t: EventTarget | null): HTMLElement | null =>
+  anchorOf(t) ?? (t instanceof Element ? (t.querySelector<HTMLElement>('[data-tip-row]') ?? t.closest('[data-admin-row]')?.querySelector<HTMLElement>('[data-tip-row]') ?? null) : null)
 const activates = (el: HTMLElement) => el.matches('a[href], button, input, select, textarea, [role="button"], [role="link"]') && !el.hasAttribute('data-tip-tap')
 
 function readTip(el: HTMLElement, pinned: boolean): Shown | null {
@@ -32,7 +40,6 @@ function readTip(el: HTMLElement, pinned: boolean): Shown | null {
 }
 
 export function TipLayer() {
-  useRegisterTipLayer()
   const [shown, setShown] = useState<Shown | null>(null)
   const [place, setPlace] = useState<TipPlace | null>(null)
   const tipRef = useRef<HTMLDivElement>(null)
@@ -79,18 +86,21 @@ export function TipLayer() {
       }
     }
     const onFocusIn = (e: FocusEvent) => {
-      const el = anchorOf(e.target)
-      if (!el || !(e.target instanceof Element) || !e.target.matches(':focus-visible')) return
-      show(readTip(el, false))
+      const el = focusAnchorOf(e.target)
+      // a person on the keyboard: a page that puts focus on its first button when it opens shows no tip to a mouse
+      if (!el || !(e.target instanceof Element) || !e.target.matches(':focus-visible') || lastInput() !== 'keyboard') return
+      const tip = readTip(el, false)
+      show(tip && { ...tip, byFocus: true })
     }
     const onFocusOut = (e: FocusEvent) => {
-      if (current.current && !current.current.pinned && anchorOf(e.target) === current.current.anchor) hide()
+      if (current.current && !current.current.pinned && focusAnchorOf(e.target) === current.current.anchor) hide()
     }
     const onDown = (e: PointerEvent) => {
       const cur = current.current
       if (inTip(e.target)) return
       const el = anchorOf(e.target)
-      if (e.pointerType === 'touch' && el && !activates(el)) {
+      // a decorative anchor (aria-hidden, a drag handle) gives no pinned tip to a finger
+      if (e.pointerType === 'touch' && el && !activates(el) && !el.closest('[aria-hidden="true"]')) {
         // a tap on the same anchor closes it again
         return show(cur?.anchor === el ? null : readTip(el, true))
       }
@@ -98,8 +108,9 @@ export function TipLayer() {
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && current.current) {
+        // a pointed-at or tapped tip closes on its own; one that came with keyboard focus goes with the key's own job
+        if (!current.current.byFocus) e.stopPropagation()
         hide()
-        e.stopPropagation()
       }
     }
     const onMove = () => current.current && !current.current.pinned && hide()
@@ -157,8 +168,14 @@ export function TipLayer() {
       data-admin-tip
       style={place ? { left: place.left, top: place.top, ['--tip-arrow-x' as string]: `${place.arrowX}px` } : { visibility: 'hidden', left: 0, top: 0 }}
     >
-      {shown.title && <span className={styles.title}>{shown.title}</span>}
-      <span className={styles.text}>{shown.text}</span>
+      {shown.title && (
+        <span className={styles.title} dir="auto">
+          {shown.title}
+        </span>
+      )}
+      <span className={styles.text} dir="auto">
+        {shown.text}
+      </span>
     </div>,
     document.body,
   )

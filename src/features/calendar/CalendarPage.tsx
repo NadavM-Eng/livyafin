@@ -9,7 +9,7 @@ import { useCalendarEvents, useEnhancedConfig, useMyRequestKeys } from './api'
 import { AgendaView } from './AgendaView'
 import { WebButton } from '../../ui/web/WebButton'
 import cal from '../../ui/webLook/webLook.module.css'
-import { fetchRange, fromDayKey, monthGridRange, resolveWeekStart, stepAnchor, viewRange } from './calendarDates'
+import { fetchRange, fromDayKey, localeWeekStart, monthGridRange, stepAnchor, viewRange } from './calendarDates'
 import { buildEntries, countReleases, groupByDay } from './calendarEntries'
 import { formatMonthName, formatPeriodTitle } from './calendarFormat'
 import { CalendarHeader } from './CalendarHeader'
@@ -61,7 +61,7 @@ function CalendarBody({ config, configState, retryConfig }: BodyProps) {
   const now = useNow(60_000)
   const state = useCalendarState(today)
   const { view, anchor, filters, collapse } = state
-  const weekStart = resolveWeekStart(config?.CalendarFirstDayOfWeek, locale)
+  const weekStart = localeWeekStart(locale)
   const [filterOpen, setFilterOpen] = useState(false)
 
   const visible = useMemo(() => viewRange(view, anchor, weekStart), [view, anchor, weekStart])

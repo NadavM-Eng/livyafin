@@ -1,6 +1,10 @@
+import { sameAddress } from '../lib/url'
+import { useSessionStore } from '../stores/session'
+
 /**
  * Deployment config served at /config.json (public/config.json, default `{}`).
- * - serverUrl: when set, the app is locked to this one Jellyfin server and skips the server list.
+ * - serverUrl: the site's own Jellyfin server. The app is locked to it and skips the server list, unless `otherServers`.
+ * - otherServers: people may sign in to other Jellyfin servers too.
  * - serverName: display name fallback until /System/Info/Public answers.
  * - seerrProxyPath: same-origin path that proxies Seerr (default /seerr-proxy).
  * - signup: our server has the sign-up and reset routes (/wh-api/signup; SIGNUP_ENABLED). Open or closed is their answer.
@@ -13,6 +17,7 @@
  */
 export interface AppConfig {
   serverUrl?: string
+  otherServers?: boolean
   serverName?: string
   seerrProxyPath?: string
   signup?: boolean
@@ -48,6 +53,7 @@ export async function loadAppConfig(): Promise<AppConfig> {
         const pub = str(r.publicUrl)
         config = {
           serverUrl: str(r.serverUrl),
+          otherServers: r.otherServers === true,
           serverName: str(r.serverName),
           seerrProxyPath: str(r.seerrProxyPath),
           signup: r.signup === true,
@@ -67,8 +73,19 @@ export async function loadAppConfig(): Promise<AppConfig> {
   return config
 }
 
+/** The site has its own server (`serverUrl`), and the one signed in to (else picked for sign-in) is at another address. */
+export function onOtherServer(): boolean {
+  const { current, selectedServerId, servers } = useSessionStore.getState()
+  const server = current?.server ?? (selectedServerId ? servers[selectedServerId] : undefined)
+  return !!config.serverUrl && !!server && !sameAddress(server.url, config.serverUrl)
+}
+
+/** The site has its own server and people may not pick another. */
+export const lockedToOwnServer = (): boolean => !!config.serverUrl && !config.otherServers
+
+/** On another server nothing the site adds exists: our server must never receive that server's token. */
 export function getAppConfig(): AppConfig {
-  return config
+  return onOtherServer() ? { serverUrl: config.serverUrl, otherServers: config.otherServers } : config
 }
 
 /** For tests and the dev tools. */

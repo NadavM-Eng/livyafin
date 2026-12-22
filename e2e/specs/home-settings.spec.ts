@@ -69,7 +69,7 @@ test('a finger that starts on a reorder handle scrolls the row list; resting on 
   const order = () => entries.evaluateAll((els) => els.map((e) => e.getAttribute('data-hs-key')))
   const top = () => entries.first().evaluate((e) => e.parentElement!.scrollTop)
   const handle = async (i: number) => {
-    const box = (await entries.nth(i).getByTitle('Drag to reorder').boundingBox())!
+    const box = (await entries.nth(i).locator('[data-tip="Drag to reorder"]').boundingBox())!
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   }
   const before = await order()

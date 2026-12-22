@@ -100,7 +100,7 @@ export function SongRow({
       </div>
       {trailingButtons}
       {onMore && (
-        <button type="button" className={styles.more} data-focusable aria-label={t('more')} title={t('more')} onClick={(e) => onMore(e.currentTarget)}>
+        <button type="button" className={styles.more} data-focusable aria-label={t('more')} data-tip={t('more')} onClick={(e) => onMore(e.currentTarget)}>
           <MaterialIcon name="more_vert" />
         </button>
       )}

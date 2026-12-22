@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
-import { getAppConfig } from '../../api/config'
+import { getAppConfig, lockedToOwnServer, onOtherServer } from '../../api/config'
 import { useQuickConnectEnabled } from '../../api/hooks/useQuickConnectEnabled'
 import { getUserImageUrl } from '../../api/images'
 import { clearSelectedServer, needsPin, type SavedUser } from '../../api/session'
@@ -53,7 +53,6 @@ export function SwitchUserScreen({ login }: { login: LoginRequest | null }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { server, presetPending, presetError, retry } = useSetupServer()
-  const preset = !!getAppConfig().serverUrl
   const current = useSessionStore((s) => s.current)
   const signedOut = useSessionStore((s) => s.signedOut)
   const { people, query: usersQuery } = useSignInPeople(server)
@@ -126,6 +125,7 @@ export function SwitchUserScreen({ login }: { login: LoginRequest | null }) {
   const message = loaded ? serverSupportedMessage(t, classifyServerVersion(version, 'UNKNOWN'), version) : null
   const host = hostOf(server.url)
   const few = people.length + 1 <= FEW_MAX
+  const other = onOtherServer()
   const anyoneOpen = selected != null
 
   const cells: ReactElement[] = visible.map((u, i) => (
@@ -201,10 +201,11 @@ export function SwitchUserScreen({ login }: { login: LoginRequest | null }) {
               <bdi>{server.name ?? host}</bdi>
               {server.name && (
                 <>
-                  <span aria-hidden className={styles.address}>
+                  {/* a server picks its own name: on any but the site's own, phones show the address too */}
+                  <span aria-hidden className={other ? undefined : styles.address}>
                     ·
                   </span>
-                  <bdi dir="ltr" className={styles.address}>
+                  <bdi dir="ltr" className={other ? undefined : styles.address}>
                     {host}
                   </bdi>
                 </>
@@ -218,7 +219,7 @@ export function SwitchUserScreen({ login }: { login: LoginRequest | null }) {
                   <span className={styles.phoneOnly}>{t('web_login_people_count', { count: people.length })}</span>
                 </>
               )}
-              {!preset && (
+              {!lockedToOwnServer() && (
                 <>
                   <span aria-hidden className={styles.phoneOnly}>
                     ·
@@ -290,7 +291,7 @@ export function SwitchUserScreen({ login }: { login: LoginRequest | null }) {
           <div className={styles.foot} hidden={soon}>
             {/* Without sign-up routes on this server: "Coming soon". With them: the form while open, no button while
                 closed (board SU-Closed). */}
-            {!requestShows && (!signupAvailable() || signupInfo.data?.open === true) && (
+            {!requestShows && !other && (!signupAvailable() || signupInfo.data?.open === true) && (
               <WebButton
                 kind="outline"
                 ref={createRef}

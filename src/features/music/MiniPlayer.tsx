@@ -100,7 +100,7 @@ export function MiniPlayer() {
       <div className={styles.progress} aria-hidden>
         <div className={styles.fill} style={{ width: `${pct}%` }} />
       </div>
-      <a href={href} className={styles.info} onClick={linkClick(href)} data-focusable title={t('now_playing')}>
+      <a href={href} className={styles.info} onClick={linkClick(href)} data-focusable data-tip={t('now_playing')}>
         <span className={styles.art}>{entry.imageUrl ? <img src={entry.imageUrl} alt="" draggable={false} /> : <FaIcon name="music" />}</span>
         <span className={styles.text}>
           <span className={styles.title} dir="auto">

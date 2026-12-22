@@ -1,4 +1,4 @@
-/* The mark after a Settings row's title and its bubble (board ST-App-Rows): a gold shield for "set by the administrator",
+/* The mark after a Settings row's title (board ST-App-Rows; its tip is the app's TipLayer): a gold shield for "set by the administrator",
    a light blue devices icon for "only on this device"; a 28px target around a 16px icon. */
 .mark {
   position: relative;
@@ -26,20 +26,4 @@
 
 :focus-visible .mark[data-pref-mark='device'] {
   color: var(--fx-admin-app-1);
-}
-
-/* Our own bubble, drawn above the page (PrefMark places it under the icon and inside the window). */
-.tip {
-  composes: t-bodySmall from global;
-  position: fixed;
-  z-index: 1000;
-  inline-size: max-content;
-  max-inline-size: min(260px, calc(100vw - 16px));
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--c-inverse-surface);
-  color: var(--c-inverse-on-surface);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
-  text-align: start;
-  pointer-events: none;
 }

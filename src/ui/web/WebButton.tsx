@@ -3,7 +3,6 @@ import clsx from 'clsx'
 import type { CSSProperties, MouseEvent, ReactNode, Ref } from 'react'
 import { Link } from 'react-router'
 import styles from './WebButton.module.css'
-import { useTipProps } from './tipProps'
 
 /** `text`, `textMuted`, `textDanger`: quiet text buttons (no fill, 8px corners), the admin Overview's look. */
 export type WebButtonKind = 'default' | 'primary' | 'danger' | 'outline' | 'text' | 'textMuted' | 'textDanger'
@@ -56,14 +55,13 @@ export function WebButton({
   ref,
   ...rest
 }: WebButtonProps) {
-  const tip = useTipProps(title)
   const data = Object.fromEntries(Object.entries(rest).filter(([k]) => k.startsWith('data-') || k.startsWith('aria-')))
   const common = {
     ...data,
     className: clsx(styles.button, styles[kind], icon && styles.icon, size !== 40 && styles[`h${size}`], fullWidth && styles.full, className),
     style,
-    // our tooltip where a TipLayer is mounted, else the browser's title, so the hint is never lost
-    ...tip,
+    // the kit's tooltip (TipLayer), never the browser's white title bubble
+    'data-tip': title,
     'aria-label': label,
     'aria-disabled': disabled || undefined,
     'aria-busy': loading || undefined,

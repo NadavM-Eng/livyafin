@@ -1,6 +1,6 @@
 // Network (boards N-Network, N-Review): the warning that a wrong value can lock everyone out and the address this panel uses, every setting of the named configuration `network` in three panels with ↻ on those that need a restart and what a wrong value breaks; the Save bar's "Review changes" opens the review (each change old → new, errors that block, warnings, and a tick that you can still reach the server) before anything is saved.
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApi } from '../../../api/session'
 import { adminKeys } from '../api/keys'
@@ -60,16 +60,6 @@ export default function NetworkPage() {
   }
   const restartNeeded = changes.some((ch) => fieldOf(ch.key)?.restart)
   const risky = changes.some((ch) => fieldOf(ch.key)?.risky)
-  const label = (f: NetField): ReactNode => (
-    <>
-      {t(`web_admin_net_f_${f.key}`)}
-      {f.restart && (
-        <span className={styles.restart} role="img" aria-label={t('web_admin_net_needs_restart')} data-tip={t('web_admin_net_needs_restart')}>
-          <LineIcon name="refresh" size={14} />
-        </span>
-      )}
-    </>
-  )
   const control = (f: NetField) => {
     const v = c[f.key]
     const set = (x: unknown) => draft.set([f.key], x)
@@ -104,7 +94,7 @@ export default function NetworkPage() {
   const changedKeys = new Set(changes.map((ch) => ch.key))
   const rows = (panel: PanelId) =>
     NET_FIELDS.filter((f) => f.panel === panel).map((f) => (
-      <FormRow key={f.key} label={label(f)} help={f.risky ? <span className={styles.risk}>{t(`web_admin_net_w_${f.key}`)}</span> : undefined} changed={changedKeys.has(f.key)} field={f.key} error={fieldError(f.key)}>
+      <FormRow key={f.key} label={t(`web_admin_net_f_${f.key}`)} restart={f.restart} help={f.risky ? <span className={styles.risk}>{t(`web_admin_net_w_${f.key}`)}</span> : undefined} changed={changedKeys.has(f.key)} field={f.key} error={fieldError(f.key)}>
         {control(f)}
       </FormRow>
     ))

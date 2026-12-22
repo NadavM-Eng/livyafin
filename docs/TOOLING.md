@@ -702,7 +702,7 @@ Role files are in `.claude/agents/`: `admin`, `android`, `designer`, `frontend`,
 
 ## Dependencies
 
-- **Overrides** in `package.json`: `rvfc-polyfill` is replaced by the project's own `vendor/rvfc-polyfill` (the original is GPL-3.0, which does not fit GPL-2.0-only); `onnxruntime-node` and `sharp`, pulled in by the voice recognizer's package but never used in a browser, by `vendor/node-only-stub`. The AC-3 and E-AC-3 decoder is installed from `vendor/eac3-web-player-1.0.0.tgz`: a new version is a new tarball and a changed line in `package.json`.
+- **Overrides** in `package.json`: `rvfc-polyfill` is replaced by the project's own `vendor/rvfc-polyfill` (the original is GPL-3.0, which does not fit GPL-2.0-only); `onnxruntime-node` and `sharp`, pulled in by the voice recognizer's package but never used in a browser, by `vendor/node-only-stub`. The AC-3 and E-AC-3 decoder is installed from `vendor/eac3-web-player-1.0.1.tgz`: a new version is a new tarball and a changed line in `package.json`.
 - **`npm audit`**: findings that npm can fix only with `npm audit fix --force`, which would move the build tool and test runner back a major version, are not forced; check again when a fixed release appears (T-35, Q-27).
 - Use `npx` only for tools installed in the repository: for anything else it downloads and runs a package.
 

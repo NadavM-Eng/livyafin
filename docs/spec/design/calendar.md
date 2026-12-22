@@ -297,7 +297,7 @@ The header stays in every state. Messages sit start-aligned in the calendar area
 - Times use the locale's clock (24-hour in Hebrew), set with `dir="ltr"` on the time element.
 - Episode codes, ranges and times are left-to-right isolates (`<bdi dir="ltr">`).
 - Titles can be in either language in either page language; see the next section.
-- The first day of the week comes from the plugin's `CalendarFirstDayOfWeek` when the server sends it, otherwise from the locale (Sunday for Hebrew). See the Hebrew section.
+- The first day of the week comes from the app's language and region (Sunday for Hebrew and US English), not from the plugin's `CalendarFirstDayOfWeek`. See the Hebrew section.
 
 ## Titles in either language (board C3-Mixed-Titles)
 
@@ -382,9 +382,9 @@ The Hebrew boards are:
   - the phone grid uses the narrow form with geresh (א׳ … ש׳).
   - Take both from `Intl` with `weekday: 'long'` / `'narrow'`. Hebrew's narrow form is "א׳" style; check it, and fall back to these exact letters if a browser returns plain letters.
 - **First day of the week:**
-  - use the plugin's `CalendarFirstDayOfWeek` when the server sends it;
-  - otherwise use the locale's own first day (`Intl.Locale('he').weekInfo.firstDay`, which is Sunday for Hebrew; fall back to Sunday for `he` and `ar`, Monday otherwise).
-  - C3-Rtl-Desktop-Month shows the Sunday start; the phone boards show Monday from the server setting.
+  - use the locale's own first day (`Intl.Locale('he').getWeekInfo().firstDay`, which is Sunday for Hebrew), or the built-in region table when the browser has no week data;
+  - the plugin's `CalendarFirstDayOfWeek` is not used (owner, 2026-12-22).
+  - C3-Rtl-Desktop-Month shows the Sunday start; the phone boards still show Monday, from before that decision.
 
 ### Plurals
 

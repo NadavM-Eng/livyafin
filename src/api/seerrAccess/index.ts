@@ -2,7 +2,7 @@
 //
 // Usage: `await seerrAccessApi.viewer.mine()`, `await seerrAccessApi.admin.list(['waiting'])`; errors are SeerrAccessError.
 import { getAppConfig } from '../config'
-import { getSession } from '../session'
+import { getSession, ownAuthorization } from '../session'
 import { serverHidesPasswordState } from '../../lib/serverVersion'
 import { createHttpSeerrAccessApi, type SeerrAccessApi } from './client'
 
@@ -18,7 +18,7 @@ export function seerrServerMode(): boolean {
 }
 
 /** Seerr access as the app and the admin panel use it. */
-export const seerrAccessApi: SeerrAccessApi = createHttpSeerrAccessApi({ authorization: () => getSession()?.api.authorizationHeader ?? null })
+export const seerrAccessApi: SeerrAccessApi = createHttpSeerrAccessApi({ authorization: () => ownAuthorization() })
 
 /**
  * For the sign-up and reset finish, wherever our server keeps the no-password list (with sign-up or Request content,

@@ -49,7 +49,7 @@
  },
  {
   "name": "@mediabunny/ac3",
-  "version": "1.66.5",
+  "version": "1.66.8",
   "license": "MPL-2.0",
   "url": "https://mediabunny.dev/guide/extensions/ac3",
   "author": "Vanilagy",
@@ -57,7 +57,7 @@
  },
  {
   "name": "@mediabunny/flac-encoder",
-  "version": "1.66.5",
+  "version": "1.66.8",
   "license": "MPL-2.0",
   "url": "https://mediabunny.dev/guide/extensions/flac-encoder",
   "author": "Vanilagy",
@@ -297,7 +297,7 @@
  },
  {
   "name": "eac3-web-player",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "url": "https://github.com/NadavM-Eng/eac3-web-player#readme",
   "author": "NadavM-Eng",
@@ -505,7 +505,7 @@
  },
  {
   "name": "mediabunny",
-  "version": "1.66.5",
+  "version": "1.66.8",
   "license": "MPL-2.0",
   "url": "https://mediabunny.dev/",
   "author": "Vanilagy",

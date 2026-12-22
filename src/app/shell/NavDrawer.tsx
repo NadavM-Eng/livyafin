@@ -5,6 +5,7 @@ import { useEffect, useRef, type FocusEvent, type MouseEvent, type PointerEvent 
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useUserImageUrl } from '../../api/images'
+import { onOtherServer } from '../../api/config'
 import { useQuickConnectEnabled } from '../../api/hooks/useQuickConnectEnabled'
 import { useSession } from '../../api/session'
 import { isAdministrator } from '../../features/admin/shell/gate'
@@ -49,7 +50,7 @@ function ItemIcon({ icon }: { icon: DrawerIcon }) {
 
 /**
  * W/ui/nav/NavDrawer.kt + NavigationDrawerAndroid.kt. Profile, Now playing, then the scrolling list: Search,
- * Home, pinned items, "More" (+ its items when expanded), Settings pinned to the bottom.
+ * Home, pinned items, "More" (+ its items when expanded); under the list, the bottom group with Settings.
  */
 export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, onGoHome, onAfterActivate }: NavDrawerProps) {
   const { t, i18n } = useTranslation()
@@ -58,7 +59,7 @@ export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, 
   const session = useSession()
   const flags = useShellFlags()
   // Administrators only (web only, plan 3.3). The entry waits for the admin texts, which load on their own.
-  const showAdmin = isAdministrator(session?.userDto)
+  const showAdmin = isAdministrator(session?.userDto) && !onOtherServer()
   // Quick Connect sits beside Admin, for everyone signed in
   // the server's own setting, shared with the sign-in page's cache entry
   const showQuickConnect = useQuickConnectEnabled(session?.server ?? null, 5 * 60_000).data === true
@@ -156,21 +157,19 @@ export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, 
     if (Math.abs(top - list.scrollTop) >= 1) list.scrollTo({ top, behavior: 'auto' })
   }, [focusTargetId, itemCount, mode])
 
-  // The pinned footer shows a hairline at its top only while entries lie under it, and the list keeps arrow-key
-  // scrolls clear of it. Attributes and styles are set directly: scrolling never re-renders the drawer.
+  // The bottom group shows a hairline at its top only while entries lie below the list's visible part. The attribute
+  // is set directly: scrolling never re-renders the drawer.
   useEffect(() => {
     const list = listRef.current
     const footer = footerRef.current
     if (!list || !footer) return
     const update = () => {
-      const pinned = getComputedStyle(footer).position === 'sticky'
-      const under = pinned && list.scrollTop + list.clientHeight < list.scrollHeight - 1
-      footer.toggleAttribute('data-over', under)
-      list.style.scrollPaddingBlockEnd = pinned ? `${footer.offsetHeight}px` : ''
+      footer.toggleAttribute('data-over', list.scrollTop + list.clientHeight < list.scrollHeight - 1)
     }
     update()
     list.addEventListener('scroll', update, { passive: true })
-    const stop = observeResize([list, footer], update)
+    // the list is the flex part: a change in the bottom group's height resizes it
+    const stop = observeResize([list], update)
     return () => {
       list.removeEventListener('scroll', update)
       stop()
@@ -262,7 +261,7 @@ export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, 
           onActivate={() => activate(() => void navigate(nav.nowPlaying()))}
         />
       )}
-      <div ref={listRef} className={styles.list}>
+      <div ref={listRef} className={styles.list} data-focus-group>
         {adminMode ? (
           adminTextsReady && (
             <>
@@ -352,67 +351,70 @@ export function NavDrawer({ mode, open, state, selection, onNavigateFromDrawer, 
           ))}
           </>
         )}
-        {/* Pinned to the drawer's bottom while the list scrolls under it (designer): Admin, Quick Connect, Help, Settings */}
-        <div ref={footerRef} className={styles.footer}>
-          {showAdmin && adminTextsReady && !adminMode && (
-            <NavDrawerItem
-              data-drawer-id={ADMIN_ID}
-              label={t('web_admin_shell_title')}
-              drawerOpen={open}
-              selected={selection === ADMIN_ID}
-              focusTarget={focusTargetId === ADMIN_ID}
-              href={nav.admin.overview()}
-              leading={
-                <span className={styles.icon}>
-                  <AdminIcon />
-                </span>
-              }
-              onActivate={() => activate(() => onNavigateFromDrawer(nav.admin.overview()))}
-            />
-          )}
-          {/* Quick Connect sits beside Admin; inside /admin too */}
-          {showQuickConnect && (
-            <NavDrawerItem
-              data-drawer-id={QUICK_CONNECT_ID}
-              label={t('quick_connect')}
-              drawerOpen={open}
-              selected={selection === QUICK_CONNECT_ID}
-              focusTarget={focusTargetId === QUICK_CONNECT_ID}
-              href={nav.quickConnect()}
-              leading={
-                <span className={styles.icon}>
-                  <QuickConnectIcon />
-                </span>
-              }
-              onActivate={() => activate(() => onNavigateFromDrawer(nav.quickConnect()))}
-            />
-          )}
-          {/* the picture guides (designer GD-Format; lead: between Quick Connect and Settings) */}
-          {helpTextsReady && (
-            <NavDrawerItem
-              data-drawer-id="help"
-              label={t('web_help_link')}
-              drawerOpen={open}
-              href={nav.help()}
-              leading={
-                <span className={styles.icon}>
-                  <HelpIcon name="help" size={24} strokeWidth={1.9} />
-                </span>
-              }
-              onActivate={() => activate(() => onNavigateFromDrawer(nav.help()))}
-            />
-          )}
+      </div>
+      {/* The bottom group (designer: Admin, Quick Connect, Help, Settings): its own part of the drawer under the list, at
+          the same place collapsed and expanded; only the list above it scrolls, and nothing covers the list's last entry
+          (owner, 2026-12-14). Both parts are focus groups: arrow keys go through one part before crossing to the other, and
+          never to an entry the list's scroll hides behind the group. */}
+      <div ref={footerRef} className={styles.footer} data-focus-group>
+        {showAdmin && adminTextsReady && !adminMode && (
           <NavDrawerItem
-            label={t('settings')}
+            data-drawer-id={ADMIN_ID}
+            label={t('web_admin_shell_title')}
             drawerOpen={open}
-            href={nav.settings()}
-            leading={<MaterialIcon name="settings" className={styles.icon} />}
-            // Not through activate(): the drawer stays open until Settings is on screen (the shell closes it when it
-            // unmounts). Closing it at the click showed the bare page between the drawer and the Settings panel,
-            // which grows out of the open drawer.
-            onActivate={() => void navigate(nav.settings())}
+            selected={selection === ADMIN_ID}
+            focusTarget={focusTargetId === ADMIN_ID}
+            href={nav.admin.overview()}
+            leading={
+              <span className={styles.icon}>
+                <AdminIcon />
+              </span>
+            }
+            onActivate={() => activate(() => onNavigateFromDrawer(nav.admin.overview()))}
           />
-        </div>
+        )}
+        {/* Quick Connect sits beside Admin; inside /admin too */}
+        {showQuickConnect && (
+          <NavDrawerItem
+            data-drawer-id={QUICK_CONNECT_ID}
+            label={t('quick_connect')}
+            drawerOpen={open}
+            selected={selection === QUICK_CONNECT_ID}
+            focusTarget={focusTargetId === QUICK_CONNECT_ID}
+            href={nav.quickConnect()}
+            leading={
+              <span className={styles.icon}>
+                <QuickConnectIcon />
+              </span>
+            }
+            onActivate={() => activate(() => onNavigateFromDrawer(nav.quickConnect()))}
+          />
+        )}
+        {/* the picture guides (designer GD-Format; lead: between Quick Connect and Settings) */}
+        {helpTextsReady && (
+          <NavDrawerItem
+            data-drawer-id="help"
+            label={t('web_help_link')}
+            drawerOpen={open}
+            href={nav.help()}
+            leading={
+              <span className={styles.icon}>
+                <HelpIcon name="help" size={24} strokeWidth={1.9} />
+              </span>
+            }
+            onActivate={() => activate(() => onNavigateFromDrawer(nav.help()))}
+          />
+        )}
+        <NavDrawerItem
+          label={t('settings')}
+          drawerOpen={open}
+          href={nav.settings()}
+          leading={<MaterialIcon name="settings" className={styles.icon} />}
+          // Not through activate(): the drawer stays open until Settings is on screen (the shell closes it when it
+          // unmounts). Closing it at the click showed the bare page between the drawer and the Settings panel,
+          // which grows out of the open drawer.
+          onActivate={() => void navigate(nav.settings())}
+        />
       </div>
     </nav>
   )

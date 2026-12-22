@@ -135,7 +135,7 @@ export function QueueList({ onMenu, onFocusChange, onDeepFocus, onInteract, visi
                         className={styles.move}
                         data-focusable
                         aria-label={t('web_move_up')}
-                        title={t('web_move_up')}
+                        data-tip={t('web_move_up')}
                         aria-disabled={index === 0 || undefined}
                         onClick={(e) => {
                           if (index === 0) return
@@ -152,7 +152,7 @@ export function QueueList({ onMenu, onFocusChange, onDeepFocus, onInteract, visi
                         className={styles.move}
                         data-focusable
                         aria-label={t('web_move_down')}
-                        title={t('web_move_down')}
+                        data-tip={t('web_move_down')}
                         aria-disabled={index === entries.length - 1 || undefined}
                         onClick={() => {
                           if (index < entries.length - 1) moveQueue(index, index + 1)

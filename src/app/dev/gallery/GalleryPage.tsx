@@ -2,7 +2,6 @@
 import '../../../features/admin/ui/adminKit.css'
 import { useEffect } from 'react'
 import { NoticeStack } from '../../../features/admin/ui/NoticeStack'
-import { TipLayer } from '../../../ui/web/TipLayer'
 import { useAdminTexts } from '../../../i18n/useAdminTexts'
 import { ButtonsSection } from './ButtonsSection'
 import { DialogsSection } from './DialogsSection'
@@ -64,7 +63,6 @@ export default function GalleryPage() {
       <TablesSection />
       <FeedbackSection />
       <IconsSection />
-      <TipLayer />
       <NoticeStack />
     </main>
   )

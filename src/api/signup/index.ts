@@ -2,7 +2,7 @@
 //
 // Usage: `await signupApi.admin.list(['pending'])`, `await signupApi.submit(body)`; errors are `SignupError` with a `code`.
 import { getAppConfig } from '../config'
-import { getSession } from '../session'
+import { ownAuthorization } from '../session'
 import { createHttpSignupApi } from './client'
 import type { SignupApi } from './types'
 
@@ -18,4 +18,4 @@ export function signupAvailable(): boolean {
 }
 
 /** The sign-up API the app uses. */
-export const signupApi: SignupApi = createHttpSignupApi({ adminAuthorization: () => getSession()?.api.authorizationHeader ?? null })
+export const signupApi: SignupApi = createHttpSignupApi({ adminAuthorization: () => ownAuthorization() })

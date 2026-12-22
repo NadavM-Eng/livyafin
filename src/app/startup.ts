@@ -10,6 +10,8 @@ import { initScale } from '../theme/scale'
 import { bindPreferenceEffects } from './applyPreferences'
 import { installModalityTracking } from './shell/shellFocus'
 import { initSpatialNav } from './spatialNav'
+import { router } from './routes'
+import { installStaleReleaseReload } from './staleRelease'
 import { installStartupPrefetch } from './startupPrefetch'
 import { queryClient } from '../api/queryClient'
 import { installSnapshotSaving } from '../api/sessionSnapshot'
@@ -24,6 +26,8 @@ import { installLiveUpdates } from '../features/common/liveUpdates'
 export async function startApp(): Promise<void> {
   // index.html's feature test found a browser below the supported baseline and shows its notice instead.
   if (document.documentElement.hasAttribute('data-unsupported')) return new Promise<void>(() => {})
+  // a tab opened before a new release reloads into it when its next lazy page or stylesheet is gone
+  installStaleReleaseReload(() => router.state.navigation.state !== 'idle')
   // a one-tap Quick Connect link's number and code leave the address before anything can log it (security review 8, T3)
   captureQuickConnectTap()
   initScale()

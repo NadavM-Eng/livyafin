@@ -4,7 +4,6 @@ import { isTextEntry } from '../lib/focus'
 import { LineIcon, type LineIconName } from './LineIcon'
 import { Menu, type MenuItem } from './Menu'
 import styles from './RowMenu.module.css'
-import { useTipProps } from './tipProps'
 
 export interface RowMenuItem {
   id: string
@@ -35,7 +34,6 @@ function orderItems(items: readonly RowMenuItem[], shortcuts: boolean): MenuItem
 /** `card`: the phone card's copy of a row's ⋮ (DataTable), marked apart so the table's own stays the one tests find. */
 export function RowMenu({ items, label, card }: { items: readonly RowMenuItem[]; label: string; card?: boolean }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
-  const tip = useTipProps(label)
   if (items.length === 0) return null
   return (
     <>
@@ -45,7 +43,7 @@ export function RowMenu({ items, label, card }: { items: readonly RowMenuItem[];
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={anchor != null}
-        {...tip}
+        data-tip={label}
         data-open={anchor != null || undefined}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
         data-focusable

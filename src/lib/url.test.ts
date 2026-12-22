@@ -1,6 +1,6 @@
 import type { SetURLSearchParams } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import { hostOf, setParam } from './url'
+import { hostOf, sameAddress, setParam } from './url'
 
 describe('hostOf', () => {
   it('returns host and port, or the text when it is not a URL', () => {
@@ -24,4 +24,10 @@ describe('setParam', () => {
     expect(run('q', '')).toEqual({ query: 'tab=x', options: { replace: true } })
     expect(run('tab', null, { preventScrollReset: true })).toEqual({ query: 'q=old', options: { preventScrollReset: true, replace: true } })
   })
+})
+
+it('sameAddress ignores host case, a default port and trailing slashes, and nothing else', () => {
+  expect(sameAddress('https://Home.example:443/', 'https://home.example')).toBe(true)
+  expect(sameAddress('https://home.example/jellyfin/', 'https://home.example/jellyfin')).toBe(true)
+  for (const other of ['http://home.example', 'https://home.example:8443', 'https://home.example/jellyfin']) expect(sameAddress('https://home.example', other)).toBe(false)
 })

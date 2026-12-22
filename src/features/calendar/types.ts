@@ -55,8 +55,6 @@ export interface CalendarResponse {
 /** The part of `GET /JellyfinEnhanced/public-config` the calendar reads. The answer has ~300 more keys. */
 export interface EnhancedPublicConfig {
   CalendarPageEnabled?: boolean
-  /** English day name, e.g. `Monday`. */
-  CalendarFirstDayOfWeek?: string | null
   /** `5pm/5:30pm` = 12-hour; anything else = 24-hour. Read but not applied (see calendarFormat.ts). */
   CalendarTimeFormat?: string | null
   CalendarShowOnlyRequested?: boolean

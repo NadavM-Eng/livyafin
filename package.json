@@ -1,7 +1,7 @@
 {
   "name": "wholphin-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -62,7 +62,7 @@
     "@tanstack/react-virtual": "^3.14.32",
     "altcha-lib": "2.10.0",
     "clsx": "^2.1.1",
-    "eac3-web-player": "file:vendor/eac3-web-player-1.0.0.tgz",
+    "eac3-web-player": "file:vendor/eac3-web-player-1.0.1.tgz",
     "hls.js": "^1.7.4",
     "hono": "^4.13.23",
     "i18next": "^27.2.11",

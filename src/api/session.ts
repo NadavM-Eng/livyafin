@@ -18,6 +18,7 @@ import { getUserApi } from '@jellyfin/sdk/lib/utils/api/user-api'
 import { APP_NAME } from '../lib/buildInfo'
 import { errorMessage, httpStatus } from '../lib/errors'
 import { isUuid, normalizeId, randomId } from '../lib/ids'
+import { sameAddress } from '../lib/url'
 import { readString, writeString } from '../lib/storage'
 import {
   getServer,
@@ -33,7 +34,7 @@ import {
   type SavedServer,
   type SavedUser,
 } from '../stores/session'
-import { getAppConfig, loadAppConfig } from './config'
+import { getAppConfig, loadAppConfig, onOtherServer } from './config'
 import { queryClient } from './queryClient'
 import { loadSnapshot, restoreSnapshot } from './sessionSnapshot'
 
@@ -116,6 +117,9 @@ export function getSession(): CurrentSession | null {
   return useSessionStore.getState().current
 }
 
+/** The sign-in our own server is shown (/wh-api): it knows the site's own Jellyfin only, so none on another server. */
+export const ownAuthorization = (): string | null => (onOtherServer() ? null : (getSession()?.api.authorizationHeader ?? null))
+
 /** Current session (re-renders on change); null when signed out. */
 export function useSession(): CurrentSession | null {
   return useSessionStore((s) => s.current)
@@ -142,6 +146,8 @@ export type SessionErrorKind =
   | 'invalid-server-info'
   | 'unsupported-version'
   | 'invalid-response'
+  /** The server is saved at another address, given as the message. */
+  | 'saved-elsewhere'
   | 'invalid-credentials'
   | 'expired'
   | 'forbidden'
@@ -235,11 +241,17 @@ function serverFromInfo(url: string, info: PublicSystemInfo): SavedServer {
   }
 }
 
+/** A saved server keeps its address; only config.json moves the site's own (presetServer). */
+function requireSavedAddress(server: SavedServer) {
+  const saved = getServer(server.id)
+  if (saved && !sameAddress(saved.url, server.url)) throw new SessionError('saved-elsewhere', saved.url)
+}
+
 /**
  * Resolves user input to a reachable Jellyfin server (SwitchServerViewModel.addServer): the SDK builds
  * scheme/port candidates, probes `GET /System/Info/Public` on each and scores them; the best non-BAD one wins.
  * Throws SessionError (`invalid-url`, `unreachable`, `invalid-server-info`, `unsupported-version`,
- * `invalid-response`) with the tried addresses.
+ * `invalid-response`) with the tried addresses, or `saved-elsewhere`.
  */
 export async function connectToServer(input: string): Promise<{ server: SavedServer; info: PublicSystemInfo }> {
   const normalized = normalizeServerInput(input)
@@ -266,7 +278,9 @@ export async function connectToServer(input: string): Promise<{ server: SavedSer
   if (!isUuid(info.Id) || info.StartupWizardCompleted !== true) {
     throw new SessionError('invalid-response', undefined, { tried })
   }
-  return { server: serverFromInfo(best.address, info), info }
+  const server = serverFromInfo(best.address, info)
+  requireSavedAddress(server)
+  return { server, info }
 }
 
 /** Probe a known server (picker status), 6 s timeout. */
@@ -394,6 +408,7 @@ async function adoptAuthResult(server: SavedServer, result: AuthenticationResult
   }
   const serverId = normalizeId(result.ServerId) ?? server.id
   const srv: SavedServer = { ...server, id: serverId, name: server.name ?? result.User?.ServerName ?? null }
+  requireSavedAddress(srv)
   const existing = getUser(serverId, userId)
   const user: SavedUser = {
     id: userId,
@@ -408,7 +423,10 @@ async function adoptAuthResult(server: SavedServer, result: AuthenticationResult
   }
   upsertServer(srv)
   upsertUser(storedForm(user))
-  return changeUser(srv, user)
+  const current = await changeUser(srv, user)
+  // Set up anew at the same address: one entry, the new one. The site's own stays, the sign-in page still points at it.
+  if (serverId !== server.id && server.id !== useSessionStore.getState().presetServerId) removeServer(server.id)
+  return current
 }
 
 /** `POST /Users/AuthenticateByName`. 401 -> SessionError('invalid-credentials'). */
@@ -522,6 +540,7 @@ export const needsPin = (u: SavedUser) => !needsLogin(u) && !!u.pin?.trim()
 /** Adopt a token obtained elsewhere (dev session helper). */
 export async function signInWithToken(serverUrl: string, info: PublicSystemInfo, user: UserDto, accessToken: string) {
   const server = serverFromInfo(serverUrl, info)
+  requireSavedAddress(server)
   upsertServer(server)
   const id = normalizeId(user.Id) ?? ''
   const existing = getUser(server.id, id)
@@ -740,7 +759,9 @@ export async function initSession(opts: StartupOptions): Promise<void> {
     const presetResult = serverUrl ? await presetServer() : null
     const preset = presetResult?.server ?? null
     const { mostRecent } = useSessionStore.getState()
-    const server = preset ?? getServer(mostRecent.serverId)
+    // signed in to another server: stay there. Signed out of it, the site opens on its own server again
+    const other = getAppConfig().otherServers && mostRecent.userId ? getServer(mostRecent.serverId) : null
+    const server = other ?? preset ?? getServer(mostRecent.serverId)
     if (!server) return dropSnapshotSession()
     useSessionStore.setState({ selectedServerId: server.id })
     if (!opts.signInAutomatically || !mostRecent.userId || mostRecent.serverId !== server.id) return dropSnapshotSession()

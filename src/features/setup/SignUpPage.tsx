@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router'
+import { onOtherServer } from '../../api/config'
 import { signupAvailable } from '../../api/signup'
 import { LoadingScreen } from '../../app/LoadingScreen'
 import { nav } from '../../app/nav'
@@ -39,8 +40,9 @@ export default function SignUpPage() {
   const info = useSignupInfo()
 
   if (presetPending) return <LoadingScreen />
-  // Finishing signs in to a server: the one the site is locked to, or the one picked on this device.
-  if (!server) return <Navigate to={nav.servers(nav.signup())} replace />
+  // Finishing signs in to a server: the one the site is locked to, or the one picked on this device. The request and its
+  // new password belong to the site's own server, so on another one the person goes back to it first.
+  if (!server || onOtherServer()) return <Navigate to={nav.servers(nav.signup())} replace />
   const serverName = serverLabel(server)
 
   const closed = (

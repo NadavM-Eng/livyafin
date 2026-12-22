@@ -129,3 +129,16 @@ cross-origin stream URL on a production build.
   PlaybackInfo answer follows the request flags (direct play, else remux or transcode), so the ladder can be walked.
 - Ladder body diff on 8097: `debugFail` on direct play, remux and transcode of a 90 s H.264 file (each paused the
   moment it plays), then the file answered 404 in the browser. Raw Stopped ticks of HLS streams vary by ~1 ms per run.
+
+## 2026-12-22: crackling after audio switches (library 1.0.1)
+- Not the switch and not our engine: Mediabunny 1.66.5 (inside `eac3-web-player`) lost the times of the last laced Opus
+  frames of a Matroska cluster, then stretched every later packet. Depends on where the sound starts, so a switch or a
+  seek only changes whether it is heard. Fixed by Mediabunny 1.66.8 in library 1.0.1; nothing changed in `src/`.
+- The first audio track plays in the plain `<video>`; the first switch away from it restarts into the library, and every
+  later switch stays there (`setAudioTrack`), so the server log shows only one restart.
+- Measure sound with code: `createMediaElementSource` into an AudioWorklet, one steady tone per track (a jump no tone can
+  make = crackle), or a real file against ffmpeg's decode per 100 ms. Always run the plain element as a control.
+- A test film must copy the real file's block times: 8 frames per block AND rounded times that wobble by 1 ms. With
+  steady times the old version sounded clean. `tools/lace.mjs` in the library makes such films.
+- Edge's plain `<video>` garbles laced Opus in Matroska (0 of 79 blocks clean, Chrome 79 of 79). Open: route it through
+  the library in Edge.

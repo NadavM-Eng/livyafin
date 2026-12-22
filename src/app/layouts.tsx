@@ -25,9 +25,10 @@ import { HelpLink } from './shell/HelpLink'
 import { MusicHost } from '../features/music/MusicHost'
 import { QcRequestHost } from '../features/settings/QcRequestHost'
 import { useSetupTarget } from './useSetupTarget'
+import { TipLayer } from '../ui/web/TipLayer'
 
 /**
- * Root of every route: waits for the startup restore, then renders; hosts toasts, window scroll restoration,
+ * Root of every route: waits for the startup restore, then renders; hosts toasts, the one tooltip, window scroll restoration,
  * focus restoration on Back and the history mirror the drawer uses.
  */
 export function RootLayout() {
@@ -39,6 +40,7 @@ export function RootLayout() {
       {status === 'ready' ? <Outlet /> : <LoadingScreen startup />}
       <ScrollRestoration getKey={(location) => location.key} />
       <ToastContainer />
+      <TipLayer />
     </>
   )
 }

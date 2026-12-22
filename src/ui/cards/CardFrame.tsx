@@ -141,7 +141,7 @@ export function CardFrame({
           tabIndex={-1}
           data-card-more
           aria-label={moreLabel}
-          title={moreLabel}
+          data-tip={moreLabel}
           onClick={(e) => {
             e.stopPropagation()
             onMore(e.currentTarget)

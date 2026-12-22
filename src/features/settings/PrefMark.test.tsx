@@ -1,7 +1,7 @@
-// The Settings row mark's bubble: shown on pointing and on a tap, one bubble at a time, drawn above the page.
+// The Settings row mark: its tip text (with the date) for the app's TipLayer, shown while its row has keyboard focus, and a press on it does not open the row.
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { afterEach, beforeAll, expect, it } from 'vitest'
 import { initI18n } from '../../i18n'
 import { PrefMark } from './PrefMark'
 
@@ -10,52 +10,18 @@ beforeAll(async () => {
 })
 afterEach(() => cleanup())
 
-const tips = () => [...document.body.querySelectorAll('[data-pref-mark-tip]')].map((e) => e.getAttribute('data-pref-mark-tip'))
-
-describe('PrefMark', () => {
-  it('shows its bubble while pointed at, above the page, with the date', () => {
-    const { container } = render(<PrefMark kind="admin" at={Date.UTC(2026, 11, 9, 12)} />)
-    const mark = container.querySelector('[data-pref-mark="admin"]')!
-    act(() => {
-      fireEvent.pointerEnter(mark, { pointerType: 'mouse' })
-    })
-    const tip = document.body.querySelector('[data-pref-mark-tip]')!
-    expect(tip.textContent).toMatch(/Set by the administrator on Dec 9/)
-    expect(container.contains(tip)).toBe(false)
-    act(() => {
-      fireEvent.pointerLeave(mark, { pointerType: 'mouse' })
-    })
-    expect(tips()).toEqual([])
-  })
-
-  it('one bubble at a time: the last one wanted wins', () => {
-    const { container } = render(
-      <>
-        <PrefMark kind="device" />
-        <PrefMark kind="admin" />
-      </>,
-    )
-    act(() => {
-      fireEvent.click(container.querySelector('[data-pref-mark="device"]')!)
-    })
-    expect(tips()).toEqual(['device'])
-    act(() => {
-      fireEvent.pointerEnter(container.querySelector('[data-pref-mark="admin"]')!, { pointerType: 'mouse' })
-    })
-    expect(tips()).toEqual(['admin'])
-  })
-
-  it('a tap shows it without opening the row', () => {
-    let opened = 0
-    const { container } = render(
-      <button type="button" onClick={() => opened++}>
-        Title <PrefMark kind="admin" />
-      </button>,
-    )
-    act(() => {
-      fireEvent.click(container.querySelector('[data-pref-mark]')!)
-    })
-    expect(opened).toBe(0)
-    expect(tips()).toEqual(['admin'])
-  })
+it('carries its tip for the row and keeps a press from opening the row', () => {
+  let opened = 0
+  const { container } = render(
+    <button type="button" onClick={() => opened++}>
+      Title <PrefMark kind="admin" at={Date.UTC(2026, 11, 9, 12)} />
+    </button>,
+  )
+  const mark = container.querySelector<HTMLElement>('[data-pref-mark="admin"]')!
+  expect(mark.dataset.tip).toMatch(/Set by the administrator on Dec 9/)
+  // the row's keyboard focus shows it (TipLayer looks for data-tip-row inside the focused row); a tap pins it
+  expect(mark.hasAttribute('data-tip-row')).toBe(true)
+  expect(mark.hasAttribute('data-tip-tap')).toBe(true)
+  fireEvent.click(mark)
+  expect(opened).toBe(0)
 })

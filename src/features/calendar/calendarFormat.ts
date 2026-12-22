@@ -97,7 +97,7 @@ export function formatWhen(at: number, allDay: boolean, locale: string): string 
   return allDay ? date : `${date} \u00b7 ${formatTime(at, locale)}`
 }
 
-/** The bubble's short date: "Wed, Dec 9". */
+/** The short date of the hover tip and the details: "Wed, Dec 9". */
 export function formatShortDate(at: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(at))
 }

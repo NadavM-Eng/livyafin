@@ -95,7 +95,7 @@ describe('the player favourite button', () => {
     const off = mount()
     expect(off.container.querySelectorAll('button').length).toBe(1)
     expect(off.button()!.getAttribute('aria-label')).toBe(ADD)
-    expect(off.button()!.getAttribute('title')).toBe(ADD)
+    expect(off.button()!.getAttribute('data-tip')).toBe(ADD)
     expect(pressed(off.button())).toBe('false')
     expect(off.button()!.className).toMatch(/flat/)
     expect(off.button()!.hasAttribute('data-focusable')).toBe(true)
@@ -105,7 +105,7 @@ describe('the player favourite button', () => {
     play(movie(true))
     const on = mount()
     expect(on.button()!.getAttribute('aria-label')).toBe(REMOVE)
-    expect(on.button()!.getAttribute('title')).toBe(REMOVE)
+    expect(on.button()!.getAttribute('data-tip')).toBe(REMOVE)
     expect(pressed(on.button())).toBe('true')
     // the detail pages' heart, in their colour
     expect(on.button()!.querySelector('span')!.style.color).toBe('var(--fx-favorite-active)')

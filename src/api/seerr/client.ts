@@ -6,7 +6,7 @@
  */
 import { rfc3986Query } from '../../lib/seerrQuery'
 import { getAppConfig } from '../config'
-import { getSession } from '../session'
+import { ownAuthorization } from '../session'
 
 /** Default dev proxy (vite.config.ts) used only by the dev server when config.json names none. */
 const DEV_PROXY_PATH = '/seerr-proxy'
@@ -102,7 +102,7 @@ export function anySignal(signals: AbortSignal[]): AbortSignal | undefined {
 export async function seerrFetch<T>(path: string, opts: SeerrRequestOptions = {}): Promise<T> {
   const url = buildSeerrUrl(path, opts.query)
   // the person's Jellyfin sign-in, never a Seerr key or cookie
-  const auth = getSession()?.api.authorizationHeader
+  const auth = ownAuthorization()
   if (!auth) throw new SeerrError(401, 'Not signed in')
   const headers: Record<string, string> = { Accept: 'application/json', Authorization: auth }
   let body: string | undefined

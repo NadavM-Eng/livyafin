@@ -94,40 +94,49 @@
 }
 
 /* Arrangement.spacedByWithFooter: Settings sits at the bottom when the list is shorter than the drawer. Web
-   (designer): when the list is longer, the footer (Admin, Quick Connect, Settings) stays pinned at the bottom and only
-   the entries above it scroll, on the drawer's own surface, with a hairline while entries lie under it. */
+   (designer): when the list is longer, the bottom group (Admin, Quick Connect, Help, Settings) stays where it is and
+   only the list above it scrolls, with a hairline while entries lie below the list's visible part. The group is the
+   drawer's own part under the list, so it stands at the same place collapsed and expanded (owner, 2026-12-14). */
 .footer {
-  margin-top: auto;
   width: 100%;
   flex: none;
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
   border-top: 1PX solid transparent;
-}
-
-.drawer[data-open] .footer {
-  background: var(--c-surface);
-}
-
-/* the phone's sheet has its own surface */
-.drawer.sheet .footer {
-  background: var(--c-surface-1);
 }
 
 .footer[data-over] {
   border-top-color: var(--c-surface-variant);
 }
 
-/* The closed rail has no panel to pin it on, and a drawer under ~420 high (a phone held sideways) keeps its room for
-   the list: there the footer scrolls with the entries. */
-.drawer:not([data-open]) .footer {
-  position: static;
-}
+/* A short window (a phone held sideways, designer) keeps its room for the list: below about 540 high the bottom group
+   would leave the list fewer than three entries (profile, Now playing, three entries and four bottom items take about
+   520; the drawer's zoom keeps its sizes in CSS px). There the whole drawer scrolls as one column, the bottom group
+   after the entries, in both states alike, and the arrow keys scroll the drawer itself. The panel is then the open
+   drawer's own background, which stays put while its entries scroll (the ::before panel would scroll away with them). */
+@media (max-height: 540px) {
+  .drawer {
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+    transition:
+      width var(--drawer-spring-ms) var(--drawer-spring),
+      background-color var(--drawer-spring-ms) var(--drawer-spring);
+  }
 
-@media (max-height: 420px) {
+  .drawer[data-open]:not(.sheet) {
+    background-color: var(--c-surface);
+  }
+
+  .drawer:not(.sheet)::before {
+    display: none;
+  }
+
+  .list {
+    flex: none;
+    overflow: visible;
+  }
+
   .footer {
-    position: static;
+    margin-block-start: auto;
   }
 }
 

@@ -6,7 +6,6 @@ import { Dialog } from '../overlays/Dialog'
 import styles from './WebDialog.module.css'
 import { DialogButtons } from './DialogButtons'
 import { LineIcon, type LineIconName } from './LineIcon'
-import { useTipProps } from './tipProps'
 
 export type WebDialogIcon = 'danger' | 'info' | 'error' | 'attention' | 'warn'
 export type WebDialogSize = 'normal' | 'form' | 'wide'
@@ -37,7 +36,6 @@ export interface WebDialogProps {
 
 export function WebDialog({ open, onClose, title, label, icon, size = 'normal', busy, buttons, children, initialFocus, returnFocus, className, marker }: WebDialogProps) {
   const { t } = useTranslation()
-  const closeTip = useTipProps(t('web_admin_close'))
   const close = () => {
     if (!busy) onClose()
   }
@@ -60,7 +58,7 @@ export function WebDialog({ open, onClose, title, label, icon, size = 'normal', 
         {children}
         {buttons && <DialogButtons>{buttons}</DialogButtons>}
         {/* last in the tab order: focus starts on the first field or button */}
-        <button type="button" className={styles.close} aria-label={t('web_admin_close')} onClick={close} disabled={busy} {...closeTip} data-web-dialog-close>
+        <button type="button" className={styles.close} aria-label={t('web_admin_close')} onClick={close} disabled={busy} data-tip={t('web_admin_close')} data-web-dialog-close>
           <LineIcon name="close" size={20} />
         </button>
       </div>

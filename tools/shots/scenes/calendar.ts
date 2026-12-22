@@ -14,8 +14,6 @@ interface Setup {
   seerr?: boolean
   /** Per-user calendar preferences written before the reload. */
   prefs?: Record<string, unknown>
-  /** The plugin's first day of the week (the phone boards use Monday from the server; desktop Hebrew uses the locale). */
-  firstDay?: string | null
 }
 
 /** Answers the plugin and Seerr, writes the person's preferences, then reloads so the page and the drawer see them. */
@@ -25,7 +23,7 @@ async function setUp(page: Page, s: Setup) {
   const d = new Date(now)
   const base = new Date(d.getFullYear(), d.getMonth(), d.getDate())
   await page.route(/\/JellyfinEnhanced\/public-config/, (r) =>
-    mode === 'missing' ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ json: { ...CONFIG, CalendarFirstDayOfWeek: s.firstDay === undefined ? 'Monday' : s.firstDay } }),
+    mode === 'missing' ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ json: CONFIG }),
   )
   await page.route(/\/JellyfinEnhanced\/arr\/calendar/, async (r) => {
     if (mode === 'loading') return // never answered: the loading state stays
@@ -101,12 +99,10 @@ export const calendarScenes: Scene[] = [
   scene('calendar-agenda', '/calendar?view=agenda', linked),
   scene('calendar-week', '/calendar?view=week', linked),
   scene('calendar-day', '/calendar?view=day', linked),
-  // the Hebrew desktop month starts on the locale's own day (Sunday) when the server sends no setting
-  scene('calendar-month-locale-week', '/calendar?view=month', { ...linked, firstDay: null }),
   // C3-Popups / C3-Rtl-Popups
   scene('calendar-bubble', '/calendar?view=month', linked, async (page) => {
     await entry(page, 'The Long Meridian').hover()
-    await page.locator('[data-calendar-bubble]').waitFor()
+    await page.locator('[role="tooltip"]').waitFor()
   }, popupDesktop),
   scene('calendar-more', '/calendar?view=month', linked, async (page) => {
     await page.locator('[data-calendar-more]').first().click()

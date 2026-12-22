@@ -8,7 +8,6 @@ import { useAdminLive } from '../api/adminSocket'
 import { useAdminRefreshOnReturn } from '../api/refreshOnReturn'
 import { useAdminDisplay } from './displayStore'
 import { NoticeStack } from '../ui/NoticeStack'
-import { TipLayer } from '../../../ui/web/TipLayer'
 
 export function AdminLayout() {
   useAdminLive()
@@ -27,7 +26,6 @@ export function AdminLayout() {
           <Outlet />
         </div>
       </div>
-      <TipLayer />
       <NoticeStack />
     </div>
   )

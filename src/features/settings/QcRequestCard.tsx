@@ -107,7 +107,7 @@ export function QcRequestCard({ request, onEnded, onExpired }: QcRequestCardProp
           {t('web_qc_popup_title')}
         </h2>
         {/* board QP-States: a clock and the time left, compact so the title keeps one line; said in words to screen readers */}
-        <span className={styles.ends} data-qc-request-ends title={t('web_qc_popup_ends', { time: qcTimeLeft(request.expiresAt, now) })}>
+        <span className={styles.ends} data-qc-request-ends data-tip={t('web_qc_popup_ends', { time: qcTimeLeft(request.expiresAt, now) })}>
           <LineIcon name="clock" size={14} strokeWidth={2} />
           <span aria-hidden="true">{qcTimeLeft(request.expiresAt, now)}</span>
           <span className="visually-hidden">{t('web_qc_popup_ends', { time: qcTimeLeft(request.expiresAt, now) })}</span>

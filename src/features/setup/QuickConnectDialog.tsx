@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { onOtherServer } from '../../api/config'
 import { deviceFromUserAgent } from '../../api/qcPopup/device'
 import type { SavedServer } from '../../api/session'
 import { nav } from '../../app/nav'
@@ -81,6 +82,8 @@ export function QuickConnectDialog({ server, onClose, onSuccess, onUsePassword, 
   const expired = state.kind === 'expired'
   const broken = state.kind === 'error'
   const detail = broken ? errorDetail(t, state.error) : null
+  // the QR opens this site on the phone, and a phone is signed in there to the site's own server: on another one, only the code
+  const scan = !onOtherServer()
   return (
     <Dialog open onClose={onClose} variant="basic" label={t('web_qc_title')} className={styles.dialog} phoneSheet={false} initialFocus={() => passwordRef.current}>
       <div className={styles.inner} data-quick-connect-dialog>
@@ -95,20 +98,24 @@ export function QuickConnectDialog({ server, onClose, onSuccess, onUsePassword, 
           </p>
         </header>
         {/* the QR first, large and centred, where a phone camera finds it (owner; designer, boards QC-*, redrawn) */}
-        <div className={styles.scan}>
-          {/* no number is asked for a code that ran out: the QR fades and points at the plain page */}
-          <QuickConnectQr
-            code={state.kind === 'waiting' ? state.code : null}
-            layout="dialog"
-            dim={expired || broken}
-            note={expired ? t('web_qc_expired') : undefined}
-          />
-        </div>
-        <div className={styles.orType} aria-hidden="true">
-          <span className={styles.rule} />
-          <span className={styles.orWord}>{t('web_qc_or_type')}</span>
-          <span className={styles.rule} />
-        </div>
+        {scan && (
+          <>
+            <div className={styles.scan}>
+              {/* no number is asked for a code that ran out: the QR fades and points at the plain page */}
+              <QuickConnectQr
+                code={state.kind === 'waiting' ? state.code : null}
+                layout="dialog"
+                dim={expired || broken}
+                note={expired ? t('web_qc_expired') : undefined}
+              />
+            </div>
+            <div className={styles.orType} aria-hidden="true">
+              <span className={styles.rule} />
+              <span className={styles.orWord}>{t('web_qc_or_type')}</span>
+              <span className={styles.rule} />
+            </div>
+          </>
+        )}
         {/* the typed code: the quiet second way */}
         <section className={styles.typed} aria-label={t('web_qc_or_type')}>
           <p className={styles.steps}>{t('web_qc_type_steps')}</p>
@@ -129,9 +136,9 @@ export function QuickConnectDialog({ server, onClose, onSuccess, onUsePassword, 
               </span>
             </p>
           )}
-          {/* said under the QR; screen readers hear it with the way on */}
+          {/* said under the QR; screen readers hear it with the way on (shown here where there is no QR) */}
           {expired && (
-            <p className="visually-hidden" role="alert" data-quick-connect-expired>
+            <p className={scan ? 'visually-hidden' : styles.problem} role="alert" data-quick-connect-expired>
               {t('web_qc_expired')} {t('web_qc_expired_hint')}
             </p>
           )}

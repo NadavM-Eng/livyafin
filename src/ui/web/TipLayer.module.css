@@ -1,4 +1,4 @@
-/* An admin tooltip (K-Popups): the raised surface, 8/12 padding, 16/22 text, at most 320px wide, a 10px arrow towards its anchor. */
+/* The app's tooltip (K-Popups): the raised surface, 8/12 padding, 16/22 text, at most 320px wide, a 10px arrow towards its anchor. */
 .tip {
   composes: w-pop from global;
   composes: w-secondary from global;

@@ -1,6 +1,6 @@
-// Words for an entry that several parts share: the type name, the episode line ("S01E01 · Departure"), the finale label.
+// Words for an entry that several parts share: the type name, the episode line ("S01E01 · Departure"), the finale label, the hover tip's lines.
 import type { TFunction } from 'i18next'
-import { episodeCode } from './calendarFormat'
+import { episodeCode, formatShortDate, formatTime } from './calendarFormat'
 import type { CalendarEntry, EntryKind } from './types'
 
 const TYPE_KEYS: Record<EntryKind, string> = {
@@ -36,4 +36,25 @@ export function finaleLabel(t: TFunction, finale: string | null): string | null 
   if (finale === 'series') return t('web_calendar_finale_series')
   if (finale === 'midseason') return t('web_calendar_finale_midseason')
   return t('web_calendar_finale')
+}
+
+/** Isolates for plain text (a tip has no elements): left to right for codes and times, its own direction for names. */
+const ltr = (s: string) => `\u2066${s}\u2069`
+const own = (s: string) => `\u2068${s}\u2069`
+
+/**
+ * The hover tip's lines under the title (the TipLayer draws the title bold): the episode line, the type with the date
+ * and the time, and "In your library"; never the source.
+ */
+export function entryTipText(t: TFunction, e: CalendarEntry, locale: string): string {
+  const lines: string[] = []
+  if (e.kind === 'episode' || e.kind === 'anime') {
+    const code = entryCode(e)
+    const name = entryName(t, e)
+    lines.push([code && ltr(code), name && own(name)].filter(Boolean).join(' · '))
+  }
+  const time = !e.allDay && e.showTime ? ` · ${ltr(formatTime(e.at, locale))}` : ''
+  lines.push(`${typeLabel(t, e.kind)} · ${formatShortDate(e.at, locale)}${time}`)
+  if (e.available) lines.push(t('web_calendar_in_library'))
+  return lines.join('\n')
 }

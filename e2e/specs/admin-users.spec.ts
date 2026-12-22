@@ -223,13 +223,18 @@ test.describe('One user, for real on the test server', () => {
 })
 
 test.describe('The admin drop-down', () => {
-  test('opens a list with a check on the choice; keyboard: arrows, typing to jump, Enter, Escape; a click outside closes', { tag: [TAG.admin] }, async ({ app, page }) => {
+  test('opens a list with a check on the choice; keyboard: Up and Down pass a closed one, Alt+Down or Enter opens, arrows, typing to jump, Enter, Escape; a click outside closes', { tag: [TAG.admin] }, async ({ app, page }) => {
     await app.goto('/admin/users')
     const trigger = app.pageRoot.getByRole('combobox', { name: 'Show' })
     await expect(trigger).toHaveText('All users')
+    const list = page.getByRole('listbox', { name: 'Show' })
+    // closed: Down goes on to the next row like on any other row, and opens nothing
     await trigger.focus()
     await page.keyboard.press('ArrowDown')
-    const list = page.getByRole('listbox', { name: 'Show' })
+    await expect(trigger).not.toBeFocused()
+    await expect(list).toHaveCount(0)
+    await trigger.focus()
+    await page.keyboard.press('Alt+ArrowDown')
     await expect(list).toBeVisible()
     await expect(list.getByRole('option', { name: 'All users' })).toHaveAttribute('aria-selected', 'true')
     // typing jumps, Enter chooses and closes, focus returns to the trigger
@@ -240,7 +245,8 @@ test.describe('The admin drop-down', () => {
     await expect(trigger).toBeFocused()
     await expect(page).toHaveURL(/show=disabled/)
     // Escape closes without choosing, and stays on the page
-    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(list).toBeVisible()
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Escape')
     await expect(list).toHaveCount(0)

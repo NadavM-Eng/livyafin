@@ -1,4 +1,4 @@
-/* Design D setting rows: 54px pitch, label 16/22 on the start side, control on the end side; quiet text actions in the primary colour. */
+/* The app's setting rows (design D): 54px pitch, label 16/22 on the start side, control on the end side; quiet text actions in the primary colour; a row that is a link or a button has a quiet fill on hover and the ring on keyboard focus. */
 .row {
   composes: w-secondary from global;
   display: flex;
@@ -13,6 +13,53 @@
 
 .indent {
   padding-inline-start: 28px;
+}
+
+/* a link or button row: it reaches 12px past the text on both sides, so its fill has room and its text lines up with the
+   rows around it */
+.actionRow {
+  composes: w-bare-button from global;
+  box-sizing: border-box;
+  inline-size: calc(100% + 24px);
+  margin-inline: -12px;
+  padding-inline: 12px;
+  border-radius: 4px;
+  font-family: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+
+.actionRow:not([aria-disabled]):hover {
+  background: color-mix(in srgb, var(--c-on-surface) 6%, transparent);
+}
+
+.actionRow:focus-visible {
+  outline: 2px solid var(--web-ring);
+  outline-offset: 0;
+}
+
+.actionRow[aria-disabled] {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.chevron {
+  flex: none;
+  color: var(--c-on-surface-variant);
+}
+
+:global([dir='rtl']) .chevron {
+  transform: scaleX(-1);
+}
+
+/* ↻: the setting takes effect after a restart */
+.restart {
+  display: inline-flex;
+  color: var(--c-on-surface-variant);
+}
+
+.saved {
+  color: var(--fx-admin-ok, var(--c-on-surface-variant));
 }
 
 .text {
@@ -45,6 +92,8 @@
   justify-content: flex-end;
   gap: 8px 16px;
   min-width: 0;
+  /* wrapped under the label in a narrow panel (View options), the control never runs past the row */
+  max-inline-size: 100%;
   margin-inline-start: auto;
 }
 

@@ -295,7 +295,7 @@ export default function NowPlayingPage() {
               data-focusable
               aria-pressed={shuffle}
               aria-label={t('shuffle')}
-              title={t('shuffle')}
+              data-tip={t('shuffle')}
               onClick={() => (interact(), toggleShuffle())}
             >
               <FaIcon name="shuffle" />
@@ -305,7 +305,7 @@ export default function NowPlayingPage() {
               className={clsx(styles.toggle, repeat === 'off' && styles.off)}
               data-focusable
               aria-label={t(`web_music_repeat_${repeat}`)}
-              title={t(`web_music_repeat_${repeat}`)}
+              data-tip={t(`web_music_repeat_${repeat}`)}
               onClick={() => (interact(), cycleRepeat())}
             >
               <FaIcon name="repeat" />

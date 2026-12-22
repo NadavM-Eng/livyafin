@@ -42,9 +42,8 @@ export default function ForgotPasswordPage() {
 
   // A reset already sent from this browser for this same name: its own page shows how it stands. Any other request it
   // still waits on holds the new one back, and the page says so with Cancel right there (owner), not in silence.
-  const waiting = readStoredRequest()
+  const waiting = signupAvailable() ? readStoredRequest() : null
   if (waiting?.kind === 'reset' && (!name.trim() || (waiting.askedName && sameName(waiting.askedName, name)))) return <Navigate to={nav.signup()} replace />
-  const other = waiting && signupAvailable() ? waiting : null
   if (presetPending) return <LoadingScreen />
   if (!server) return <Navigate to={nav.servers(nav.reset(name, personId))} replace />
   const serverName = serverLabel(server)
@@ -54,8 +53,8 @@ export default function ForgotPasswordPage() {
       {t('web_reset_back')}
     </WebButton>
   )
-  const askOrClosed = other && resetOpen ? (
-    <OtherRequestNotice stored={other} onCleared={onCleared} />
+  const askOrClosed = waiting && resetOpen ? (
+    <OtherRequestNotice stored={waiting} onCleared={onCleared} />
   ) : resetOpen ? (
     <WebButton kind="outline" size={48} fullWidth onClick={() => setAsking(true)} data-reset-ask>
       {t('web_reset_ask')}

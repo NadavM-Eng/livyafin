@@ -1,5 +1,5 @@
 // HTTP client for "Someone wants to sign in as you" (/wh-api/qc on our own server): the new device's announcement, the signed-in page's poll and answer; every answer checked against the closed shapes.
-import { getAppConfig } from '../config'
+import { getAppConfig, onOtherServer } from '../config'
 import { ownApiRequest, type OwnApiFailure } from '../ownApi'
 import {
   QC_DROP_REASONS,
@@ -40,7 +40,8 @@ function qcFailure(f: OwnApiFailure): QcHttpError {
 }
 
 const request = (path: string, init: { method: 'GET' | 'POST'; authorization?: string; body?: unknown; signal?: AbortSignal }) =>
-  ownApiRequest<unknown>(QC_BASE + path, init, qcFailure)
+  // these routes serve the site's own server only: another server's token never goes to them
+  onOtherServer() ? Promise.reject(new QcHttpError(404, 'On another server')) : ownApiRequest<unknown>(QC_BASE + path, init, qcFailure)
 
 /**
  * On the new device, once Jellyfin gave it a code: tells our server whom it is for, and nothing else (no code, no

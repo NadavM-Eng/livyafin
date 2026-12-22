@@ -1,16 +1,19 @@
-// The admin panel's one drop-down (owner, 2026-12-05: our own, not the browser's): a trigger with a chevron and a purple outline on hover, focus and while open, and a pop-up list in the app's menu look with a check on the chosen item; keyboard (arrows, Home/End, Page keys, typing to jump, Enter, Escape) and listbox roles.
+// The app's one drop-down (owner, 2026-12-05: our own, not the browser's; admin pages and Settings' choice rows): a trigger with a chevron and a purple outline on hover, focus and while open, and a pop-up list in the app's menu look with a check on the chosen item and an optional second line; keyboard (arrows, Home/End, Page keys, typing to jump, Enter, Escape) and listbox roles; after a finger, the TV's centred list (PC versus TV).
 import clsx from 'clsx'
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useFollowAnchor } from './usePopupEvents'
 import { createPortal } from 'react-dom'
 import { moveFocus } from '../../app/spatialNav'
 import { fieldArrowExit } from '../lib/fieldArrowExit'
+import { lastInputWasTouch } from '../lib/inputModality'
 import { menuPositionBelow } from '../lib/menuPosition'
+import { DialogPopup } from '../overlays/DialogPopup'
+import { SelectedDot } from '../overlays/SelectedDot'
 import { useAnchoredOverlay } from '../lib/useAnchoredOverlay'
 import styles from './Select.module.css'
 
 /** `hint`: a quiet figure at the option's end in the list (a count). */
-export type SelectOption = { value: string; label: string; disabled?: boolean; hint?: string }
+export type SelectOption = { value: string; label: string; disabled?: boolean; hint?: string; /** A second line under the label (what the choice means). */ detail?: string }
 
 export type SelectProps = {
   value: string
@@ -50,8 +53,12 @@ export function Select({ value, onChange, options: given, label, width = 260, di
     [options],
   )
 
+  // after a finger the choices are the TV's centred list (CLAUDE.md "PC versus TV"), not the drop-down; the trigger
+  // while it is open (null: closed), where focus goes back
+  const [sheet, setSheet] = useState<HTMLButtonElement | null>(null)
   const openList = (at?: number) => {
     if (disabled) return
+    if (lastInputWasTouch()) return setSheet(trigger.current)
     setActive(at ?? (selectedIndex >= 0 ? selectedIndex : enabledFrom(0, 1)))
     setAnchor(trigger.current)
   }
@@ -75,7 +82,7 @@ export function Select({ value, onChange, options: given, label, width = 260, di
   useEffect(() => {
     if (!open || active < 0) return
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [open, active])
+  }, [open, active, list])
 
   /** Typing jumps to the next option whose label starts with what was typed. */
   const typeahead = (key: string, from: number): number | null => {
@@ -95,7 +102,9 @@ export function Select({ value, onChange, options: given, label, width = 260, di
   }
 
   const onTriggerKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ' || (e.altKey && e.key === 'ArrowDown')) {
+    // Up and Down on the closed drop-down go on to the app's spatial navigation (the row above or below), as on any
+    // other row: an arrow-key user is never held on a choice row. Enter, Space and Alt+Down open the list.
+    if (e.key === 'Enter' || e.key === ' ' || (e.altKey && e.key === 'ArrowDown')) {
       e.preventDefault()
       e.stopPropagation()
       openList()
@@ -226,6 +235,7 @@ export function Select({ value, onChange, options: given, label, width = 260, di
                 </span>
                 <span dir="auto" className={styles.optionLabel}>
                   {o.label}
+                  {o.detail && <span className={styles.detail}>{o.detail}</span>}
                 </span>
                 {o.hint && <span className={styles.hint}>{o.hint}</span>}
               </li>
@@ -233,6 +243,23 @@ export function Select({ value, onChange, options: given, label, width = 260, di
           </ul>,
           document.body,
         )}
+      {sheet && (
+        <DialogPopup
+          open
+          title={label}
+          onClose={() => setSheet(null)}
+          initialFocusIndex={selectedIndex}
+          returnFocus={sheet}
+          items={options.map((o, i) => ({
+            key: o.value,
+            headline: o.label,
+            supporting: o.detail,
+            leading: <SelectedDot selected={i === selectedIndex} />,
+            disabled: o.disabled,
+            onSelect: () => o.value !== value && onChange(o.value),
+          }))}
+        />
+      )}
     </>
   )
 }

@@ -1,5 +1,5 @@
-// The one button of a row, chosen by its status: Request (a two-item menu when 4K may be asked for too), Choose seasons, Request more seasons, Cancel request, Play, the disabled "Requested" after a press, or a disabled Request with a bubble saying why.
-import { useId, useState, type ReactNode } from 'react'
+// The one button of a row, chosen by its status: Request (a two-item menu when 4K may be asked for too), Choose seasons, Request more seasons, Cancel request, Play, the disabled "Requested" after a press, or a disabled Request with a tip saying why.
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WebButton } from '../../ui/web/WebButton'
 import cal from '../../ui/webLook/webLook.module.css'
@@ -19,19 +19,6 @@ export type RowButtonProps = {
   onSeasons: () => void
   onCancel: () => void
   onPlay: () => void
-}
-
-/** A disabled button with our own bubble (never the browser's tooltip) saying why. */
-function WithReason({ reason, children }: { reason: string; children: (describedBy: string) => ReactNode }) {
-  const id = useId()
-  return (
-    <span className={styles.reasonWrap}>
-      {children(id)}
-      <span id={id} role="tooltip" className={styles.reason}>
-        {reason}
-      </span>
-    </span>
-  )
 }
 
 export function RowButton({ action, sent, busy, onRequest, onSeasons, onCancel, onPlay }: RowButtonProps) {
@@ -60,19 +47,11 @@ export function RowButton({ action, sent, busy, onRequest, onSeasons, onCancel, 
     )
   if (blocked)
     return (
-      <WithReason reason={blocked}>
-        {(id) => (
-          <WebButton
-            kind="outline"
-            disabled
-            data-request-action={action ?? ''}
-            aria-describedby={id}
-          >
-            {action === 'request' ? <LineIcon name="request" size={16} /> : undefined}
-            {action === 'request' ? t('web_request_request') : action === 'chooseSeasons' ? t('web_request_request_show') : t('web_request_request_more')}
-          </WebButton>
-        )}
-      </WithReason>
+      // why it is disabled: the tip on hover and keyboard focus, and the button's description for screen readers
+      <WebButton kind="outline" disabled title={blocked} aria-description={blocked} data-request-action={action ?? ''}>
+        {action === 'request' ? <LineIcon name="request" size={16} /> : undefined}
+        {action === 'request' ? t('web_request_request') : action === 'chooseSeasons' ? t('web_request_request_show') : t('web_request_request_more')}
+      </WebButton>
     )
 
   switch (action) {

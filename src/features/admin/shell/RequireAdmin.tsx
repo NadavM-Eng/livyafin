@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate } from 'react-router'
+import { onOtherServer } from '../../../api/config'
 import { qk } from '../../../api/queryKeys'
 import { useSession } from '../../../api/session'
 import { nav } from '../../../app/nav'
@@ -37,7 +38,8 @@ export function RequireAdmin() {
   }, [fresh, session?.user.id])
 
   const decision = gateDecision({ cached: isAdministrator(session?.userDto), fresh, failed: me.isError })
-  if (decision === 'denied') return <Navigate to={nav.home()} replace />
+  // the panel looks after the site's own server only
+  if (decision === 'denied' || onOtherServer()) return <Navigate to={nav.home()} replace />
   if (decision === 'checking' || !textsReady) return <LoadingPage label={t('web_admin_shell_checking')} />
   return <AdminLayout />
 }
